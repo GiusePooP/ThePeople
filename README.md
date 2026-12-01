@@ -1,6 +1,8 @@
 # The People
 
-Simulatore di vita 3D in stile *The Sims 1*, sviluppato con **Godot 4.7**.
+Simulatore di vita 3D in stile *The Sims 1*, sviluppato con **Godot 4.7**… che a un certo punto smette di essere un simulatore di vita.
+
+All'inizio si gioca come in un normale sim. Poi, giorno dopo giorno, cominciano le stranezze: luci che tremano, oggetti spostati, qualcuno fermo in giardino a guardare la casa. Prima o poi arriva **l'evento**, e i tuoi Sim possono morire.
 ![The People](docs/screenshot.png)
 
 Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lavoro da tenere e una casa che puoi arredare e ricostruire come vuoi.
@@ -14,6 +16,56 @@ Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lav
 3. Premi **F5** (oppure il pulsante ▶ in alto a destra).
 
 La partita si salva da sola quando chiudi la finestra. Si salva anche con il pulsante **Salva** o con **F5** durante il gioco.
+
+## L'orrore (versione 0.2)
+
+Un **regista dell'orrore** tiene un livello di tensione nascosto, che sale ogni giorno e ogni volta che un Sim fa qualcosa che non dovrebbe fare. Il ritmo è un crescendo lento:
+
+1. **Piccole stranezze**, più frequenti con la tensione e di notte: luci che tremolano, TV e computer che si accendono da soli, mobili girati, il telefono che squilla alle tre, un'ondata di gelo, una figura immobile in giardino, messaggi inquietanti.
+2. **Eventi maggiori**: nessuno arriva da solo prima del giorno 3. Poi uno dei quattro viene programmato, e ognuno ha le sue regole per sopravvivere.
+3. Durante gli eventi la nebbia sale, i colori si spengono e un ronzio grave riempie il silenzio.
+
+### Gli eventi
+
+| | |
+|---|---|
+| ![Notte eterna](docs/notte_eterna.png) | ![Invasione aliena](docs/invasione_aliena.png) |
+| ![Casa infestata](docs/casa_infestata.png) | ![Il Sim sbagliato](docs/sim_sbagliato.png) |
+
+| Evento | Cosa succede |
+|---|---|
+| **Notte eterna** | Il sole non sorge per 24 ore e l'orologio impazzisce. Una folla di figure nere circonda la casa e cresce col passare delle ore. |
+| **Invasione aliena** | Luci nel cielo, poi l'astronave scende sopra la casa e sbarca gli alieni. Chi viene toccato resta paralizzato e il raggio traente lo solleva. |
+| **Casa infestata** | Per due notti un fantasma attraversa i muri e gli oggetti impazziscono. Alle 3 cerca chi dorme. |
+| **Il Sim sbagliato** | Compare un Sim identico a uno della famiglia, con lo stesso nome. Entro mezzanotte bisogna capire quale dei due cacciare di casa. |
+
+<details>
+<summary>Come sopravvivere (spoiler)</summary>
+
+- **Notte eterna**: le figure si muovono solo quando non le inquadri, e non entrano nella luce di lampade, TV e computer accesi. Ogni tanto la corrente salta.
+- **Invasione aliena**: tieni i Sim lontani dagli alieni. Se uno viene sollevato, clicca su di lui con un altro Sim e scegli **Tira giù!** prima che sia troppo tardi. I rapiti tornano all'alba… a volte.
+- **Casa infestata**: non lasciare nessuno addormentato alle 3. Per liberarsi del fantasma, alla libreria c'è **Recita una preghiera di liberazione**.
+- **Il Sim sbagliato**: il sosia non ha ombra, i suoi bisogni non cambiano mai e quando non fa niente fissa la telecamera. Con un altro Sim scegli **Caccia via di casa** sul sosia. Se sbagli, quello vero se ne va per sempre. Se non fai niente, a mezzanotte l'originale muore.
+</details>
+
+### Azioni proibite
+
+Fanno salire la tensione e possono richiamare un evento:
+
+| Oggetto | Azione | Richiama |
+|---|---|---|
+| Telefono | Chiama un numero sconosciuto | Casa infestata |
+| Libreria | Leggi il diario del vecchio inquilino | Casa infestata |
+| Computer | Naviga nel deep web | Il Sim sbagliato |
+| Specchio da terra | Guardati allo specchio (alle 3 di notte: sicuro) | Il Sim sbagliato |
+| Telescopio | Guarda le stelle (di notte) | Invasione aliena |
+| Stereo | Sintonizza una frequenza vuota (di notte) | Notte eterna |
+
+### Paura e morte
+
+- I Sim spaventati urlano, perdono comfort, divertimento ed energia, se la fanno quasi addosso e **scappano**. Con l'umore a pezzi possono **morire di paura**.
+- Ogni morto lascia una **lapide** col suo nome, dove i Sim possono andare a piangere.
+- Se non resta nessuno della famiglia, la partita finisce.
 
 ## Cosa c'è nella versione 0.1
 
@@ -66,6 +118,11 @@ scripts/sim/autonomy.gd     libero arbitrio
 scripts/modes/*.gd          input delle modalità Vivi, Compra, Costruisci
 scripts/ui/*.gd             interfaccia, tema, icone del catalogo
 scripts/camera/camera_rig.gd telecamera orbitale
+scripts/horror/horror_director.gd  regista dell'orrore: tensione, piccoli eventi, programmazione
+scripts/horror/event_*.gd    i quattro eventi maggiori
+scripts/horror/entities.gd   modelli di figure nere, alieni, fantasma, astronave
+scripts/horror/horror_entity.gd  movimento delle presenze
+scripts/horror/drone_audio.gd    suono d'atmosfera generato al volo
 shaders/ground.gdshader     prato procedurale con griglia
 tests/                      test automatico e scatti di controllo
 ```
@@ -82,11 +139,19 @@ tests/                      test automatico e scatti di controllo
 # test automatico: casa, percorsi, azioni, lavoro, costruzione, salvataggio, 3 giorni simulati
 godot --headless --path . res://tests/smoke_test.tscn
 
+# test degli eventi paranormali (morti, salvataggi, sosia, rapimenti, fantasma)
+godot --headless --path . res://tests/horror_test.tscn
+
 # scatti di controllo (richiede una finestra o xvfb)
 godot --path . res://tests/screenshot.tscn -- /percorso/cartella
+godot --path . res://tests/horror_screens.tscn -- /percorso/cartella
 ```
 
 ## Prossimi passi
+
+- [ ] Effetti sonori veri: passi, porte, urla, sussurri
+- [ ] Altri eventi: la casa che cambia pianta, il vicino che non se ne va, la nebbia che mangia il lotto
+- [ ] Indizi e diario di gioco per ricostruire cosa sta succedendo
 
 - [ ] Modelli 3D veri (.glb) al posto delle primitive e animazioni con scheletro
 - [ ] Abilità (cucina, meccanica, carisma…) richieste per le promozioni

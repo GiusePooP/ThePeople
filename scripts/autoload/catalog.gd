@@ -219,7 +219,10 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.06, 2.0, 0.42), Vector3(-0.43, 1.0, -0.25), "#7a4f2c"),
 		_p("box", Vector3(0.06, 2.0, 0.42), Vector3(0.43, 1.0, -0.25), "#7a4f2c"),
 		_p("box", Vector3(0.9, 0.05, 0.42), Vector3(0, 1.98, -0.25), "#7a4f2c")] + books,
-		[_a("leggi", "Leggi un libro", 60, {"divertimento": 0.55, "comfort": 0.15})], front, {"decor": 0.5})
+		[_a("leggi", "Leggi un libro", 60, {"divertimento": 0.55, "comfort": 0.15}),
+		_a("diario", "Leggi il diario del vecchio inquilino", 30, {"divertimento": 0.4}, {"special": "horror:haunting"}),
+		_a("preghiera", "Recita una preghiera di liberazione", 60, {}, {"special": "exorcism", "requires_event": "haunting"})],
+		front, {"decor": 0.5})
 
 	# --- Bagno ---
 	_def("wc", "Water", 300, "Bagno", Vector2i(1, 1), [
@@ -273,6 +276,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.18, 0.55, 0.18), Vector3(0.38, 0.7, -0.12), "#1e1e22"),
 	], [
 		_a("balla", "Balla", 45, {"divertimento": 1.1, "energia": -0.05}, {"pose": "dance"}),
+		_a("frequenza", "Sintonizza una frequenza vuota", 20, {"divertimento": 0.2}, {"special": "horror:eternal_night"}),
 	], [Vector2(0, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, 2)])
 
 	_def("computer", "Scrivania con computer", 1000, "Elettronica", Vector2i(2, 1), [
@@ -286,6 +290,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.2, 0.45, 0.45), Vector3(0.6, 0.23, -0.1), "#d8d2c0"),
 	], [
 		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}),
+		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, {"special": "horror:doppelganger"}),
 		_a("lavoro", "Cerca lavoro", 30, {}, {"special": "job"}),
 	], [Vector2(-0.5, 1)])
 
@@ -295,7 +300,18 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.25, 0.05, 0.07), Vector3(0, 0.8, -0.05), "#b52f2f"),
 	], [
 		_a("chiama", "Chiama un amico", 40, {"sociale": 1.8, "divertimento": 0.2}, {"speech": "Pronto? bla bla..."}),
+		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"speech": "...pronto?", "special": "horror:haunting"}),
 	], around)
+
+	_def("telescopio", "Telescopio", 650, "Elettronica", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.04, 1.1, 0.04), Vector3(-0.15, 0.55, -0.1), "#3b3b44"),
+		_p("cyl", Vector3(0.04, 1.1, 0.04), Vector3(0.15, 0.55, -0.1), "#3b3b44"),
+		_p("cyl", Vector3(0.04, 1.1, 0.04), Vector3(0, 0.55, 0.18), "#3b3b44"),
+		_p("cyl", Vector3(0.16, 0.9, 0.16), Vector3(0, 1.25, -0.05), "#e8e4dc"),
+		_p("cyl", Vector3(0.2, 0.06, 0.2), Vector3(0, 1.7, -0.05), "#2b2b30"),
+	], [
+		_a("stelle", "Guarda le stelle", 60, {"divertimento": 0.7}, {"pose": "use", "special": "horror:alien_invasion"}),
+	], around, {"decor": 1.0})
 
 	# --- Decorazioni ---
 	_def("pianta", "Pianta in vaso", 60, "Decorazioni", Vector2i(1, 1), [
@@ -313,6 +329,25 @@ func _build_defs() -> void:
 		_p("sph", Vector3(0.4, 0.4, 0.4), Vector3(0, 1.0, 0), "#d9a441"),
 		_p("cyl", Vector3(0.12, 0.5, 0.12), Vector3(0.12, 1.35, 0), "#3f7fd9"),
 	], [], around, {"decor": 4.0})
+
+	_def("specchio", "Specchio da terra", 150, "Decorazioni", Vector2i(1, 1), [
+		_p("box", Vector3(0.7, 1.8, 0.06), Vector3(0, 0.95, -0.35), "#6e4428"),
+		_p("box", Vector3(0.6, 1.65, 0.02), Vector3(0, 0.95, -0.31), "#cfe6ff", {"mirror": true}),
+		_p("box", Vector3(0.5, 0.05, 0.3), Vector3(0, 0.03, -0.25), "#6e4428"),
+	], [
+		_a("guardati", "Guardati allo specchio", 6, {"comfort": 0.4}, {"special": "horror:doppelganger"}),
+	], front, {"decor": 1.0})
+
+	# --- Speciali (non in vendita) ---
+	_def("lapide", "Lapide", 0, "Speciale", Vector2i(1, 1), [
+		_p("box", Vector3(0.6, 0.08, 0.35), Vector3(0, 0.04, 0), "#7d7d80"),
+		_p("box", Vector3(0.5, 0.75, 0.14), Vector3(0, 0.45, -0.05), "#9a9aa0"),
+		_p("cyl", Vector3(0.5, 0.14, 0.5), Vector3(0, 0.82, -0.05), "#9a9aa0", {"top": 1.0}),
+		_p("sph", Vector3(0.12, 0.12, 0.12), Vector3(-0.15, 0.1, 0.12), "#d9534a"),
+		_p("sph", Vector3(0.12, 0.12, 0.12), Vector3(0.12, 0.1, 0.14), "#ffe066"),
+	], [
+		_a("piangi", "Piangi", 20, {"sociale": 0.4}, {"pose": "stand"}),
+	], around)
 
 	# --- Illuminazione ---
 	_def("lampada", "Lampada da terra", 120, "Illuminazione", Vector2i(1, 1), [

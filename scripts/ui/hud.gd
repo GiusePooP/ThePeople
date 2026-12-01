@@ -56,6 +56,11 @@ var _tool_btns: Dictionary = {}
 var _swatches: HFlowContainer
 var _tool: String = "wall"
 
+# Fine partita
+var _over: Control
+var _over_title: Label
+var _over_sub: Label
+
 # Menu a torta
 var _pie: Control
 var _pie_cb: Callable
@@ -332,6 +337,30 @@ func _build_overlays() -> void:
 	_notes.add_theme_constant_override("separation", 6)
 	_root.add_child(_notes)
 
+	_over = ColorRect.new()
+	(_over as ColorRect).color = Color(0.0, 0.0, 0.0, 0.82)
+	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over.visible = false
+	_root.add_child(_over)
+	var oc := VBoxContainer.new()
+	oc.set_anchors_preset(Control.PRESET_CENTER)
+	oc.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	oc.grow_vertical = Control.GROW_DIRECTION_BOTH
+	oc.add_theme_constant_override("separation", 18)
+	_over.add_child(oc)
+	_over_title = Label.new()
+	_over_title.add_theme_font_size_override("font_size", 46)
+	_over_title.add_theme_color_override("font_color", Color("#e0e0e0"))
+	_over_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	oc.add_child(_over_title)
+	_over_sub = Label.new()
+	_over_sub.add_theme_color_override("font_color", Color("#9a9aa6"))
+	_over_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	oc.add_child(_over_sub)
+	var again := _button("Nuova partita", func(): new_requested.emit())
+	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	oc.add_child(again)
+
 	_pie = Control.new()
 	_pie.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pie.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -376,6 +405,16 @@ func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 		b.reset_size()
 		b.position = center + Vector2(cos(ang), sin(ang)) * radius - b.size * 0.5
 	_pie.visible = true
+
+
+func show_game_over(title: String, sub: String) -> void:
+	_over_title.text = title
+	_over_sub.text = sub
+	_over.visible = true
+
+
+func hide_game_over() -> void:
+	_over.visible = false
 
 
 func close_pie() -> void:

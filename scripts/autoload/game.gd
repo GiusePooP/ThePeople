@@ -8,6 +8,7 @@ signal speed_changed(speed: int)
 signal notified(text: String)
 signal selected_sim_changed(sim)
 signal hour_passed(day: int, hour: int)
+signal sim_removed(sim)
 
 const SPEEDS: Array[float] = [0.0, 1.0, 3.0, 8.0]   # minuti di gioco per secondo reale
 const DAY_NAMES: Array[String] = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
@@ -23,6 +24,8 @@ var mode: String = "live"            # "live", "buy", "build"
 var free_will: bool = true
 var sims: Array = []
 var selected_sim = null
+var director = null                 # HorrorDirector
+var clock_glitch: bool = false
 
 
 func _ready() -> void:
@@ -37,6 +40,7 @@ func reset() -> void:
 	free_will = true
 	sims.clear()
 	selected_sim = null
+	clock_glitch = false
 	money_changed.emit(money)
 
 
@@ -55,6 +59,8 @@ func is_weekday() -> bool:
 
 
 func clock_text() -> String:
+	if clock_glitch:
+		return "%s %d%d:%d%d" % [DAY_NAMES[day() % 7].substr(0, 3), randi() % 3, randi() % 10, randi() % 6, randi() % 10]
 	var m := int(fmod(minutes, 1440.0))
 	return "%s %02d:%02d" % [DAY_NAMES[day() % 7].substr(0, 3), int(m / 60.0), m % 60]
 

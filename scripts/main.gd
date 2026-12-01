@@ -11,12 +11,14 @@ var lot: Lot
 var camera: CameraRig
 var hud: Hud
 var car: CarPool
+var director: HorrorDirector
 var sun: DirectionalLight3D
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var modes: Dictionary = {}
 var _hud_timer := 0.0
 var _lamps_on := false
+var _lamps_dirty := false
 
 
 func _ready() -> void:
@@ -32,6 +34,12 @@ func _ready() -> void:
 	add_child(camera)
 	hud = Hud.new()
 	add_child(hud)
+	director = HorrorDirector.new()
+	director.name = "Regista"
+	add_child(director)
+	director.setup(lot, camera, _spawn_sim)
+	Game.director = director
+	Game.sim_removed.connect(_on_sim_removed)
 
 	var live := LiveMode.new()
 	var buy := BuyMode.new()
@@ -56,6 +64,7 @@ func _ready() -> void:
 			Game.selected_sim.cancel(i))
 	Game.mode_changed.connect(_on_mode_changed)
 	Game.hour_passed.connect(_on_hour)
+	Game.hour_passed.connect(func(d, h): director.on_hour(d, h))
 	Game.selected_sim_changed.connect(func(s):
 		if s and s.visible:
 			camera.focus_on(s.position))
@@ -76,6 +85,8 @@ func new_game() -> void:
 	_clear_sims()
 	Game.reset()
 	car.reset()
+	director.reset()
+	hud.hide_game_over()
 	lot.build_starter_house()
 	var starts := [Vector2i(10, 9), Vector2i(12, 9)]
 	for i in FAMILY.size():
@@ -90,6 +101,7 @@ func save_game() -> void:
 		"money": Game.money, "minutes": Game.minutes, "free_will": Game.free_will,
 		"lot": lot.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
 		"selected": Game.sims.find(Game.selected_sim),
+		"horror": director.serialize(),
 	}
 	if Game.write_save(data):
 		Game.notify("Partita salvata.")
@@ -103,6 +115,8 @@ func load_game() -> void:
 	_clear_sims()
 	Game.reset()
 	car.reset()
+	director.reset()
+	hud.hide_game_over()
 	Game.money = int(d.get("money", Game.START_MONEY))
 	Game.minutes = float(d.get("minutes", Game.START_MINUTES))
 	Game.free_will = bool(d.get("free_will", true))
@@ -114,6 +128,7 @@ func load_game() -> void:
 	if Game.sims.is_empty():
 		new_game()
 		return
+	director.deserialize(d.get("horror", {}))
 	var sel := int(d.get("selected", 0))
 	Game.select_sim(Game.sims[clampi(sel, 0, Game.sims.size() - 1)])
 	if Game.sims.any(func(s): return s.at_work):
@@ -139,6 +154,18 @@ func _clear_sims() -> void:
 	Game.sims.clear()
 
 
+func _on_sim_removed(s) -> void:
+	if Game.selected_sim == s:
+		Game.select_sim(Game.sims[0] if not Game.sims.is_empty() else null)
+	var real := Game.sims.filter(func(x): return not x.is_fake)
+	if real.is_empty():
+		Game.set_speed(0)
+		if Game.sims.is_empty():
+			hud.show_game_over("La famiglia non c'è più.", "Nella casa vuota, la TV si accende da sola.")
+		else:
+			hud.show_game_over("Sono rimasti solo loro.", "Hanno le facce giuste. Non hanno l'ombra.")
+
+
 # --- ciclo di gioco ----------------------------------------------------------
 
 func _process(delta: float) -> void:
@@ -150,7 +177,8 @@ func _process(delta: float) -> void:
 			var step := minf(left, 0.5)
 			Game.advance(step)
 			car.tick(step)
-			for s in Game.sims:
+			director.tick(step)
+			for s in Game.sims.duplicate():
 				s.tick(step)
 			left -= step
 	_update_daylight()
@@ -248,6 +276,10 @@ func _build_environment() -> void:
 	env.ssao_radius = 0.6
 	env.tonemap_exposure = 0.95
 	env.glow_enabled = false
+	env.fog_enabled = true
+	env.fog_light_color = Color("#0d1222")
+	env.fog_density = 0.0
+	env.adjustment_enabled = true
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
@@ -257,7 +289,7 @@ func _build_environment() -> void:
 
 
 func _update_daylight() -> void:
-	var h := Game.hour_f()
+	var h := 0.5 if director.forced_night else Game.hour_f()
 	# elevazione del sole: alba alle 6, tramonto alle 20
 	var t := clampf((h - 6.0) / 14.0, 0.0, 1.0)
 	var day_amt := sin(t * PI)
@@ -275,6 +307,16 @@ func _update_daylight() -> void:
 	sky_mat.ground_bottom_color = Color("#3b4a2c").lerp(Color("#0d1220"), night)
 	env.ambient_light_energy = lerpf(0.6, 0.18, night)
 	var lamps := h >= 18.5 or h < 7.0
-	if lamps != _lamps_on:
+	if director.is_blackout():
+		lot.set_lamps(randf() < 0.25)
+		_lamps_dirty = true
+	elif lamps != _lamps_on or _lamps_dirty:
 		_lamps_on = lamps
+		_lamps_dirty = false
 		lot.set_lamps(lamps)
+	env.fog_density = director.fog_density()
+	env.adjustment_saturation = director.saturation()
+	if director.forced_night:
+		sky_mat.sky_top_color = Color("#05060c")
+		sky_mat.sky_horizon_color = Color("#1a0d14")
+		env.ambient_light_energy = 0.1

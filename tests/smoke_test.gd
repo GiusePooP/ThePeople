@@ -94,7 +94,7 @@ func _run() -> void:
 	print("== Lavoro")
 	Game.free_will = false
 	gino.interrupt()
-	gino.enqueue(SimAction.use(pc, pc.def.actions[1]))
+	gino.enqueue(SimAction.use(pc, pc.def.actions.filter(func(a): return a.id == "lavoro")[0]))
 	sim_minutes(80.0)
 	check(not gino.job.is_empty(), "Gino ha trovato lavoro: %s" % gino.job_title())
 	# porta il tempo alle 7:55 del giorno dopo (feriale)

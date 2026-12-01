@@ -18,6 +18,9 @@ var job: Dictionary = {}          # {"career": int, "level": int, "good": int, "
 var at_work: bool = false
 var leave_mood: float = 0.0
 var lot: Lot
+var is_fake: bool = false         # il sosia dell'evento "Il Sim sbagliato"
+var dead: bool = false
+var abduct: float = 0.0           # avanzamento del rapimento alieno (0..1)
 
 var body: SimBody
 var _plumbob: MeshInstance3D
@@ -32,6 +35,9 @@ var _stand_cell: Vector2i
 var _idle: float = 0.0
 var _warn_at: float = -9999.0
 var _t: float = 0.0
+var _scare_cool: float = -9999.0
+var _shout_until: float = -1.0
+var _shout_text: String = ""
 
 
 func setup(n: String, appearance: Dictionary, the_lot: Lot, start: Vector2i) -> void:
@@ -144,7 +150,7 @@ func available_for_social() -> bool:
 # --- simulazione -------------------------------------------------------------
 
 func tick(dm: float) -> void:
-	if dm <= 0.0:
+	if dm <= 0.0 or dead:
 		return
 	_decay(dm)
 	if at_work:
@@ -154,6 +160,8 @@ func tick(dm: float) -> void:
 
 
 func _decay(dm: float) -> void:
+	if is_fake:
+		return   # i bisogni del sosia non si muovono mai: è un indizio
 	var doing := current != null and current.state == "do"
 	var sleeping := doing and current.fx.has("energia") and current.pose in ["lie", "doze"]
 	var seated := doing and current.pose in ["sit", "lie", "doze"]
@@ -219,7 +227,16 @@ func _begin(a: SimAction) -> void:
 			goals = lot.free_neighbors(t.cell)
 		"work":
 			goals = [Lot.STOP_CELL]
-		"collapse", "talk":
+		"flee":
+			goals = [a.target_cell]
+		"rescue", "banish":
+			var t: Sim = a.target_sim
+			if not is_instance_valid(t) or t.dead:
+				_end()
+				return
+			goals = lot.free_neighbors(t.cell)
+			goals.append(t.cell)
+		"collapse", "talk", "stunned":
 			_enter_do(a)
 			return
 	goals = _prefer_free(goals)
@@ -271,11 +288,13 @@ func _walk(dm: float) -> void:
 		if _goals.is_empty() or not _plan(_goals):
 			_fail("%s non riesce più ad arrivarci." % sim_name, current)
 			return
-	var dist := WALK_SPEED * dm
+	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else 1.0)
 	while dist > 0.0 and not _path.is_empty():
 		var tgt: Vector3 = _path[0]
 		var to := tgt - position
 		to.y = 0.0
+		if current == null:
+			return
 		var length := to.length()
 		if length > 0.001:
 			rotation.y = atan2(to.x, to.z)
@@ -295,8 +314,16 @@ func _arrive() -> void:
 	var a := current
 	position = Lot.cell_center(cell)
 	match a.kind:
-		"goto":
+		"goto", "flee":
 			_end()
+		"rescue", "banish":
+			var target: Sim = a.target_sim
+			_end()
+			if is_instance_valid(target) and Game.director:
+				if a.kind == "rescue":
+					Game.director.on_rescue(self, target)
+				else:
+					Game.director.on_banish(self, target)
 		"work":
 			a.state = "wait"
 			body.set_pose("stand")
@@ -380,8 +407,11 @@ func _do(dm: float) -> void:
 
 func _finish() -> void:
 	var a := current
-	if a.adef.get("special", "") == "job":
+	var special: String = a.adef.get("special", "")
+	if special == "job":
 		find_job()
+	elif special != "" and Game.director:
+		Game.director.on_special(self, special)
 	if a.kind == "clean":
 		lot.remove_puddle(a.target_cell)
 	_end()
@@ -507,6 +537,113 @@ func _check_fired() -> void:
 		job = {}
 
 
+# --- paura e morte -----------------------------------------------------------
+
+func say(text: String, minutes: float = 10.0) -> void:
+	_shout_text = text
+	_shout_until = Game.minutes + minutes
+
+
+## Spavento: il Sim urla, perde bisogni e scappa lontano dalla fonte.
+## Con l'umore a pezzi può morire di paura.
+func scare(src: Vector3, strength: float = 1.0, shout: String = "AAAH!") -> void:
+	if dead or at_work or is_fake or Game.minutes - _scare_cool < 45.0:
+		return
+	if current and current.kind in ["stunned", "collapse"]:
+		return
+	_scare_cool = Game.minutes
+	needs.comfort = maxf(0.0, needs.comfort - 15.0 * strength)
+	needs.vescica = maxf(0.0, needs.vescica - 25.0 * strength)
+	needs.divertimento = maxf(0.0, needs.divertimento - 10.0 * strength)
+	needs.energia = maxf(0.0, needs.energia - 5.0 * strength)
+	if mood() < -45.0 and randf() < 0.2 * strength:
+		die("è morto di paura.")
+		return
+	interrupt()
+	say(shout, 8.0)
+	var away := _flee_cell(src)
+	if away != cell:
+		var a := SimAction.new()
+		a.kind = "flee"
+		a.label = "Scappa!"
+		a.target_cell = away
+		queue.push_front(a)
+		queue_changed.emit()
+
+
+func _flee_cell(src: Vector3) -> Vector2i:
+	var best := cell
+	var best_d := Vector2(src.x, src.z).distance_to(Vector2(position.x, position.z))
+	for i in 40:
+		var c := cell + Vector2i(randi_range(-7, 7), randi_range(-7, 7))
+		if not lot.is_walkable(c):
+			continue
+		var d := Vector2(src.x, src.z).distance_to(Vector2(c.x + 0.5, c.y + 0.5))
+		if d > best_d and lot.find_path(cell, [c]) != null:
+			best_d = d
+			best = c
+	return best
+
+
+## Paralizza il Sim per alcuni minuti di gioco (alieni).
+func stun(minutes: float) -> void:
+	if dead:
+		return
+	interrupt()
+	var a := SimAction.new()
+	a.kind = "stunned"
+	a.label = "Paralizzato"
+	a.dur = minutes
+	a.pose = "stunned"
+	current = a
+	_enter_do(a)
+	queue_changed.emit()
+
+
+func is_stunned() -> bool:
+	return current != null and current.kind == "stunned"
+
+
+func die(cause: String) -> void:
+	if dead:
+		return
+	if current:
+		_end()
+	queue.clear()
+	dead = true
+	Game.sims.erase(self)
+	Game.notify("%s %s" % [sim_name, cause])
+	lot.place_gravestone(cell, sim_name)
+	body.set_pose("lie")
+	var tw := create_tween()
+	tw.tween_interval(1.5)
+	tw.tween_property(self, "scale", Vector3(1, 0.01, 1), 0.8)
+	tw.tween_callback(queue_free)
+	Game.sim_removed.emit(self)
+
+
+## Sparisce senza lasciare un corpo (rapito, cacciato, sosia dissolto).
+func vanish(with_grave: bool = false) -> void:
+	if dead:
+		return
+	if current:
+		_end()
+	queue.clear()
+	dead = true
+	Game.sims.erase(self)
+	if with_grave:
+		lot.place_gravestone(cell, sim_name)
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector3(0.05, 1.6, 0.05), 0.6)
+	tw.tween_callback(queue_free)
+	Game.sim_removed.emit(self)
+
+
+func make_fake() -> void:
+	is_fake = true
+	body.set_shadows(false)   # il sosia non ha ombra
+
+
 # --- grafica -----------------------------------------------------------------
 
 func _build_overlay() -> void:
@@ -590,12 +727,21 @@ func _process(delta: float) -> void:
 		var c := Color.from_hsv(hue, 0.85, 0.9)
 		_plumb_mat.albedo_color = c
 		_plumb_mat.emission = c
+	if is_fake and current == null and queue.is_empty():
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var d := cam.global_position - global_position
+			rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), minf(1.0, delta * 3.0))
 	_update_bubble()
 
 
 func _update_bubble() -> void:
 	var text := ""
-	if current and current.state == "do":
+	if Game.minutes < _shout_until:
+		text = _shout_text
+	elif current and current.kind == "flee":
+		text = "AAAH!"
+	elif current and current.state == "do":
 		if current.pose == "lie" and current.fx.has("energia") or current.pose == "doze":
 			text = "z z Z"
 		elif current.kind in ["social", "talk"]:
@@ -617,7 +763,7 @@ func serialize() -> Dictionary:
 	for k in look:
 		lk[k] = look[k].to_html() if look[k] is Color else look[k]
 	return {"name": sim_name, "look": lk, "needs": needs.duplicate(), "cell": [cell.x, cell.y],
-		"job": job.duplicate(), "at_work": at_work, "leave_mood": leave_mood}
+		"job": job.duplicate(), "at_work": at_work, "leave_mood": leave_mood, "is_fake": is_fake}
 
 
 static func decode_look(d: Dictionary) -> Dictionary:
@@ -635,6 +781,8 @@ func apply_saved(d: Dictionary) -> void:
 		job = {"career": int(j.career), "level": int(j.level), "good": int(j.good), "bad": int(j.bad)}
 	at_work = d.get("at_work", false)
 	leave_mood = float(d.get("leave_mood", 0.0))
+	if d.get("is_fake", false):
+		make_fake()
 	visible = not at_work
 	var c: Array = d.get("cell", [Lot.STOP_CELL.x, Lot.STOP_CELL.y])
 	teleport(Vector2i(int(c[0]), int(c[1])))

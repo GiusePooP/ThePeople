@@ -323,6 +323,39 @@ func ambience_score() -> float:
 	return clampf(s, 0.0, 100.0)
 
 
+## Una cella è "illuminata" se è vicina a una lampada accesa o a uno schermo acceso.
+func is_lit(c: Vector2i) -> bool:
+	var p := cell_center(c)
+	for f in furniture:
+		if f.lamp_on and f.position.distance_to(p) < 3.6:
+			return true
+		if f.has_screen() and f.is_active() and f.position.distance_to(p) < 2.3:
+			return true
+	return false
+
+
+func is_indoor(c: Vector2i) -> bool:
+	return floors.has(c)
+
+
+## Piazza una lapide nella cella libera più vicina, preferendo il giardino.
+func place_gravestone(near: Vector2i, sim_name: String) -> void:
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	for y in SIZE.y:
+		for x in SIZE.x:
+			var c := Vector2i(x, y)
+			if placement_error("lapide", c, 0) != "":
+				continue
+			var score := Vector2(c).distance_to(Vector2(near)) + (6.0 if floors.has(c) else 0.0)
+			if score < best_score:
+				best_score = score
+				best = c
+	if best.x >= 0:
+		var f := place_furniture("lapide", best, 0)
+		f.set_label("R.I.P.\n" + sim_name)
+
+
 # --- pozzanghere -------------------------------------------------------------
 
 func add_puddle(c: Vector2i) -> void:
@@ -622,7 +655,9 @@ func deserialize(d: Dictionary) -> void:
 	_rebuild_floors()
 	for f in d.get("furniture", []):
 		if Catalog.DEFS.has(str(f[0])):
-			place_furniture(str(f[0]), Vector2i(int(f[1]), int(f[2])), int(f[3]))
+			var fu := place_furniture(str(f[0]), Vector2i(int(f[1]), int(f[2])), int(f[3]))
+			if f.size() > 4 and str(f[4]) != "":
+				fu.set_label(str(f[4]))
 	for p in d.get("puddles", []):
 		add_puddle(Vector2i(int(p[0]), int(p[1])))
 	_mark_changed()

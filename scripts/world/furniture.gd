@@ -13,6 +13,8 @@ var anchor: Vector2i = Vector2i.ZERO   # cella in alto a sinistra dell'impronta 
 var rot: int = 0                       # 0..3, multipli di 90°
 var user = null                        # Sim che lo sta usando
 var ghost: bool = false
+var lamp_on: bool = false
+var label_text: String = ""
 
 var _meshes: Array[MeshInstance3D] = []
 var _screens: Array[MeshInstance3D] = []
@@ -95,7 +97,26 @@ func price() -> int:
 
 
 func serialize() -> Array:
-	return [def_id, anchor.x, anchor.y, rot]
+	return [def_id, anchor.x, anchor.y, rot, label_text]
+
+
+func set_label(text: String) -> void:
+	label_text = text
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 40
+	l.pixel_size = 0.004
+	l.modulate = Color("#2b2b30")
+	l.position = Vector3(0, 0.5, 0.025)
+	add_child(l)
+
+
+func is_active() -> bool:
+	return _active
+
+
+func has_screen() -> bool:
+	return _screen_mat != null
 
 
 # --- stato visivo ------------------------------------------------------------
@@ -109,6 +130,7 @@ func set_active(on: bool) -> void:
 
 
 func set_lamp(on: bool) -> void:
+	lamp_on = on and _light != null
 	if _light:
 		_light.visible = on
 	if _shade_mat:

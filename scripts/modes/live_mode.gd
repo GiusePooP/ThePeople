@@ -52,13 +52,27 @@ func _click_sim(other: Sim, pos: Vector2) -> void:
 	if other == sim:
 		return
 	var labels: Array = ["Controlla %s" % other.sim_name]
-	for ad in Catalog.SOCIAL_ACTIONS:
-		labels.append(ad.label)
-	hud.show_pie(pos, other.sim_name, labels, func(i):
-		if i == 0:
-			Game.select_sim(other)
-		elif sim:
-			sim.enqueue(SimAction.social(other, Catalog.SOCIAL_ACTIONS[i - 1])))
+	var cbs: Array = [func(): Game.select_sim(other)]
+	var ev: String = Game.director.active_id() if Game.director else ""
+	if sim and (other.abduct > 0.0 or other.is_stunned()):
+		labels.append("Tira giù!")
+		cbs.append(func(): sim.enqueue(_special_action("rescue", "Tira giù %s" % other.sim_name, other)))
+	if sim and ev == "doppelganger":
+		labels.append("Caccia via di casa")
+		cbs.append(func(): sim.enqueue(_special_action("banish", "Caccia via %s" % other.sim_name, other)))
+	if sim:
+		for ad in Catalog.SOCIAL_ACTIONS:
+			labels.append(ad.label)
+			cbs.append(func(): sim.enqueue(SimAction.social(other, ad)))
+	hud.show_pie(pos, other.sim_name, labels, func(i): cbs[i].call())
+
+
+func _special_action(kind: String, label: String, target: Sim) -> SimAction:
+	var a := SimAction.new()
+	a.kind = kind
+	a.label = label
+	a.target_sim = target
+	return a
 
 
 func _click_furniture(f: Furniture, pos: Vector2) -> void:
@@ -66,6 +80,8 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 	var acts: Array = []
 	for ad in f.def.actions:
 		if ad.get("special", "") == "job" and sim and not sim.job.is_empty():
+			continue
+		if ad.has("requires_event") and (Game.director == null or Game.director.active_id() != ad.requires_event):
 			continue
 		acts.append(ad)
 	var labels: Array = acts.map(func(a): return a.label)

@@ -109,6 +109,20 @@ func animate(dt: float) -> void:
 		"talk":
 			arms = [-0.4 + sin(_t * 4.0) * 0.35, -0.2]
 			_head.rotation.y = sin(_t * 2.0) * 0.15
+		"panic":
+			arms = [-2.8 + sin(_t * 20.0) * 0.3, -2.8 - sin(_t * 20.0) * 0.3]
+			arms_z = [-0.5, 0.5]
+		"stunned":
+			_hips.position.x = sin(_t * 40.0) * 0.015
+			_head.rotation.x = -0.3
+			arms = [0.05, -0.05]
+		"float":
+			arms = [-0.2, -0.2]
+			arms_z = [-1.2, 1.2]
+			legs = [0.3, -0.1]
+			knees = [0.5, 0.6]
+			_head.rotation.x = -0.6
+			_hips.rotation.y = _t * 1.5
 		"shower":
 			arms = [-2.4 + sin(_t * 7.0) * 0.4, -2.4 - sin(_t * 7.0) * 0.4]
 			arms_z = [-0.4, 0.4]
@@ -118,6 +132,11 @@ func animate(dt: float) -> void:
 		_thighs[i].rotation = Vector3(legs[i], 0, 0)
 		_shins[i].rotation = Vector3(knees[i], 0, 0)
 		_arms[i].rotation = Vector3(arms[i], 0, arms_z[i])
+
+
+func set_shadows(on: bool) -> void:
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 # --- helper mesh -------------------------------------------------------------
