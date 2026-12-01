@@ -790,7 +790,7 @@ func _update_bubble() -> void:
 			speak(ln[0], 15.0)
 	_bubble.visible = text != ""
 	_bubble.text = text
-	_sub.visible = text != "" and sub != ""
+	_sub.visible = text != "" and sub != "" and Game.subtitles
 	_sub.text = sub
 
 

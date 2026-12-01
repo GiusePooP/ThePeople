@@ -9,6 +9,7 @@ var camera: CameraRig
 var hud: Hud
 var car: CarPool
 var director: HorrorDirector
+var history: EditHistory
 var sun: DirectionalLight3D
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
@@ -17,6 +18,8 @@ var _hud_timer := 0.0
 var _lamps_on := false
 var _lamps_dirty := false
 var _cas: CreateFamily = null
+var pause_menu: PauseMenu
+var console: GameConsole
 
 
 func _ready() -> void:
@@ -37,14 +40,27 @@ func _ready() -> void:
 	add_child(director)
 	director.setup(lot, camera, _spawn_sim)
 	Game.director = director
+	pause_menu = PauseMenu.new()
+	add_child(pause_menu)
+	pause_menu.save_requested.connect(save_game)
+	pause_menu.load_requested.connect(load_game)
+	pause_menu.ps1_changed.connect(_set_ps1)
+	pause_menu.quit_requested.connect(_quit)
+	console = GameConsole.new()
+	console.main = self
+	add_child(console)
+	get_tree().auto_accept_quit = false
 	Game.sim_removed.connect(_on_sim_removed)
 
+	history = EditHistory.new(lot)
 	var live := LiveMode.new()
 	var buy := BuyMode.new()
 	var build := BuildMode.new()
 	for m in [live, buy, build]:
 		add_child(m)
-		m.setup(camera, lot, hud)
+	live.setup(camera, lot, hud)
+	buy.setup(camera, lot, hud, history)
+	build.setup(camera, lot, hud, history)
 	modes = {"live": live, "buy": buy, "build": build}
 
 	hud.mode_requested.connect(Game.set_mode)
@@ -54,6 +70,7 @@ func _ready() -> void:
 	hud.load_requested.connect(load_game)
 	hud.new_requested.connect(func(): open_create_family(true))
 	hud.ps1_toggled.connect(_set_ps1)
+	hud.menu_requested.connect(func(): pause_menu.open())
 	hud.buy_chosen.connect(buy.hold)
 	hud.sell_pressed.connect(buy.sell_selected)
 	hud.move_pressed.connect(buy.move_selected)
@@ -203,16 +220,9 @@ func _on_sim_removed(s) -> void:
 func _process(delta: float) -> void:
 	var dm := Game.game_delta(delta)
 	if dm > 0.0:
-		# passi piccoli per tenere stabile la simulazione alle velocità alte
-		var left := dm
-		while left > 0.0:
-			var step := minf(left, 0.5)
-			Game.advance(step)
-			car.tick(step)
-			director.tick(step)
-			for s in Game.sims.duplicate():
-				s.tick(step)
-			left -= step
+		_simulate(dm)
+	if Game.mode == "buy":
+		modes.buy.process_hold(delta)
 	_update_daylight()
 	var cd := camera.cam.global_position - camera.target
 	lot.update_cutaway(Vector2(cd.x, cd.z))
@@ -228,8 +238,38 @@ func _set_ps1(on: bool) -> void:
 	Game.save_setting("grafica", "ps1", on)
 
 
+## Fa avanzare la simulazione a passi piccoli (stabile anche alle velocità alte).
+func _simulate(dm: float) -> void:
+	var left := dm
+	while left > 0.0:
+		var step := minf(left, 0.5)
+		Game.advance(step)
+		car.tick(step)
+		director.tick(step)
+		for s in Game.sims.duplicate():
+			s.tick(step)
+		left -= step
+
+
+## Salta avanti nel tempo simulando tutto ciò che succede nel frattempo (console).
+func fast_forward(minutes: float) -> void:
+	_simulate(minutes)
+
+
+func _quit(save_first: bool) -> void:
+	if save_first and not Game.sims.is_empty():
+		save_game()
+	get_tree().quit()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _cas:
+		return
+	if event.is_action_pressed("console"):
+		console.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if console.is_open() or pause_menu.visible:
 		return
 	if event.is_action_pressed("toggle_ps1"):
 		_set_ps1(not Ps1.enabled)
@@ -255,17 +295,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		load_game()
 	elif modes.has(Game.mode) and modes[Game.mode].handle_input(event):
 		pass
+	elif event.is_action_pressed("menu"):
+		if hud._pie.visible:
+			hud.close_pie()
+		else:
+			pause_menu.open()
 	else:
 		return
 	get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and not Game.sims.is_empty():
-		save_game()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if _cas or Game.sims.is_empty():
+			get_tree().quit()
+		else:
+			pause_menu.open_page("quit")
 
 
 func _on_mode_changed(m: String) -> void:
+	if m == "live":
+		history.clear()
 	for k in modes:
 		if k != m:
 			modes[k].exit()

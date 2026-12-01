@@ -17,6 +17,15 @@ Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lav
 
 La partita si salva da sola quando chiudi la finestra. Si salva anche con il pulsante **Salva** o con **F5** durante il gioco.
 
+## Novità della versione 0.5: menù, console e strumenti
+
+- **Menù di pausa** (Esc o pulsante **Menù**), sostituisce il vecchio tasto "Nuova": Riprendi, Salva, Carica, **Opzioni** (volume di musica, effetti e voci, grafica PS1, schermo intero, traduzione nei fumetti), **Crediti** ed **Esci dal gioco**. Uscendo, anche dalla X della finestra, il gioco chiede se vuoi salvare.
+- **Console** (tasto `\` oppure F12) per provare il gioco: `soldi 5000`, `evento notte|alieni|fantasma|sosia`, `fine_evento`, `stranezza`, `tensione 80`, `ora 3:00`, `bisogni 10`, `dio`, `lavoro Gino`, `uccidi Gino`, `svela`, `parla chat`, `traduci sula`… Scrivi `aiuto` per l'elenco completo.
+- **Compra**: tieni premuto su un oggetto e trascina per spostarlo. Con un oggetto selezionato, tieni premuto fuori da esso per ruotarlo di 90°, oppure trascina attorno per orientarlo. Anche gli oggetti nuovi si orientano trascinando prima di rilasciare.
+- **Costruisci**: nuovo strumento **Demolisci**. Un clic su un muro, una porta o una finestra la abbatte; trascinando un rettangolo demolisci muri e pavimenti. Rende metà del prezzo.
+- **Ctrl+Z** annulla l'ultima modifica in Compra e Costruisci, soldi compresi.
+- **Chi è al lavoro non nota niente**: se tutta la famiglia è fuori casa le stranezze avvengono senza avvisi. Gli eventi grandi e pericolosi aspettano che qualcuno sia in casa.
+
 ## Novità della versione 0.4: audio e Popolese
 
 - **Musica del menù**: carillon tranquillo leggermente stonato, archi lontani, nastro che ondeggia, qualche nota sbagliata e un sussurro nascosto. È in loop senza stacchi.
@@ -121,6 +130,9 @@ Il tempo si ferma nelle modalità Compra e Costruisci, come nel gioco originale.
 | Grafica PS1 sì/no | F4 |
 | Annulla | Esc o tasto destro |
 | Salva / Carica | F5 / F9 |
+| Menù di pausa | Esc |
+| Console | \\ o F12 |
+| Annulla (Compra, Costruisci) | Ctrl+Z |
 
 ## Struttura del progetto
 
@@ -138,6 +150,9 @@ scripts/sim/sim_look.gd     opzioni di aspetto e carattere, valori casuali
 scripts/sim/sim_textures.gd texture pixel-art di volto, vestiti e capelli
 scripts/sim/mesh_util.gd    mesh a tornio low-poly
 scripts/ui/create_family.gd schermata "Crea la tua famiglia"
+scripts/ui/pause_menu.gd    menù di pausa, opzioni, crediti, uscita
+scripts/ui/console.gd       console dei comandi
+scripts/modes/edit_history.gd  Ctrl+Z di Compra e Costruisci
 scripts/render/ps1.gd       materiali in stile PS1
 shaders/ps1*.gdshader       vertici tremolanti e filtro schermo
 scripts/autoload/audio.gd   bus audio, musica, effetti

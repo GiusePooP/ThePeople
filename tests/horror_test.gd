@@ -78,6 +78,28 @@ func _run() -> void:
 	check(d.used.size() >= 1 or d.active != null, "entro 10 giorni parte almeno un evento maggiore (%s)" % str(d.used))
 	d.reset()
 
+	print("== Nessuno in casa")
+	await fresh()
+	for x in Game.sims:
+		x.job = {"career": 0, "level": 0, "good": 0, "bad": 0}
+		x.board_car()
+	var notes := [0]
+	var cnt := func(_t): notes[0] += 1
+	Game.notified.connect(cnt)
+	d.dread = 90.0
+	for i in 20:
+		d.minor_event()
+	check(notes[0] == 0, "le stranezze non vengono notate mentre tutti sono al lavoro")
+	d.start_event("alien_invasion")
+	check(d.active == null and d.pending == "alien_invasion", "l'evento maggiore aspetta che qualcuno torni a casa")
+	Game.notified.disconnect(cnt)
+	for x in Game.sims:
+		x.come_home()
+	Game.minutes = Game.day() * 1440.0 + 20.0 * 60.0 + 59.0
+	sim_minutes(2.0)
+	check(d.active_id() == "alien_invasion", "quando torna qualcuno, l'evento parte")
+	d.reset()
+
 	print("== Notte eterna")
 	await fresh()
 	d.start_event("eternal_night")

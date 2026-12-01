@@ -31,11 +31,30 @@ var clock_glitch: bool = false
 const SETTINGS_PATH := "user://impostazioni.cfg"
 
 
+## Impostazioni (salvate in user://impostazioni.cfg).
+var subtitles: bool = true
+var volumes: Dictionary = {"Musica": 0.8, "Effetti": 0.8, "Voci": 0.9}
+var fullscreen: bool = false
+
+
 func _ready() -> void:
 	_setup_input()
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		Ps1.enabled = bool(cfg.get_value("grafica", "ps1", true))
+		subtitles = bool(cfg.get_value("gioco", "sottotitoli", true))
+		fullscreen = bool(cfg.get_value("grafica", "schermo_intero", false))
+		for b in volumes:
+			volumes[b] = float(cfg.get_value("audio", b, volumes[b]))
+	if fullscreen:
+		set_fullscreen.call_deferred(true)
+
+
+func set_fullscreen(on: bool) -> void:
+	fullscreen = on
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+	save_setting("grafica", "schermo_intero", on)
 
 
 func save_setting(section: String, key: String, value) -> void:
@@ -194,6 +213,14 @@ func _setup_input() -> void:
 	_bind("delete", [KEY_DELETE, KEY_BACKSPACE])
 	_bind("quick_save", [KEY_F5])
 	_bind("quick_load", [KEY_F9])
+	_bind("menu", [KEY_ESCAPE])
+	_bind("console", [KEY_QUOTELEFT, KEY_BACKSLASH, KEY_F12])
+	var undo := InputEventKey.new()
+	undo.physical_keycode = KEY_Z
+	undo.ctrl_pressed = true
+	if not InputMap.has_action("undo"):
+		InputMap.add_action("undo")
+	InputMap.action_add_event("undo", undo)
 
 
 func _bind(action: String, keys: Array) -> void:

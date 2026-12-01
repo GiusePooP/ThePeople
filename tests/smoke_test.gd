@@ -191,6 +191,72 @@ func _run() -> void:
 	w.speak("chat")
 	check(w._shout_text != "" and w._shout_sub.begins_with("("), "fumetto in Popolese con traduzione (%s %s)" % [w._shout_text, w._shout_sub])
 
+	print("== Compra: ruota, sposta, annulla")
+	Game.set_mode("buy")
+	var buy: BuyMode = main.modes.buy
+	var hist: EditHistory = main.history
+	var m0 := Game.money
+	var pl := buy
+	pl.hold("sedia")
+	pl._anchor = Vector2i(-99, -99)
+	pl._update_ghost(Vector2i(20, 15), true)
+	pl._try_place(false)
+	var chair: Furniture = main.lot.furniture_at(Vector2i(20, 15))
+	check(chair != null and Game.money == m0 - 90, "sedia comprata")
+	pl._select(chair)
+	pl._rotate_selected(1, true)
+	check(chair.rot == 1, "sedia ruotata di 90°")
+	main.lot.move_furniture(chair, Vector2i(21, 15), 1)
+	check(main.lot.furniture_at(Vector2i(21, 15)) == chair and main.lot.furniture_at(Vector2i(20, 15)) == null, "sedia spostata")
+	pl.undo()
+	check(main.lot.furniture_at(Vector2i(20, 15)) != null and main.lot.furniture_at(Vector2i(20, 15)).rot == 0, "Ctrl+Z annulla la rotazione")
+	pl.undo()
+	check(main.lot.furniture_at(Vector2i(20, 15)) == null and Game.money == m0, "Ctrl+Z annulla l'acquisto e restituisce i soldi")
+
+	print("== Costruisci: demolisci e annulla")
+	Game.set_mode("build")
+	var build: BuildMode = main.modes.build
+	var walls0: int = main.lot.walls.size()
+	var floors0: int = main.lot.floors.size()
+	var m1 := Game.money
+	build.set_tool("demolish")
+	build._start_c = Vector2i(6, 4)
+	build._start_v = Vector2i(6, 4)
+	build._commit(Lot.cell_center(Vector2i(8, 6)))
+	check(main.lot.walls.size() < walls0 and main.lot.floors.size() < floors0, "demolizione di muri e pavimento (%d muri, %d celle in meno)" % [walls0 - main.lot.walls.size(), floors0 - main.lot.floors.size()])
+	check(Game.money > m1, "metà del prezzo rimborsata")
+	build._demolish([Vector3i(10, 12, 0)], [])
+	check(not main.lot.walls.has(Vector3i(10, 12, 0)), "la porta d'ingresso si demolisce con un clic")
+	main.history.undo()
+	main.history.undo()
+	check(main.lot.walls.size() == walls0 and main.lot.floors.size() == floors0 and Game.money == m1, "Ctrl+Z ricostruisce tutto")
+	Game.set_mode("live")
+	check(not main.history.can_undo(), "tornando in Vivi la cronologia si svuota")
+
+	print("== Menù di pausa e console")
+	Game.set_speed(2)
+	main.pause_menu.open()
+	check(Game.speed == 0 and main.pause_menu.visible, "il menù mette in pausa")
+	main.pause_menu.close()
+	check(Game.speed == 2, "riprendi torna alla velocità di prima")
+	var con: GameConsole = main.console
+	var mm := Game.money
+	con.run("soldi 5000")
+	check(Game.money == mm + 5000, "console: soldi")
+	con.run("bisogni 10")
+	check(Game.sims.all(func(x): return x.needs.fame == 10.0), "console: bisogni")
+	con.run("dio")
+	con.run("evento fantasma")
+	check(Game.director.active_id() == "haunting", "console: evento")
+	con.run("fine_evento")
+	check(Game.director.active == null, "console: fine_evento")
+	var h0 := Game.day()
+	con.run("ora 7:00")
+	check(int(Game.hour_f()) == 7, "console: ora (%s)" % Game.clock_text())
+	check(con.run("traduci sula").contains("ciao"), "console: traduci")
+	check(con.run("svela").begins_with("Nessun sosia"), "console: svela")
+	Game.set_speed(1)
+
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true
 	sim_minutes(3 * 1440.0)

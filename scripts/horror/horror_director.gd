@@ -47,6 +47,7 @@ var blackout_until: float = -1.0
 var _timed_screens: Array = []       # [Furniture, minuto di spegnimento]
 var _watchers: Array = []            # [entità, minuto di sparizione]
 var _respawn: Callable                # (name, look, cell) -> Sim, fornita da main
+var _postponed := false
 
 
 func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
@@ -64,6 +65,7 @@ func reset() -> void:
 		active = null
 	dread = 0.0
 	pending = ""
+	_postponed = false
 	used.clear()
 	cooldown_until = 0.0
 	forced_night = false
@@ -93,8 +95,12 @@ func on_hour(day: int, hour: int) -> void:
 	if pending == "" and hour == 12 and day >= EARLIEST_DAY and Game.minutes >= cooldown_until and dread >= MAJOR_THRESHOLD:
 		if randf() < (dread - 30.0) / 60.0:
 			pending = _pick_major()
-	if pending != "" and hour == START_HOUR[pending]:
-		start_event(pending)
+	if pending != "" and (hour == START_HOUR[pending] or _postponed):
+		if someone_home():
+			_postponed = false
+			start_event(pending)
+		else:
+			_postponed = true   # nessuno in casa: l'evento aspetta che qualcuno torni
 
 
 func _pick_major() -> String:
@@ -130,8 +136,26 @@ func tick(dm: float) -> void:
 
 # --- eventi maggiori ---------------------------------------------------------
 
-func start_event(id: String, resume_until: float = -1.0) -> void:
+## C'è almeno un Sim sul lotto (non al lavoro)?
+func someone_home() -> bool:
+	for s in Game.sims:
+		if not s.dead and not s.at_work:
+			return true
+	return false
+
+
+## Le notizie sulle stranezze arrivano solo se qualcuno è in casa a notarle.
+func _note(text: String) -> void:
+	if someone_home():
+		Game.notify(text)
+
+
+func start_event(id: String, resume_until: float = -1.0, force: bool = false) -> void:
 	if active:
+		return
+	if resume_until < 0.0 and not force and not someone_home():
+		pending = id
+		_postponed = true
 		return
 	var ev: HorrorEvent
 	match id:
@@ -224,11 +248,11 @@ func minor_event() -> void:
 	match kinds.pick_random():
 		"flicker":
 			blackout(10.0)
-			Game.notify("Le luci tremolano per qualche minuto.")
+			_note("Le luci tremolano per qualche minuto.")
 		"screen":
 			poltergeist()
 		"phone":
-			Game.notify("Il telefono squilla alle %s. Dall'altra parte, solo un respiro." % Game.clock_text().substr(4))
+			_note("Il telefono squilla alle %s. Dall'altra parte, solo un respiro." % Game.clock_text().substr(4))
 		"moved":
 			_move_something()
 		"watcher":
@@ -237,8 +261,9 @@ func minor_event() -> void:
 			_whisper()
 		"cold":
 			for s in Game.sims:
-				s.needs.comfort = maxf(0.0, s.needs.comfort - 15.0)
-			Game.notify("Un'ondata di gelo attraversa la casa.")
+				if not s.at_work:
+					s.needs.comfort = maxf(0.0, s.needs.comfort - 15.0)
+			_note("Un'ondata di gelo attraversa la casa.")
 
 
 func poltergeist() -> void:
@@ -249,7 +274,7 @@ func poltergeist() -> void:
 	var f: Furniture = screens.pick_random()
 	f.set_active(true)
 	_timed_screens.append([f, Game.minutes + 40.0])
-	Game.notify("%s si è acceso da solo." % f.def.name)
+	_note("%s si è acceso da solo." % f.def.name)
 
 
 func blackout(minutes: float) -> void:
@@ -270,7 +295,7 @@ func _move_something() -> void:
 		if lot.placement_error(id, a, r, f) == "":
 			lot.remove_furniture(f)
 			lot.place_furniture(id, a, r)
-			Game.notify("Qualcuno ha girato %s. Nessuno l'ha toccato." % Catalog.DEFS[id].name.to_lower())
+			_note("Qualcuno ha girato %s. Nessuno l'ha toccato." % Catalog.DEFS[id].name.to_lower())
 			return
 
 
@@ -287,7 +312,7 @@ func _spawn_watcher() -> void:
 		e.position = Lot.cell_center(c)
 		_watchers.append([e, Game.minutes + randf_range(15.0, 35.0)])
 		if Game.hour_f() >= 20.0 or Game.hour_f() < 6.0:
-			Game.notify("C'è qualcuno fermo in giardino. Guarda verso la casa.")
+			_note("C'è qualcuno fermo in giardino. Guarda verso la casa.")
 		return
 
 
@@ -300,7 +325,7 @@ func _whisper() -> void:
 	var n := line.count("%s")
 	var other: String = names[1 % names.size()]
 	var args: Array = [names[0], other, other].slice(0, n)
-	Game.notify(line % args if n > 0 else line)
+	_note(line % args if n > 0 else line)
 
 
 func _nearest(p: Vector3) -> Sim:

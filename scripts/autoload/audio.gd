@@ -21,7 +21,7 @@ func _ready() -> void:
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), BUS_VOLUME[b])
+		set_volume(b, Game.volumes.get(b, 0.8), false)
 	var vi := AudioServer.get_bus_index("Voci")
 	if AudioServer.get_bus_effect_count(vi) == 0:
 		var rev := AudioEffectReverb.new()
@@ -37,6 +37,18 @@ func _ready() -> void:
 		p.bus = "Effetti"
 		add_child(p)
 		_pool.append(p)
+
+
+## Volume di un bus da 0 a 1 (1 = livello di mixaggio previsto).
+func set_volume(bus: String, v: float, save: bool = true) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	if i < 0:
+		return
+	Game.volumes[bus] = clampf(v, 0.0, 1.0)
+	AudioServer.set_bus_volume_db(i, BUS_VOLUME[bus] + linear_to_db(maxf(v, 0.0001) / 0.8))
+	AudioServer.set_bus_mute(i, v <= 0.01)
+	if save:
+		Game.save_setting("audio", bus, v)
 
 
 func sfx(name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:

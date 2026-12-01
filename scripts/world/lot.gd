@@ -278,6 +278,17 @@ func place_furniture(id: String, a: Vector2i, r: int) -> Furniture:
 	return f
 
 
+## Sposta o ruota un oggetto senza ricrearlo.
+func move_furniture(f: Furniture, a: Vector2i, r: int) -> void:
+	for c in f.cells():
+		if occupied.get(c) == f:
+			occupied.erase(c)
+	f.set_placement(a, r)
+	for c in f.cells():
+		occupied[c] = f
+	_mark_changed()
+
+
 func remove_furniture(f: Furniture) -> void:
 	for c in f.cells():
 		if occupied.get(c) == f:

@@ -10,6 +10,7 @@ signal ps1_toggled(on: bool)
 signal save_requested
 signal load_requested
 signal new_requested
+signal menu_requested
 signal buy_chosen(id: String)
 signal sell_pressed
 signal move_pressed
@@ -156,21 +157,15 @@ func _build_top() -> void:
 	_walls_btn.tooltip_text = "Tab: tagliati / alti / bassi"
 	_walls_btn.custom_minimum_size.x = 150
 	row.add_child(_walls_btn)
-	var ps1 := _button("PS1", func(): pass)
-	ps1.toggle_mode = true
-	ps1.button_pressed = Ps1.enabled
-	ps1.tooltip_text = "Grafica stile PlayStation 1 (F4)"
-	ps1.toggled.connect(func(on): ps1_toggled.emit(on))
-	_ps1_btn = ps1
-	row.add_child(ps1)
-	row.add_child(_button("Salva", func(): save_requested.emit()))
-	row.add_child(_button("Carica", func(): load_requested.emit()))
-	row.add_child(_button("Nuova", func(): new_requested.emit()))
+	var menu := _button("Menù", func(): menu_requested.emit())
+	menu.tooltip_text = "Esc"
+	menu.custom_minimum_size.x = 100
+	row.add_child(menu)
 
 
 func _build_bottom() -> void:
 	var help := Label.new()
-	help.text = "WASD sposta · Q/E ruota · rotella zoom · tasto centrale orbita (Maiusc sposta) · Tab muri · F4 PS1 · F5 salva"
+	help.text = "WASD sposta · Q/E ruota · rotella zoom · tasto centrale orbita (Maiusc sposta) · Tab muri · F4 PS1 · F5 salva · \\ console"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	help.add_theme_font_size_override("font_size", 13)
 	help.add_theme_color_override("font_outline_color", Color("#0c2358"))
@@ -326,7 +321,7 @@ func _build_build() -> Control:
 	var tools := HBoxContainer.new()
 	var group := ButtonGroup.new()
 	for t in [["wall", "Muro"], ["door", "Porta"], ["window", "Finestra"], ["floor", "Pavimento"],
-			["paint", "Pittura muri"], ["demolish", "Abbatti muri"]]:
+			["paint", "Pittura muri"], ["demolish", "Demolisci"]]:
 		var b := _button(t[1], func(): _choose_tool(t[0]))
 		b.toggle_mode = true
 		b.button_group = group
@@ -460,8 +455,8 @@ func update_buy_selection(selected: Furniture, info: String, holding: String) ->
 		_item_btns[id].button_pressed = id == holding
 
 
-func set_ps1_button(on: bool) -> void:
-	_ps1_btn.set_pressed_no_signal(on)
+func set_ps1_button(_on: bool) -> void:
+	pass
 
 
 func set_walls_button(mode: String) -> void:

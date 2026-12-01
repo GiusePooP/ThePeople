@@ -1,13 +1,21 @@
 class_name BuyMode
 extends Node
-## Modalità Compra: scegli un oggetto dal catalogo, ruotalo e piazzalo;
-## clicca un oggetto esistente per venderlo o spostarlo.
+## Modalità Compra.
+##  - Catalogo: scegli un oggetto, clic per piazzarlo. Tenendo premuto e
+##    trascinando prima di rilasciare lo orienti verso il cursore.
+##  - Oggetti in casa: clic per selezionarli; tieni premuto sopra e trascina per
+##    spostarli; con un oggetto selezionato tieni premuto fuori da esso per
+##    ruotarlo di 90° (o trascina attorno per orientarlo).
+##  - R ruota, Canc vende, Ctrl+Z annulla, Esc o tasto destro deseleziona.
 
 const SELL_RATE := 0.8
+const DRAG_PX := 12.0
+const HOLD_ROTATE := 0.4      # secondi di pressione fuori dall'oggetto per ruotarlo
 
 var camera: CameraRig
 var lot: Lot
 var hud: Hud
+var history: EditHistory
 
 var holding_id: String = ""
 var moving: Dictionary = {}       # oggetto in spostamento: {"id", "anchor", "rot"}
@@ -16,11 +24,21 @@ var selected: Furniture = null
 var _ghost: Furniture = null
 var _anchor: Vector2i = Vector2i(-99, -99)
 
+# pressione del mouse in corso
+var _press: String = ""            # "", "place", "furniture", "rotate"
+var _press_pos: Vector2
+var _press_time: float = 0.0
+var _press_furn: Furniture = null
+var _press_snap: Dictionary = {}
+var _dragging := false
+var _rotated_by_hold := 0
 
-func setup(c: CameraRig, l: Lot, h: Hud) -> void:
+
+func setup(c: CameraRig, l: Lot, h: Hud, hist: EditHistory) -> void:
 	camera = c
 	lot = l
 	hud = h
+	history = hist
 
 
 func enter() -> void:
@@ -31,6 +49,7 @@ func enter() -> void:
 func exit() -> void:
 	cancel()
 	_select(null)
+	_press = ""
 	lot.set_grid(false)
 
 
@@ -53,20 +72,34 @@ func cancel() -> void:
 func sell_selected() -> void:
 	if selected == null:
 		return
+	var snap := history.snapshot()
 	var refund := int(selected.price() * SELL_RATE)
 	Game.earn(refund)
 	Game.notify("%s venduto per %s." % [selected.def.name, Game.format_money(refund)])
 	var f := selected
 	_select(null)
 	lot.remove_furniture(f)
+	history.push(snap)
 
 
 func move_selected() -> void:
 	if selected == null:
 		return
-	var f := selected
+	_pick_up(selected, history.snapshot())
+
+
+func undo() -> void:
+	_cancel_move()
+	holding_id = ""
+	_clear_ghost()
 	_select(null)
-	moving = {"id": f.def_id, "anchor": f.anchor, "rot": f.rot}
+	history.undo()
+	_refresh_hud()
+
+
+func _pick_up(f: Furniture, snap: Dictionary) -> void:
+	_select(null)
+	moving = {"id": f.def_id, "anchor": f.anchor, "rot": f.rot, "snap": snap}
 	holding_id = f.def_id
 	rot = f.rot
 	lot.remove_furniture(f)
@@ -75,41 +108,167 @@ func move_selected() -> void:
 
 
 func handle_input(event: InputEvent) -> bool:
-	if event.is_action_pressed("rotate_object") and _ghost:
-		rot = (rot + 1) % 4
-		_update_ghost(_anchor, true)
+	if event.is_action_pressed("undo"):
+		undo()
 		return true
+	if event.is_action_pressed("rotate_object"):
+		if _ghost:
+			rot = (rot + 1) % 4
+			_update_ghost(_anchor, true)
+			return true
+		if selected:
+			_rotate_selected((selected.rot + 1) % 4, true)
+			return true
 	if event.is_action_pressed("cancel"):
 		if holding_id != "":
 			cancel()
-		else:
+			return true
+		if selected:
 			_select(null)
-		return true
+			return true
+		return false
 	if event.is_action_pressed("delete") and selected:
 		sell_selected()
 		return true
-	if event is InputEventMouseMotion and _ghost:
-		_track(event.position)
+	if event is InputEventMouseMotion:
+		_on_motion(event)
 		return false
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_RIGHT:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			if holding_id != "":
 				cancel()
+			else:
+				_select(null)
 			return true
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			if holding_id != "":
-				_track(event.position)
-				_try_place(event.shift_pressed)
+			if event.pressed:
+				_on_press(event)
 			else:
-				var hit := camera.pick(event.position, Furniture.LAYER_FURNITURE)
-				_select(hit.collider.get_meta("furniture") if not hit.is_empty() and hit.collider.has_meta("furniture") else null)
+				_on_release(event)
 			return true
 	return false
 
 
+## Da chiamare a ogni fotogramma: la pressione prolungata ruota l'oggetto.
+func process_hold(_delta: float) -> void:
+	if _press == "rotate" and not _dragging and selected:
+		var held := Time.get_ticks_msec() / 1000.0 - _press_time
+		var steps := int(held / HOLD_ROTATE)
+		if steps > _rotated_by_hold:
+			_rotated_by_hold = steps
+			_rotate_selected((selected.rot + 1) % 4)
+
+
+func _on_press(ev: InputEventMouseButton) -> void:
+	_press_pos = ev.position
+	_press_time = Time.get_ticks_msec() / 1000.0
+	_dragging = false
+	_rotated_by_hold = 0
+	if holding_id != "":
+		_press = "place"
+		_track(ev.position)
+		return
+	var hit := camera.pick(ev.position, Furniture.LAYER_FURNITURE)
+	var f: Furniture = hit.collider.get_meta("furniture") if not hit.is_empty() and hit.collider.has_meta("furniture") else null
+	if f:
+		_press = "furniture"
+		_press_furn = f
+		_press_snap = history.snapshot()
+	elif selected:
+		_press = "rotate"
+		_press_snap = history.snapshot()
+	else:
+		_press = ""
+
+
+func _on_motion(ev: InputEventMouseMotion) -> void:
+	var moved := ev.position.distance_to(_press_pos) > DRAG_PX
+	match _press:
+		"place":
+			if moved:
+				_dragging = true
+				_orient_ghost_towards(ev.position)
+			return
+		"furniture":
+			if moved and is_instance_valid(_press_furn):
+				# trascinamento: l'oggetto si stacca e segue il cursore
+				_pick_up(_press_furn, _press_snap)
+				_press = "drag"
+				_dragging = true
+		"rotate":
+			if moved and selected:
+				_dragging = true
+				var gp = camera.ground_point(ev.position)
+				if gp != null:
+					var c := selected.center()
+					_rotate_selected(_rot_towards(Vector2(gp.x, gp.z) - c))
+			return
+	if _ghost and _press != "place":
+		_track(ev.position)
+
+
+func _on_release(ev: InputEventMouseButton) -> void:
+	var kind := _press
+	_press = ""
+	match kind:
+		"place":
+			if not _dragging:
+				_track(ev.position)
+			_try_place(ev.shift_pressed)
+		"drag":
+			_track(ev.position)
+			if lot.placement_error(holding_id, _anchor, rot) == "":
+				_try_place(false)
+			else:
+				Game.notify("Lì non ci sta: l'oggetto torna al suo posto.")
+				cancel()
+		"furniture":
+			_select(_press_furn)
+		"rotate":
+			if not _dragging and _rotated_by_hold == 0:
+				_select(null)
+			elif not _press_snap.is_empty():
+				history.push(_press_snap)
+	_press_furn = null
+	_press_snap = {}
+	_dragging = false
+
+
+func _rot_towards(dir: Vector2) -> int:
+	if dir.length() < 0.3:
+		return selected.rot if selected else rot
+	return posmod(roundi(atan2(dir.x, dir.y) / (PI * 0.5)), 4)
+
+
+func _orient_ghost_towards(pos: Vector2) -> void:
+	var gp = camera.ground_point(pos)
+	if gp == null or _ghost == null:
+		return
+	var r := _rot_towards(Vector2(gp.x, gp.z) - _ghost.center())
+	if r != rot:
+		rot = r
+		_update_ghost(_anchor, true)
+
+
+func _rotate_selected(r: int, record: bool = false) -> void:
+	if selected == null or r == selected.rot:
+		return
+	var s: Vector2i = selected.def.size
+	var rs := s if r % 2 == 0 else Vector2i(s.y, s.x)
+	var c := selected.center()
+	var a := Vector2i(floori(c.x - rs.x * 0.5 + 0.01), floori(c.y - rs.y * 0.5 + 0.01))
+	if lot.placement_error(selected.def_id, a, r, selected) != "":
+		hud.set_hint("Non c'è spazio per girarlo così")
+		return
+	var snap := history.snapshot() if record else {}
+	lot.move_furniture(selected, a, r)
+	if record:
+		history.push(snap)
+
+
 func _track(pos: Vector2) -> void:
 	var gp = camera.ground_point(pos)
-	if gp == null:
+	if gp == null or holding_id == "":
 		return
 	var s: Vector2i = Catalog.DEFS[holding_id].size
 	var rs := s if rot % 2 == 0 else Vector2i(s.y, s.x)
@@ -127,7 +286,7 @@ func _update_ghost(a: Vector2i, force: bool = false) -> void:
 	var err := lot.placement_error(holding_id, a, rot)
 	var price := 0 if not moving.is_empty() else int(Catalog.DEFS[holding_id].price)
 	_ghost.set_ghost_valid(err == "" and Game.money >= price)
-	hud.set_hint(err if err != "" else "Clic per piazzare · R ruota · tasto destro annulla")
+	hud.set_hint(err if err != "" else "Clic per piazzare · tieni premuto e trascina per orientarlo · R ruota · tasto destro annulla")
 
 
 func _try_place(keep_holding: bool) -> void:
@@ -135,14 +294,19 @@ func _try_place(keep_holding: bool) -> void:
 	if err != "":
 		Game.notify(err + ".")
 		return
+	var snap: Dictionary = moving.get("snap", {}) if not moving.is_empty() else history.snapshot()
 	if moving.is_empty():
 		if not Game.spend(int(Catalog.DEFS[holding_id].price)):
 			return
-	lot.place_furniture(holding_id, _anchor, rot)
+	var f := lot.place_furniture(holding_id, _anchor, rot)
+	var was_move := not moving.is_empty()
 	moving = {}
+	history.push(snap)
 	if not keep_holding:
 		holding_id = ""
 		_clear_ghost()
+		if was_move:
+			_select(f)
 	else:
 		_update_ghost(_anchor, true)
 	_refresh_hud()
@@ -184,6 +348,7 @@ func _select(f: Furniture) -> void:
 	selected = f
 	if selected:
 		selected.set_highlight(true)
+		hud.set_hint("Trascina per spostare · tieni premuto fuori dall'oggetto per ruotarlo · Canc vende · Ctrl+Z annulla")
 	_refresh_hud()
 
 
@@ -192,4 +357,4 @@ func _refresh_hud() -> void:
 	if holding_id != "":
 		var d: Dictionary = Catalog.DEFS[holding_id]
 		info = ("Sposta: %s" % d.name) if not moving.is_empty() else ("%s · %s" % [d.name, Game.format_money(d.price)])
-	hud.update_buy_selection(selected, info, holding_id)
+	hud.update_buy_selection(selected if is_instance_valid(selected) else null, info, holding_id)
