@@ -31,22 +31,19 @@ var astar := AStar2D.new()
 var _nav_dirty := true
 var _ground_mat: ShaderMaterial
 var _floor_mi: MeshInstance3D
-var _floor_mat: StandardMaterial3D
+var _floor_mat: ShaderMaterial
 var _walls_root: Node3D
 var _furn_root: Node3D
 var _puddle_root: Node3D
 var _wall_mats: Dictionary = {}
-var _door_mat: StandardMaterial3D
+var _door_mat: Material
 var _glass_mat: StandardMaterial3D
 
 
 func _ready() -> void:
 	_build_ground()
 	_floor_mi = MeshInstance3D.new()
-	_floor_mat = StandardMaterial3D.new()
-	_floor_mat.vertex_color_use_as_albedo = true
-	_floor_mat.roughness = 0.6
-	_floor_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_floor_mat = Ps1.vertex_colored()
 	add_child(_floor_mi)
 	_walls_root = Node3D.new()
 	_walls_root.name = "Muri"
@@ -56,9 +53,7 @@ func _ready() -> void:
 	add_child(_furn_root)
 	_puddle_root = Node3D.new()
 	add_child(_puddle_root)
-	_door_mat = StandardMaterial3D.new()
-	_door_mat.albedo_color = Color("#8b5a2b")
-	_door_mat.roughness = 0.7
+	_door_mat = Ps1.mat(Color("#8b5a2b"))
 	_glass_mat = StandardMaterial3D.new()
 	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glass_mat.albedo_color = Color(0.7, 0.88, 1.0, 0.3)
@@ -505,10 +500,7 @@ func _add_box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	var b := BoxMesh.new()
 	b.size = size
 	mi.mesh = b
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.9
-	mi.material_override = mat
+	mi.material_override = Ps1.mat(color)
 	mi.position = pos
 	add_child(mi)
 	return mi
@@ -532,17 +524,15 @@ func _rebuild_floors() -> void:
 		for v in [p0, p1, p2, p0, p2, p3]:
 			st.set_color(col)
 			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(v.x, v.z) * 0.5)
 			st.add_vertex(v)
 	_floor_mi.mesh = st.commit()
 	_floor_mi.material_override = _floor_mat
 
 
-func _wall_mat(idx: int) -> StandardMaterial3D:
+func _wall_mat(idx: int) -> Material:
 	if not _wall_mats.has(idx):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Catalog.WALL_COLORS[clampi(idx, 0, Catalog.WALL_COLORS.size() - 1)]
-		m.roughness = 0.92
-		_wall_mats[idx] = m
+		_wall_mats[idx] = Ps1.mat(Catalog.WALL_COLORS[clampi(idx, 0, Catalog.WALL_COLORS.size() - 1)])
 	return _wall_mats[idx]
 
 

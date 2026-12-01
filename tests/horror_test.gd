@@ -9,6 +9,7 @@ var failures := 0
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	main._close_create_family()
 	await get_tree().process_frame
 	await _run()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))

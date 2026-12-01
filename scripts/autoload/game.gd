@@ -28,8 +28,21 @@ var director = null                 # HorrorDirector
 var clock_glitch: bool = false
 
 
+const SETTINGS_PATH := "user://impostazioni.cfg"
+
+
 func _ready() -> void:
 	_setup_input()
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		Ps1.enabled = bool(cfg.get_value("grafica", "ps1", true))
+
+
+func save_setting(section: String, key: String, value) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value(section, key, value)
+	cfg.save(SETTINGS_PATH)
 
 
 func reset() -> void:
@@ -176,6 +189,7 @@ func _setup_input() -> void:
 	_bind("mode_buy", [KEY_F2])
 	_bind("mode_build", [KEY_F3])
 	_bind("toggle_walls", [KEY_TAB])
+	_bind("toggle_ps1", [KEY_F4])
 	_bind("cancel", [KEY_ESCAPE])
 	_bind("delete", [KEY_DELETE, KEY_BACKSPACE])
 	_bind("quick_save", [KEY_F5])

@@ -20,7 +20,7 @@ static func shadow_figure(lot: Lot) -> HorrorEntity:
 		var arm := e.add_mesh(HorrorEntity.capsule(0.045, 1.05), Vector3(side * 0.24, 1.08, 0), _black)
 		arm.rotation.z = side * 0.07
 		e.add_mesh(HorrorEntity.capsule(0.07, 0.95), Vector3(side * 0.09, 0.42, 0), _black)
-		e.add_mesh(HorrorEntity.sphere(0.018), Vector3(side * 0.05, 1.9, 0.135), _eyes)
+		e.add_mesh(HorrorEntity.sphere(0.026), Vector3(side * 0.05, 1.9, 0.135), _eyes)
 	e.scale = Vector3(1, h, 1)
 	for mi in e.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

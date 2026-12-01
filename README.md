@@ -17,6 +17,17 @@ Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lav
 
 La partita si salva da sola quando chiudi la finestra. Si salva anche con il pulsante **Salva** o con **F5** durante il gioco.
 
+## Novità della versione 0.3: stile PS1 e "Crea la tua famiglia"
+
+![Crea la tua famiglia](docs/crea_famiglia.png)
+
+- **Crea la tua famiglia**: prima di iniziare crei da 1 a 4 Sim, ognuno con nome, sesso, corporatura, carnagione, acconciatura (corti, lunghi, coda, caschetto, ricci, rasati, calvo), colore di capelli e occhi, barba, vestiti (maglietta, camicia, felpa, canottiera; pantaloni, pantaloncini, gonna) e scarpe. C'è un'anteprima 3D che puoi girare trascinandola e un pulsante "tutto a caso". La schermata si riapre con **Nuova**.
+- **Carattere**: **Coraggioso** (si spaventa la metà degli altri), **Normale** o **Fifone** (salta per ogni ombra e muore di paura più facilmente).
+- **Sim più realistici, in stile PS1**: modelli low-poly con proporzioni umane, gomiti e ginocchia che si piegano, volti, capelli e vestiti dipinti in pixel-art. Le texture sono generate al volo dall'aspetto scelto.
+- **Look da PlayStation 1**, ispirato agli horror di 616 GAMES: immagine a pixel grossi, colori ridotti con retinatura, vertici che "tremano" e texture senza filtro. Si attiva e disattiva col pulsante **PS1** o con **F4**, e la scelta resta salvata.
+
+![Sim in stile PS1](docs/sim_ps1.png)
+
 ## L'orrore (versione 0.2)
 
 Un **regista dell'orrore** tiene un livello di tensione nascosto, che sale ogni giorno e ogni volta che un Sim fa qualcosa che non dovrebbe fare. Il ritmo è un crescendo lento:
@@ -98,6 +109,7 @@ Il tempo si ferma nelle modalità Compra e Costruisci, come nel gioco originale.
 | Muri tagliati / alti / bassi | Tab |
 | Ruota oggetto | R |
 | Vendi oggetto selezionato | Canc |
+| Grafica PS1 sì/no | F4 |
 | Annulla | Esc o tasto destro |
 | Salva / Carica | F5 / F9 |
 
@@ -112,7 +124,13 @@ scripts/world/lot.gd        griglia, muri sugli spigoli, pavimenti, navigazione 
 scripts/world/furniture.gd  oggetto piazzato: impronta, celle d'accesso, modello
 scripts/world/car_pool.gd   pulmino del lavoro
 scripts/sim/sim.gd          Sim: bisogni, coda azioni, movimento, lavoro
-scripts/sim/sim_body.gd     corpo articolato e animazioni procedurali
+scripts/sim/sim_body.gd     corpo low-poly articolato e animazioni procedurali
+scripts/sim/sim_look.gd     opzioni di aspetto e carattere, valori casuali
+scripts/sim/sim_textures.gd texture pixel-art di volto, vestiti e capelli
+scripts/sim/mesh_util.gd    mesh a tornio low-poly
+scripts/ui/create_family.gd schermata "Crea la tua famiglia"
+scripts/render/ps1.gd       materiali in stile PS1
+shaders/ps1*.gdshader       vertici tremolanti e filtro schermo
 scripts/sim/sim_action.gd   azione in coda
 scripts/sim/autonomy.gd     libero arbitrio
 scripts/modes/*.gd          input delle modalità Vivi, Compra, Costruisci
@@ -161,3 +179,8 @@ godot --path . res://tests/horror_screens.tscn -- /percorso/cartella
 - [ ] Oggetti che si sporcano e si rompono, il tecnico da chiamare
 - [ ] Musica ed effetti sonori
 - [ ] Esportazione per Windows, Linux e macOS
+
+## Crediti
+
+- Font [VT323](https://fonts.google.com/specimen/VT323) di Peter Hull, licenza SIL Open Font License (`assets/fonts/OFL-VT323.txt`).
+- Tutti i modelli, le texture e i suoni sono generati dal codice del gioco.

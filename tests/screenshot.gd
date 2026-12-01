@@ -13,6 +13,12 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	await _frames(60)
+	if main._cas:
+		main._cas._select(1)
+		await _frames(30)
+		await _shot("0_crea_famiglia")
+	main._close_create_family()
 	await _frames(5)
 	main.new_game()
 	Game.free_will = false
@@ -33,6 +39,15 @@ func _ready() -> void:
 	main.camera.focus_on(Vector3(10, 0, 9))
 	await _frames(90)
 	await _shot("2_vicino")
+	main.camera._dist_t = 5.0
+	main.camera._elev_t = deg_to_rad(22)
+	main.camera.focus_on(Game.sims[1].position)
+	await _frames(90)
+	await _shot("2b_primo_piano")
+	main._set_ps1(false)
+	await _frames(20)
+	await _shot("2c_senza_ps1")
+	main._set_ps1(true)
 	main.camera._dist_t = 20.0
 	main.camera._elev_t = deg_to_rad(55)
 	Game.set_mode("buy")

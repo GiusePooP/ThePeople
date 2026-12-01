@@ -1,11 +1,15 @@
 class_name SimBody
 extends Node3D
-## Corpo articolato del Sim costruito con primitive, con animazioni procedurali
-## (camminata, seduto, sdraiato, ballo, doccia...). Il davanti del corpo è +Z.
+## Corpo del Sim in stile PS1: mesh low-poly a tornio con proporzioni umane,
+## articolazioni (spalle, gomiti, anche, ginocchia, collo), volto e vestiti
+## in pixel-art. Animazioni procedurali. Il davanti del corpo è +Z.
+
+const HIP_Y := 0.92
 
 var pose: String = "stand"
 var seat_h: float = 0.45
 var lie_h: float = 0.0
+var look: Dictionary = {}
 
 var _t: float = 0.0
 var _hips: Node3D
@@ -13,53 +17,167 @@ var _head: Node3D
 var _thighs: Array[Node3D] = []
 var _shins: Array[Node3D] = []
 var _arms: Array[Node3D] = []
-var _mats: Dictionary = {}
+var _forearms: Array[Node3D] = []
+var _height: float = 1.0
 
 
-func build(look: Dictionary) -> void:
-	var skin: Color = look.get("skin", Color("#f0c39b"))
-	var hair: Color = look.get("hair", Color("#4a2e1c"))
-	var shirt: Color = look.get("shirt", Color("#2f9bd0"))
-	var pants: Color = look.get("pants", Color("#34477a"))
-	var shoes := Color("#2a2522")
+func build(appearance: Dictionary) -> void:
+	look = SimLook.normalized(appearance)
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	_thighs.clear()
+	_shins.clear()
+	_arms.clear()
+	_forearms.clear()
 
+	var female: bool = look.sex == "donna"
+	var b: float = {"magra": 0.86, "media": 1.0, "robusta": 1.2}.get(look.build, 1.0)
+	_height = 0.95 if female else 1.0
+	var skin: Color = look.skin
+	var skin_mat := Ps1.mat(skin)
+	var tex_face := Ps1.textured(SimTextures.face(look))
+	var tex_torso := Ps1.textured(SimTextures.torso(look))
+	var hair_mat := Ps1.textured(SimTextures.hair(look.hair, look))
+	var shoe_mat := Ps1.textured(SimTextures.shoe(look.shoes, look))
+
+	var root := Node3D.new()
+	root.name = "Scheletro"
+	root.scale = Vector3.ONE * _height
+	add_child(root)
 	_hips = Node3D.new()
-	_hips.position.y = 0.86
-	add_child(_hips)
+	_hips.position.y = HIP_Y
+	root.add_child(_hips)
 
-	_mesh(_hips, _capsule(0.19, 0.74), Vector3(0, 0.33, 0), shirt)
-	_mesh(_hips, _box(Vector3(0.36, 0.16, 0.26)), Vector3(0, 0.02, 0), pants)
+	# --- busto (dal cavallo al collo) ---
+	var tp: Array
+	if female:
+		tp = [Vector2(0.0, -0.07), Vector2(0.15, -0.05), Vector2(0.18, 0.04), Vector2(0.135, 0.19),
+			Vector2(0.15, 0.31), Vector2(0.165, 0.39), Vector2(0.15, 0.47), Vector2(0.14, 0.52),
+			Vector2(0.06, 0.56), Vector2(0.05, 0.62), Vector2(0.0, 0.63)]
+	else:
+		tp = [Vector2(0.0, -0.07), Vector2(0.15, -0.05), Vector2(0.17, 0.05), Vector2(0.155, 0.19),
+			Vector2(0.175, 0.32), Vector2(0.19, 0.43), Vector2(0.175, 0.51), Vector2(0.13, 0.55),
+			Vector2(0.065, 0.57), Vector2(0.055, 0.63), Vector2(0.0, 0.64)]
+	var tp_b: Array = tp.map(func(p): return Vector2(p.x * (b if p.y < 0.55 else 1.0), p.y))
+	_part(_hips, MeshUtil.lathe(tp_b, 10, 1.0, 0.64 if female else 0.6), Vector3.ZERO, tex_torso)
+	if look.bottom == "gonna":
+		var sk := [Vector2(0.15 * b, 0.07), Vector2(0.19 * b, 0.0), Vector2(0.25 * b, -0.2), Vector2(0.29 * b, -0.4), Vector2(0.0, -0.41)]
+		_part(_hips, MeshUtil.lathe(sk, 10, 1.0, 0.8), Vector3.ZERO, Ps1.mat(look.bottom_color))
 
+	# --- testa ---
 	_head = Node3D.new()
-	_head.position.y = 0.74
+	_head.position.y = 0.6
 	_hips.add_child(_head)
-	_mesh(_head, _sphere(0.16, 0.34), Vector3(0, 0.14, 0), skin)
-	_mesh(_head, _sphere(0.17, 0.2), Vector3(0, 0.23, -0.01), hair)
-	if look.get("long_hair", false):
-		_mesh(_head, _box(Vector3(0.32, 0.34, 0.1)), Vector3(0, 0.07, -0.12), hair)
+	var hp := [Vector2(0.03, 0.0), Vector2(0.065, 0.015), Vector2(0.088, 0.045), Vector2(0.098, 0.09),
+		Vector2(0.104, 0.14), Vector2(0.1, 0.185), Vector2(0.085, 0.22), Vector2(0.05, 0.245), Vector2(0.0, 0.252)]
+	var hsz := 1.12
+	_part(_head, MeshUtil.lathe(hp, 12, 0.94, hsz), Vector3(0, 0.0, 0.0), tex_face)
+	_part(_head, MeshUtil.box(Vector3(0.03, 0.05, 0.04)), Vector3(0, 0.105, 0.102 * hsz), Ps1.mat(skin.darkened(0.05)))
 	for side in [-1.0, 1.0]:
-		_mesh(_head, _sphere(0.024, 0.048), Vector3(side * 0.06, 0.16, 0.145), Color("#1b1b1b"))
-	_mesh(_head, _sphere(0.03, 0.06), Vector3(0, 0.11, 0.16), skin.darkened(0.08))
+		_part(_head, MeshUtil.box(Vector3(0.02, 0.05, 0.035)), Vector3(side * 0.098, 0.125, -0.005), Ps1.mat(skin.darkened(0.08)))
+	_build_hair(hp, hsz, hair_mat)
 
+	# --- braccia ---
+	var sw: float = (0.18 if female else 0.205) * (1.0 + (b - 1.0) * 0.6)
+	var sleeve_up := 0.0
+	var sleeve_down := 0.0
+	match look.top:
+		"maglietta":
+			sleeve_up = 0.7
+		"camicia", "felpa":
+			sleeve_up = 1.0
+			sleeve_down = 1.0
+	var upper_tex := Ps1.textured(SimTextures.limb(look.top_color, skin, sleeve_up, look, 3))
+	var fore_tex := Ps1.textured(SimTextures.limb(look.top_color, skin, sleeve_down * 0.9, look, 4, true))
+	var ab: float = 0.92 + (b - 1.0) * 0.8
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(side * sw, 0.5, 0.0)
+		_hips.add_child(arm)
+		var up := [Vector2(0.0, -0.3), Vector2(0.042 * ab, -0.29), Vector2(0.047 * ab, -0.15), Vector2(0.056 * ab, -0.03), Vector2(0.045 * ab, 0.03), Vector2(0.0, 0.05)]
+		_part(arm, MeshUtil.lathe(up, 8, 1.0, 0.9), Vector3.ZERO, upper_tex)
+		var fore := Node3D.new()
+		fore.position.y = -0.29
+		arm.add_child(fore)
+		var fp := [Vector2(0.0, -0.27), Vector2(0.033 * ab, -0.26), Vector2(0.04 * ab, -0.12), Vector2(0.044 * ab, -0.01), Vector2(0.0, 0.02)]
+		_part(fore, MeshUtil.lathe(fp, 8, 1.0, 0.9), Vector3.ZERO, fore_tex)
+		var hand := [Vector2(0.0, -0.1), Vector2(0.03, -0.085), Vector2(0.042, -0.04), Vector2(0.035, 0.0), Vector2(0.0, 0.01)]
+		_part(fore, MeshUtil.lathe(hand, 6, 1.0, 0.55), Vector3(0, -0.27, 0), skin_mat)
+		_arms.append(arm)
+		_forearms.append(fore)
+
+	# --- gambe ---
+	var leg_cover := 0.0
+	var shin_cover := 0.0
+	match look.bottom:
+		"pantaloni":
+			leg_cover = 1.0
+			shin_cover = 1.0
+		"pantaloncini":
+			leg_cover = 0.7
+	var thigh_tex := Ps1.textured(SimTextures.limb(look.bottom_color, skin, leg_cover, look, 5))
+	var shin_tex := Ps1.textured(SimTextures.limb(look.bottom_color, skin, shin_cover, look, 6, true))
+	var lb: float = 0.9 + (b - 1.0) * 0.9
 	for side in [-1.0, 1.0]:
 		var thigh := Node3D.new()
-		thigh.position = Vector3(side * 0.1, 0.0, 0.0)
+		thigh.position = Vector3(side * (0.1 if female else 0.095) * (1.0 + (b - 1.0) * 0.5), 0.0, 0.0)
 		_hips.add_child(thigh)
-		_mesh(thigh, _capsule(0.08, 0.48), Vector3(0, -0.22, 0), pants)
+		var tpf := [Vector2(0.0, -0.45), Vector2(0.055 * lb, -0.44), Vector2(0.068 * lb, -0.28), Vector2(0.085 * lb, -0.06), Vector2(0.075 * lb, 0.02), Vector2(0.0, 0.04)]
+		_part(thigh, MeshUtil.lathe(tpf, 8, 1.0, 1.0), Vector3.ZERO, thigh_tex)
 		var shin := Node3D.new()
-		shin.position.y = -0.43
+		shin.position.y = -0.44
 		thigh.add_child(shin)
-		_mesh(shin, _capsule(0.07, 0.46), Vector3(0, -0.2, 0), pants)
-		_mesh(shin, _box(Vector3(0.12, 0.07, 0.24)), Vector3(0, -0.39, 0.04), shoes)
+		var sp := [Vector2(0.0, -0.42), Vector2(0.04 * lb, -0.41), Vector2(0.048 * lb, -0.3), Vector2(0.058 * lb, -0.12), Vector2(0.055 * lb, -0.01), Vector2(0.0, 0.02)]
+		_part(shin, MeshUtil.lathe(sp, 8, 1.0, 1.0), Vector3.ZERO, shin_tex)
+		_part(shin, MeshUtil.box(Vector3(0.1, 0.075, 0.25)), Vector3(0, -0.445, 0.045), shoe_mat)
 		_thighs.append(thigh)
 		_shins.append(shin)
+	animate(0.0)
 
-		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.26, 0.62, 0.0)
-		_hips.add_child(arm)
-		_mesh(arm, _capsule(0.06, 0.6), Vector3(0, -0.28, 0), shirt.darkened(0.12))
-		_mesh(arm, _sphere(0.065, 0.13), Vector3(0, -0.6, 0), skin)
-		_arms.append(arm)
+
+func _build_hair(hp: Array, hsz: float, mat: Material) -> void:
+	var style: String = look.hair_style
+	if style in ["calvo", "rasati"]:
+		return
+	var grow := 1.09 if style != "ricci" else 1.22
+	var cap: Array = []
+	for p in hp:
+		if p.y >= 0.16:
+			cap.append(Vector2(p.x * grow + 0.004, p.y + 0.006))
+	cap.append(Vector2(0.0, 0.262 if style != "ricci" else 0.285))
+	_part(_head, MeshUtil.lathe(cap, 12, 0.96, hsz, -PI, PI, 0.06 if style == "ricci" else 0.0), Vector3.ZERO, mat)
+	match style:
+		"corti":
+			var back := [Vector2(0.1, 0.06), Vector2(0.11, 0.12), Vector2(0.114, 0.18)]
+			_part(_head, MeshUtil.lathe(back, 8, 0.96, hsz, PI * 0.55, PI * 1.45), Vector3.ZERO, mat)
+		"lunghi":
+			var long := [Vector2(0.13, -0.24), Vector2(0.125, -0.1), Vector2(0.118, 0.04), Vector2(0.115, 0.12), Vector2(0.114, 0.18)]
+			_part(_head, MeshUtil.lathe(long, 12, 0.98, hsz, PI * 0.33, PI * 1.67), Vector3.ZERO, mat)
+		"caschetto":
+			var bob := [Vector2(0.122, 0.0), Vector2(0.12, 0.08), Vector2(0.116, 0.14), Vector2(0.114, 0.18)]
+			_part(_head, MeshUtil.lathe(bob, 12, 0.98, hsz, PI * 0.38, PI * 1.62), Vector3.ZERO, mat)
+		"coda":
+			var back := [Vector2(0.1, 0.07), Vector2(0.11, 0.13), Vector2(0.114, 0.18)]
+			_part(_head, MeshUtil.lathe(back, 8, 0.96, hsz, PI * 0.55, PI * 1.45), Vector3.ZERO, mat)
+			var tail := Node3D.new()
+			tail.position = Vector3(0, 0.15, -0.115 * hsz)
+			tail.rotation.x = 0.35
+			_head.add_child(tail)
+			var tp := [Vector2(0.0, -0.3), Vector2(0.025, -0.27), Vector2(0.042, -0.12), Vector2(0.035, -0.01), Vector2(0.0, 0.01)]
+			_part(tail, MeshUtil.lathe(tp, 6, 1.0, 1.0), Vector3.ZERO, mat)
+		"ricci":
+			var back := [Vector2(0.12, 0.04), Vector2(0.13, 0.1), Vector2(0.128, 0.17)]
+			_part(_head, MeshUtil.lathe(back, 9, 1.0, hsz, PI * 0.5, PI * 1.5, 0.08), Vector3.ZERO, mat)
+
+
+func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
 
 func set_pose(p: String, seat: float = 0.45, lie: float = 0.0) -> void:
@@ -70,111 +188,89 @@ func set_pose(p: String, seat: float = 0.45, lie: float = 0.0) -> void:
 
 
 func animate(dt: float) -> void:
+	if _hips == null:
+		return
 	_t += dt
 	rotation = Vector3.ZERO
 	position = Vector3.ZERO
-	_hips.position = Vector3(0, 0.86, 0)
+	_hips.position = Vector3(0, HIP_Y, 0)
 	_hips.rotation = Vector3.ZERO
 	_head.rotation = Vector3.ZERO
 	var legs := [0.0, 0.0]
 	var knees := [0.0, 0.0]
 	var arms := [0.0, 0.0]
-	var arms_z := [0.0, 0.0]
+	var arms_z := [-0.06, 0.06]
+	var elbows := [-0.08, -0.08]
 	match pose:
 		"walk":
-			var s := sin(_t * 9.0)
-			legs = [s * 0.6, -s * 0.6]
-			knees = [maxf(0.0, -s) * 0.7, maxf(0.0, s) * 0.7]
-			arms = [-s * 0.5, s * 0.5]
-			_hips.position.y = 0.86 + absf(cos(_t * 9.0)) * 0.03
+			var s := sin(_t * 8.5)
+			legs = [s * 0.5, -s * 0.5]
+			knees = [maxf(0.0, -s) * 0.8 + 0.05, maxf(0.0, s) * 0.8 + 0.05]
+			arms = [-s * 0.4, s * 0.4]
+			elbows = [-0.25 - maxf(0.0, s) * 0.3, -0.25 - maxf(0.0, -s) * 0.3]
+			_hips.position.y = HIP_Y + absf(cos(_t * 8.5)) * 0.025
+			_hips.rotation.y = s * 0.06
 		"sit", "doze":
-			_hips.position.y = seat_h + 0.02
+			_hips.position.y = seat_h / _height + 0.03
 			legs = [-PI * 0.5, -PI * 0.5]
 			knees = [PI * 0.5, PI * 0.5]
-			arms = [-0.35, -0.35]
+			arms = [-0.25, -0.25]
+			elbows = [-0.9, -0.9]
 			if pose == "doze":
-				_head.rotation.x = 0.35 + sin(_t * 1.5) * 0.05
+				_head.rotation.x = 0.4 + sin(_t * 1.5) * 0.05
 		"lie":
 			rotation.x = -PI * 0.5
-			position = Vector3(0, lie_h + 0.2, 0.86)
-			arms_z = [-0.15, 0.15]
+			position = Vector3(0, lie_h + 0.16, HIP_Y * _height)
+			arms_z = [-0.12, 0.12]
+			elbows = [-0.3, -0.3]
+			_head.rotation.x = -0.15
 		"dance":
-			_hips.position.y = 0.86 + absf(sin(_t * 6.0)) * 0.08
+			_hips.position.y = HIP_Y + absf(sin(_t * 6.0)) * 0.07
 			_hips.rotation.y = sin(_t * 3.0) * 0.4
-			arms = [-2.6 + sin(_t * 6.0) * 0.5, -2.6 - sin(_t * 6.0) * 0.5]
+			arms = [-2.5 + sin(_t * 6.0) * 0.5, -2.5 - sin(_t * 6.0) * 0.5]
 			arms_z = [-0.3, 0.3]
+			elbows = [-0.6, -0.6]
 			legs = [sin(_t * 6.0) * 0.25, -sin(_t * 6.0) * 0.25]
+			knees = [0.2, 0.2]
 		"use":
-			arms = [-1.1 + sin(_t * 8.0) * 0.12, -1.1 - sin(_t * 8.0) * 0.12]
+			arms = [-0.55 + sin(_t * 8.0) * 0.08, -0.55 - sin(_t * 8.0) * 0.08]
+			elbows = [-1.0, -1.0]
+			_head.rotation.x = 0.15
 		"talk":
-			arms = [-0.4 + sin(_t * 4.0) * 0.35, -0.2]
+			arms = [-0.3 + sin(_t * 4.0) * 0.3, -0.1]
+			elbows = [-0.9 + sin(_t * 4.0) * 0.3, -0.2]
 			_head.rotation.y = sin(_t * 2.0) * 0.15
-		"panic":
-			arms = [-2.8 + sin(_t * 20.0) * 0.3, -2.8 - sin(_t * 20.0) * 0.3]
+		"shower":
+			arms = [-2.6, -2.6]
 			arms_z = [-0.5, 0.5]
-		"stunned":
-			_hips.position.x = sin(_t * 40.0) * 0.015
+			elbows = [-1.6 + sin(_t * 7.0) * 0.3, -1.6 - sin(_t * 7.0) * 0.3]
 			_head.rotation.x = -0.3
-			arms = [0.05, -0.05]
+		"panic":
+			arms = [-2.7 + sin(_t * 20.0) * 0.3, -2.7 - sin(_t * 20.0) * 0.3]
+			arms_z = [-0.5, 0.5]
+			elbows = [-1.2, -1.2]
+		"stunned":
+			_hips.position.x = sin(_t * 40.0) * 0.012
+			_head.rotation.x = -0.35
+			arms_z = [-0.02, 0.02]
+			elbows = [0.0, 0.0]
 		"float":
-			arms = [-0.2, -0.2]
 			arms_z = [-1.2, 1.2]
+			elbows = [0.0, 0.0]
 			legs = [0.3, -0.1]
 			knees = [0.5, 0.6]
 			_head.rotation.x = -0.6
 			_hips.rotation.y = _t * 1.5
-		"shower":
-			arms = [-2.4 + sin(_t * 7.0) * 0.4, -2.4 - sin(_t * 7.0) * 0.4]
-			arms_z = [-0.4, 0.4]
 		_:
-			arms = [sin(_t * 1.6) * 0.04, -sin(_t * 1.6) * 0.04]
+			arms = [sin(_t * 1.6) * 0.03, -sin(_t * 1.6) * 0.03]
+			_head.rotation.y = sin(_t * 0.4) * 0.12
 	for i in 2:
 		_thighs[i].rotation = Vector3(legs[i], 0, 0)
 		_shins[i].rotation = Vector3(knees[i], 0, 0)
 		_arms[i].rotation = Vector3(arms[i], 0, arms_z[i])
+		_forearms[i].rotation = Vector3(elbows[i], 0, 0)
 
 
 func set_shadows(on: bool) -> void:
 	for mi in find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-# --- helper mesh -------------------------------------------------------------
-
-func _mesh(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = pos
-	var key := color.to_html()
-	if not _mats.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.roughness = 0.7
-		_mats[key] = m
-	mi.material_override = _mats[key]
-	parent.add_child(mi)
-	return mi
-
-
-func _capsule(r: float, h: float) -> CapsuleMesh:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = h
-	c.radial_segments = 16
-	c.rings = 6
-	return c
-
-
-func _sphere(r: float, h: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = h
-	s.radial_segments = 18
-	s.rings = 9
-	return s
-
-
-func _box(size: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = size
-	return b

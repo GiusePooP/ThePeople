@@ -2,10 +2,7 @@ extends Node3D
 ## Scena principale: crea il mondo, la famiglia, la telecamera e l'interfaccia,
 ## smista l'input alla modalità attiva e fa avanzare la simulazione.
 
-const FAMILY := [
-	{"name": "Gino", "look": {"skin": Color("#f0c39b"), "hair": Color("#4a2e1c"), "shirt": Color("#2f9bd0"), "pants": Color("#34477a")}},
-	{"name": "Lucia", "look": {"skin": Color("#e2ad85"), "hair": Color("#7a2f1a"), "shirt": Color("#d9534a"), "pants": Color("#3b3b46"), "long_hair": true}},
-]
+const STARTS := [Vector2i(10, 9), Vector2i(12, 9), Vector2i(8, 9), Vector2i(13, 10)]
 
 var lot: Lot
 var camera: CameraRig
@@ -19,6 +16,7 @@ var modes: Dictionary = {}
 var _hud_timer := 0.0
 var _lamps_on := false
 var _lamps_dirty := false
+var _cas: CreateFamily = null
 
 
 func _ready() -> void:
@@ -54,7 +52,8 @@ func _ready() -> void:
 	hud.walls_cycle.connect(_cycle_walls)
 	hud.save_requested.connect(save_game)
 	hud.load_requested.connect(load_game)
-	hud.new_requested.connect(new_game)
+	hud.new_requested.connect(func(): open_create_family(true))
+	hud.ps1_toggled.connect(_set_ps1)
 	hud.buy_chosen.connect(buy.hold)
 	hud.sell_pressed.connect(buy.sell_selected)
 	hud.move_pressed.connect(buy.move_selected)
@@ -79,18 +78,51 @@ func _ready() -> void:
 		load_game()
 	else:
 		new_game()
+		open_create_family(false)
 
 
-func new_game() -> void:
+## Mostra "Crea la tua famiglia". cancellable: si può tornare alla partita.
+func open_create_family(cancellable: bool) -> void:
+	if _cas:
+		return
+	Game.set_speed(0)
+	_cas = CreateFamily.new()
+	_cas.cancellable = cancellable
+	add_child(_cas)
+	_cas.finished.connect(func(family):
+		_close_create_family()
+		new_game(family)
+		Game.set_speed(1))
+	_cas.cancelled.connect(func():
+		_close_create_family()
+		Game.set_speed(1))
+
+
+func _close_create_family() -> void:
+	if _cas:
+		_cas.queue_free()
+		_cas = null
+
+
+static func default_family() -> Array:
+	var a := SimLook.default_look("uomo")
+	var b := SimLook.default_look("donna")
+	b.skin = Color(SimLook.SKINS[2])
+	b.hair = Color(SimLook.HAIRS[5])
+	return [{"name": "Gino", "look": a}, {"name": "Lucia", "look": b}]
+
+
+func new_game(family: Array = []) -> void:
+	if family.is_empty():
+		family = default_family()
 	_clear_sims()
 	Game.reset()
 	car.reset()
 	director.reset()
 	hud.hide_game_over()
 	lot.build_starter_house()
-	var starts := [Vector2i(10, 9), Vector2i(12, 9)]
-	for i in FAMILY.size():
-		_spawn_sim(FAMILY[i].name, FAMILY[i].look, starts[i])
+	for i in mini(family.size(), STARTS.size()):
+		_spawn_sim(str(family[i].name), family[i].look, STARTS[i])
 	Game.select_sim(Game.sims[0])
 	_force_mode("live")
 	Game.notify("Benvenuto! Clicca sugli oggetti per dare ordini ai tuoi Sim.")
@@ -190,8 +222,18 @@ func _process(delta: float) -> void:
 		hud.refresh()
 
 
+func _set_ps1(on: bool) -> void:
+	camera.set_ps1(on)
+	hud.set_ps1_button(on)
+	Game.save_setting("grafica", "ps1", on)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("toggle_pause"):
+	if _cas:
+		return
+	if event.is_action_pressed("toggle_ps1"):
+		_set_ps1(not Ps1.enabled)
+	elif event.is_action_pressed("toggle_pause"):
 		Game.set_speed(0 if Game.speed > 0 else 1)
 	elif event.is_action_pressed("speed_1"):
 		Game.set_speed(1)
@@ -319,4 +361,4 @@ func _update_daylight() -> void:
 	if director.forced_night:
 		sky_mat.sky_top_color = Color("#05060c")
 		sky_mat.sky_horizon_color = Color("#1a0d14")
-		env.ambient_light_energy = 0.1
+		env.ambient_light_energy = 0.22

@@ -243,19 +243,19 @@ static func _mesh_for(p: Dictionary) -> Mesh:
 	return m
 
 
-static func _mat_for(p: Dictionary) -> StandardMaterial3D:
+static func _mat_for(p: Dictionary) -> Material:
 	var glass: bool = p.get("glass", false)
-	var key := "%s|%s" % [p.color.to_html(), glass]
+	if not glass:
+		return Ps1.mat(p.color)
+	var key := "%s|glass" % p.color.to_html()
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = p.color
-	mat.roughness = 0.75
-	if glass:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color.a = 0.28
-		mat.roughness = 0.05
-		mat.metallic_specular = 0.9
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.28
+	mat.roughness = 0.05
+	mat.metallic_specular = 0.9
 	_mat_cache[key] = mat
 	return mat
 

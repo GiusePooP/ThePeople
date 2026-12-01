@@ -17,6 +17,7 @@ var _elev_t := elev
 var _dist_t := dist
 var _target_t := target
 var _dragging := false
+var post: CanvasLayer
 
 const MIN_DIST := 5.0
 const MAX_DIST := 42.0
@@ -31,7 +32,38 @@ func _ready() -> void:
 	cam.far = 300.0
 	add_child(cam)
 	cam.current = true
+	post = CameraRig.make_post()
+	add_child(post)
 	_apply()
+
+
+## Livello 2D a tutto schermo col filtro PS1, sopra il 3D e sotto l'interfaccia.
+## Lavorando sull'immagine finale include anche vetri, fantasmi e raggi trasparenti.
+static func make_post() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.name = "FiltroPS1"
+	layer.layer = 1
+	var rect := ColorRect.new()
+	rect.name = "Filtro"
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/ps1_post.gdshader")
+	rect.material = m
+	layer.add_child(rect)
+	layer.visible = Ps1.enabled
+	return layer
+
+
+static func update_post(layer: CanvasLayer, vp_size: Vector2) -> void:
+	if layer and layer.visible:
+		var rect: ColorRect = layer.get_node("Filtro")
+		(rect.material as ShaderMaterial).set_shader_parameter("res", (vp_size / 3.0).floor())
+
+
+func set_ps1(on: bool) -> void:
+	Ps1.set_enabled(on)
+	post.visible = on
 
 
 func _process(delta: float) -> void:
@@ -47,6 +79,7 @@ func _process(delta: float) -> void:
 	dist = lerpf(dist, _dist_t, k)
 	target = target.lerp(_target_t, k)
 	_apply()
+	CameraRig.update_post(post, get_viewport().get_visible_rect().size)
 
 
 func _apply() -> void:

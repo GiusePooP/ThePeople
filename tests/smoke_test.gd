@@ -10,6 +10,7 @@ var failures := 0
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	main._close_create_family()
 	await get_tree().process_frame
 	main.new_game()
 	await get_tree().process_frame
@@ -143,6 +144,27 @@ func _run() -> void:
 	check(main.lot.furniture.size() == furn_n, "oggetti ricaricati")
 	check(Game.money == m, "soldi ricaricati")
 	check(not Game.sims[0].job.is_empty(), "lavoro ricaricato")
+
+	print("== Crea la tua famiglia")
+	main.open_create_family(true)
+	await get_tree().process_frame
+	check(main._cas != null, "la schermata si apre")
+	var cas: CreateFamily = main._cas
+	cas._add_member()
+	cas._apply("hair_style", "ricci")
+	cas._apply("trait", "fifone")
+	cas.members[cas.current].name = "Wanda"
+	cas._finish()
+	await get_tree().process_frame
+	check(main._cas == null and Game.sims.size() == 3, "famiglia di 3 creata (%d)" % Game.sims.size())
+	var w: Sim = Game.sims.filter(func(s): return s.sim_name == "Wanda")[0]
+	check(w.look.hair_style == "ricci" and w.look.trait == "fifone", "aspetto e carattere applicati")
+	main.save_game()
+	main.load_game()
+	await get_tree().process_frame
+	w = Game.sims.filter(func(s): return s.sim_name == "Wanda")[0]
+	check(w.look.hair_style == "ricci" and w.look.skin is Color, "aspetto ricaricato dal salvataggio")
+	check(SimLook.trait_fear(w.look) > 1.0, "il fifone ha più paura")
 
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true

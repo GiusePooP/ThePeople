@@ -42,7 +42,7 @@ var _shout_text: String = ""
 
 func setup(n: String, appearance: Dictionary, the_lot: Lot, start: Vector2i) -> void:
 	sim_name = n
-	look = appearance
+	look = SimLook.normalized(appearance)
 	lot = the_lot
 	for nd in Catalog.NEEDS:
 		needs[nd.id] = 75.0
@@ -552,11 +552,13 @@ func scare(src: Vector3, strength: float = 1.0, shout: String = "AAAH!") -> void
 	if current and current.kind in ["stunned", "collapse"]:
 		return
 	_scare_cool = Game.minutes
+	strength *= SimLook.trait_fear(look)
 	needs.comfort = maxf(0.0, needs.comfort - 15.0 * strength)
 	needs.vescica = maxf(0.0, needs.vescica - 25.0 * strength)
 	needs.divertimento = maxf(0.0, needs.divertimento - 10.0 * strength)
 	needs.energia = maxf(0.0, needs.energia - 5.0 * strength)
-	if mood() < -45.0 and randf() < 0.2 * strength:
+	var limit := -30.0 if look.get("trait", "") == "fifone" else -45.0
+	if mood() < limit and randf() < 0.2 * strength:
 		die("è morto di paura.")
 		return
 	interrupt()
@@ -759,18 +761,12 @@ func _update_bubble() -> void:
 # --- salvataggio -------------------------------------------------------------
 
 func serialize() -> Dictionary:
-	var lk := {}
-	for k in look:
-		lk[k] = look[k].to_html() if look[k] is Color else look[k]
-	return {"name": sim_name, "look": lk, "needs": needs.duplicate(), "cell": [cell.x, cell.y],
+	return {"name": sim_name, "look": SimLook.to_save(look), "needs": needs.duplicate(), "cell": [cell.x, cell.y],
 		"job": job.duplicate(), "at_work": at_work, "leave_mood": leave_mood, "is_fake": is_fake}
 
 
 static func decode_look(d: Dictionary) -> Dictionary:
-	var out := {}
-	for k in d:
-		out[k] = Color(d[k]) if d[k] is String else d[k]
-	return out
+	return SimLook.from_save(d)
 
 
 func apply_saved(d: Dictionary) -> void:
