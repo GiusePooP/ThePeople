@@ -23,9 +23,9 @@ All'avvio il gioco controlla su GitHub se c'è una versione più recente. Se c'�
 
 ### Come pubblicare un aggiornamento
 
-1. Aumenta `config/version` in `project.godot`, per esempio `0.6.1`.
-2. Lancia `tools/prepara_release.sh`: in `build/release-<versione>/` crea gli zip per Windows e Linux e `ThePeople-update.pck`.
-3. Su GitHub crea una release con tag `v<versione>` (per esempio `v0.6.1`) e allega i tre file. Il nome `ThePeople-update.pck` non va cambiato.
+È automatico: basta aumentare `config/version` in `project.godot` (per esempio `0.6.1`) e fare il push su `main`. Facoltativamente si scrivono le note in `docs/release/v0.6.1.md`. Il flusso `.github/workflows/release.yml` gira su GitHub, lancia i test, esporta Windows e Linux, crea `ThePeople-update.pck` e pubblica la release `v0.6.1`.
+
+Per farlo a mano: `tools/prepara_release.sh` crea gli stessi file in `build/release-<versione>/`, da allegare a una release con tag `v<versione>`. Il nome `ThePeople-update.pck` non va cambiato.
 
 Note:
 - Il gioco legge le release senza credenziali, quindi **il repository delle release deve essere pubblico**. Se vuoi tenere privato il codice, crea un repository pubblico solo per le release e cambia `REPO` in `scripts/ui/updater.gd`.
