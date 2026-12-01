@@ -1,0 +1,322 @@
+extends Node
+## Dati di gioco: bisogni, carriere, pavimenti, colori dei muri e catalogo degli oggetti.
+##
+## Ogni oggetto è descritto in modo dichiarativo: il modello 3D è un elenco di
+## primitive ("parts") nello spazio locale dell'oggetto, dove l'origine è il centro
+## dell'impronta a livello del pavimento e +Z è il lato "frontale".
+## Per sostituire un modello con un .glb basterà aggiungere una chiave "scene".
+
+const WALL_PRICE := 12
+const DOOR_PRICE := 120
+const WINDOW_PRICE := 80
+
+## Bisogni: id, etichetta, calo per minuto di gioco.
+var NEEDS: Array = [
+	{"id": "fame", "label": "Fame", "decay": 0.09},
+	{"id": "comfort", "label": "Comfort", "decay": 0.06},
+	{"id": "igiene", "label": "Igiene", "decay": 0.05},
+	{"id": "vescica", "label": "Vescica", "decay": 0.11},
+	{"id": "energia", "label": "Energia", "decay": 0.065},
+	{"id": "divertimento", "label": "Divertimento", "decay": 0.08},
+	{"id": "sociale", "label": "Sociale", "decay": 0.045},
+	{"id": "ambiente", "label": "Ambiente", "decay": 0.0},
+]
+
+## Calo dei bisogni mentre il Sim è al lavoro (negativo = sale).
+var AWAY_DECAY: Dictionary = {
+	"fame": 0.05, "comfort": 0.03, "igiene": 0.03, "vescica": 0.0,
+	"energia": 0.06, "divertimento": 0.05, "sociale": -0.05,
+}
+
+## Frase nel fumetto quando un bisogno è critico.
+var NEED_HINT: Dictionary = {
+	"fame": "Ho fame!", "comfort": "Che scomodità...", "igiene": "Puzzo!",
+	"vescica": "Bagno! Subito!", "energia": "Che sonno...", "divertimento": "Che noia...",
+	"sociale": "Mi sento solo", "ambiente": "Che posto triste",
+}
+
+var JOBS: Array = [
+	{"career": "Ristorazione", "levels": ["Lavapiatti", "Cameriere in sagra", "Capo sala", "Responsabile cucina"], "pay": [90, 130, 185, 260]},
+	{"career": "Tecnologia", "levels": ["Apprendista", "Installatore casse", "Tecnico senior", "Capo progetto"], "pay": [100, 150, 210, 300]},
+	{"career": "Commercio", "levels": ["Scaffalista", "Commesso", "Capo reparto", "Direttore"], "pay": [80, 125, 175, 250]},
+]
+
+var SOCIAL_ACTIONS: Array = [
+	{"id": "chiacchiera", "label": "Chiacchiera", "dur": 30.0, "fx": {"sociale": 1.6, "divertimento": 0.3}, "speech": "bla bla..."},
+	{"id": "scherza", "label": "Racconta una barzelletta", "dur": 15.0, "fx": {"sociale": 1.0, "divertimento": 1.2}, "speech": "ah ah ah!"},
+	{"id": "abbraccia", "label": "Abbraccia", "dur": 6.0, "fx": {"sociale": 3.0, "comfort": 0.6}, "speech": "<3"},
+]
+
+var FLOORS: Array = [
+	{"name": "Parquet", "price": 8, "a": Color("#b07a45"), "b": Color("#a26d3b")},
+	{"name": "Piastrelle", "price": 10, "a": Color("#e9eef2"), "b": Color("#cdd7df")},
+	{"name": "Moquette", "price": 6, "a": Color("#5d7fb8"), "b": Color("#5878b0")},
+	{"name": "Cotto", "price": 9, "a": Color("#c4673a"), "b": Color("#b65d33")},
+	{"name": "Marmo", "price": 20, "a": Color("#f2efe8"), "b": Color("#ddd7cc")},
+]
+
+var WALL_COLORS: Array = [
+	Color("#efe3c8"), Color("#cfe2f3"), Color("#f4d6d6"), Color("#d8ecd2"),
+	Color("#ffffff"), Color("#c9b49a"), Color("#8fa7c8"), Color("#e8c26a"),
+]
+
+var CATEGORIES: Array = ["Sedute", "Superfici", "Cucina", "Camera", "Bagno", "Elettronica", "Decorazioni", "Illuminazione"]
+
+var DEFS: Dictionary = {}
+
+
+func _init() -> void:
+	_build_defs()
+
+
+func defs_in_category(cat: String) -> Array:
+	var out: Array = []
+	for id in DEFS:
+		if DEFS[id].cat == cat:
+			out.append(id)
+	out.sort_custom(func(a, b): return DEFS[a].price < DEFS[b].price)
+	return out
+
+
+func need_label(id: String) -> String:
+	for n in NEEDS:
+		if n.id == id:
+			return n.label
+	return id
+
+
+# --- helper di costruzione ---------------------------------------------------
+
+static func _p(shape: String, size: Vector3, pos: Vector3, color: String, extra: Dictionary = {}) -> Dictionary:
+	var d := {"shape": shape, "size": size, "pos": pos, "color": Color(color)}
+	d.merge(extra, true)
+	return d
+
+
+static func _a(id: String, label: String, dur: float, fx: Dictionary, extra: Dictionary = {}) -> Dictionary:
+	var d := {"id": id, "label": label, "dur": dur, "fx": fx, "use": "near", "pose": "use"}
+	d.merge(extra, true)
+	return d
+
+
+func _def(id: String, name: String, price: int, cat: String, size: Vector2i, parts: Array, actions: Array, access: Array, extra: Dictionary = {}) -> void:
+	var d := {"id": id, "name": name, "price": price, "cat": cat, "size": size, "parts": parts,
+		"actions": actions, "access": access, "decor": 0.0, "light": false}
+	d.merge(extra, true)
+	var top := 0.0
+	for p in parts:
+		top = maxf(top, p.pos.y + p.size.y * 0.5)
+	d["height"] = top
+	DEFS[id] = d
+
+
+func _build_defs() -> void:
+	var front := [Vector2(0, 1)]
+	var around := [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1)]
+
+	# --- Cucina ---
+	_def("frigorifero", "Frigorifero", 600, "Cucina", Vector2i(1, 1), [
+		_p("box", Vector3(0.8, 1.9, 0.7), Vector3(0, 0.95, -0.1), "#eef3f6"),
+		_p("box", Vector3(0.82, 0.03, 0.72), Vector3(0, 1.25, -0.1), "#b9c3cc"),
+		_p("box", Vector3(0.05, 0.45, 0.05), Vector3(0.3, 1.55, 0.27), "#8d98a3"),
+		_p("box", Vector3(0.05, 0.45, 0.05), Vector3(0.3, 0.85, 0.27), "#8d98a3"),
+	], [
+		_a("spuntino", "Fai uno spuntino", 20, {"fame": 1.3}),
+		_a("pasto", "Prepara un pasto veloce", 60, {"fame": 1.4, "divertimento": 0.1}),
+	], front)
+
+	_def("fornello", "Cucina a gas", 450, "Cucina", Vector2i(1, 1), [
+		_p("box", Vector3(0.95, 0.86, 0.9), Vector3(0, 0.43, -0.05), "#f4f4f4"),
+		_p("box", Vector3(0.96, 0.04, 0.92), Vector3(0, 0.88, -0.04), "#2b2b2b"),
+		_p("cyl", Vector3(0.22, 0.02, 0.22), Vector3(-0.22, 0.91, -0.2), "#555555"),
+		_p("cyl", Vector3(0.22, 0.02, 0.22), Vector3(0.22, 0.91, -0.2), "#555555"),
+		_p("cyl", Vector3(0.22, 0.02, 0.22), Vector3(-0.22, 0.91, 0.15), "#555555"),
+		_p("cyl", Vector3(0.22, 0.02, 0.22), Vector3(0.22, 0.91, 0.15), "#555555"),
+		_p("box", Vector3(0.7, 0.45, 0.02), Vector3(0, 0.4, 0.41), "#333333"),
+	], [
+		_a("cucina", "Cucina un pasto", 50, {"fame": 1.8, "divertimento": 0.15}),
+	], front)
+
+	_def("piano_cucina", "Piano di lavoro", 150, "Superfici", Vector2i(1, 1), [
+		_p("box", Vector3(0.95, 0.86, 0.9), Vector3(0, 0.43, -0.05), "#d9c4a3"),
+		_p("box", Vector3(0.98, 0.05, 0.95), Vector3(0, 0.885, -0.03), "#e8e6e1"),
+		_p("box", Vector3(0.4, 0.03, 0.02), Vector3(0, 0.7, 0.41), "#888888"),
+	], [], front, {"decor": 0.5})
+
+	# --- Superfici ---
+	var legs := []
+	for sx in [-0.85, 0.85]:
+		for sz in [-0.38, 0.38]:
+			legs.append(_p("cyl", Vector3(0.07, 0.72, 0.07), Vector3(sx, 0.36, sz), "#8a5a35"))
+	_def("tavolo", "Tavolo da pranzo", 220, "Superfici", Vector2i(2, 1),
+		[_p("box", Vector3(1.9, 0.06, 0.95), Vector3(0, 0.74, 0), "#a8734a")] + legs,
+		[], around, {"decor": 0.5})
+
+	# --- Sedute ---
+	var chair_legs := []
+	for sx in [-0.2, 0.2]:
+		for sz in [-0.2, 0.2]:
+			chair_legs.append(_p("cyl", Vector3(0.04, 0.44, 0.04), Vector3(sx, 0.22, sz), "#8a5a35"))
+	_def("sedia", "Sedia di legno", 90, "Sedute", Vector2i(1, 1), [
+		_p("box", Vector3(0.48, 0.06, 0.48), Vector3(0, 0.45, 0.02), "#a8734a"),
+		_p("box", Vector3(0.48, 0.5, 0.05), Vector3(0, 0.72, -0.21), "#a8734a"),
+	] + chair_legs, [
+		_a("siedi", "Siediti", 45, {"comfort": 1.2}, {"use": "on", "pose": "sit", "seat": 0.47, "use_pos": Vector3(0, 0, 0.05)}),
+	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
+
+	_def("poltrona", "Poltrona imbottita", 250, "Sedute", Vector2i(1, 1), [
+		_p("box", Vector3(0.85, 0.4, 0.8), Vector3(0, 0.2, 0), "#6c8a4a"),
+		_p("box", Vector3(0.85, 0.55, 0.2), Vector3(0, 0.6, -0.3), "#5e7a40"),
+		_p("box", Vector3(0.15, 0.25, 0.8), Vector3(-0.35, 0.5, 0), "#5e7a40"),
+		_p("box", Vector3(0.15, 0.25, 0.8), Vector3(0.35, 0.5, 0), "#5e7a40"),
+		_p("box", Vector3(0.55, 0.12, 0.55), Vector3(0, 0.46, 0.08), "#7a9a56"),
+	], [
+		_a("siedi", "Siediti", 60, {"comfort": 1.5}, {"use": "on", "pose": "sit", "seat": 0.52, "use_pos": Vector3(0, 0, 0.08)}),
+		_a("pisolino", "Fai un pisolino", 90, {"energia": 0.2, "comfort": 0.6}, {"use": "on", "pose": "doze", "seat": 0.52, "use_pos": Vector3(0, 0, 0.08), "stop_when": "energia"}),
+	], front)
+
+	_def("divano", "Divano a due posti", 450, "Sedute", Vector2i(2, 1), [
+		_p("box", Vector3(1.9, 0.42, 0.85), Vector3(0, 0.21, 0), "#b33f38"),
+		_p("box", Vector3(1.9, 0.5, 0.22), Vector3(0, 0.65, -0.31), "#9e352f"),
+		_p("box", Vector3(0.18, 0.28, 0.85), Vector3(-0.86, 0.55, 0), "#9e352f"),
+		_p("box", Vector3(0.18, 0.28, 0.85), Vector3(0.86, 0.55, 0), "#9e352f"),
+		_p("box", Vector3(0.76, 0.12, 0.6), Vector3(-0.4, 0.48, 0.08), "#c9473f"),
+		_p("box", Vector3(0.76, 0.12, 0.6), Vector3(0.4, 0.48, 0.08), "#c9473f"),
+	], [
+		_a("siedi", "Siediti", 60, {"comfort": 1.4}, {"use": "on", "pose": "sit", "seat": 0.5, "use_pos": Vector3(-0.4, 0, 0.1)}),
+		_a("pisolino", "Fai un pisolino", 120, {"energia": 0.2, "comfort": 0.6}, {"use": "on", "pose": "doze", "seat": 0.5, "use_pos": Vector3(-0.4, 0, 0.1), "stop_when": "energia"}),
+	], [Vector2(-0.5, 1), Vector2(0.5, 1)])
+
+	# --- Camera ---
+	_def("letto", "Letto singolo", 350, "Camera", Vector2i(1, 2), [
+		_p("box", Vector3(1.0, 0.9, 0.08), Vector3(0, 0.45, -0.96), "#6e4428"),
+		_p("box", Vector3(1.0, 0.35, 2.0), Vector3(0, 0.17, 0), "#8a5a3a"),
+		_p("box", Vector3(0.92, 0.18, 1.88), Vector3(0, 0.44, 0.03), "#f4f1ea"),
+		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0, 0.58, -0.74), "#ffffff"),
+		_p("box", Vector3(0.96, 0.08, 1.2), Vector3(0, 0.56, 0.36), "#3d6fd6"),
+	], [
+		_a("dormi", "Dormi", 600, {"energia": 0.21, "comfort": 0.1}, {"use": "on", "pose": "lie", "lie_h": 0.53, "stop_when": "energia"}),
+	], [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(1, -0.5), Vector2(-1, -0.5)])
+
+	_def("letto_doppio", "Letto matrimoniale", 900, "Camera", Vector2i(2, 2), [
+		_p("box", Vector3(2.0, 1.0, 0.08), Vector3(0, 0.5, -0.96), "#5a3520"),
+		_p("box", Vector3(2.0, 0.35, 2.0), Vector3(0, 0.17, 0), "#7a4a2e"),
+		_p("box", Vector3(1.9, 0.2, 1.88), Vector3(0, 0.45, 0.03), "#f4f1ea"),
+		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(-0.45, 0.6, -0.74), "#ffffff"),
+		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0.45, 0.6, -0.74), "#ffffff"),
+		_p("box", Vector3(1.96, 0.08, 1.2), Vector3(0, 0.58, 0.36), "#7a3fa0"),
+	], [
+		_a("dormi", "Dormi", 600, {"energia": 0.27, "comfort": 0.15}, {"use": "on", "pose": "lie", "lie_h": 0.56, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia"}),
+	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)])
+
+	var books := []
+	var bc := ["#d94f3d", "#3f7fd9", "#e8b83a", "#4caf6a"]
+	for r in 4:
+		for i in 3:
+			books.append(_p("box", Vector3(0.24, 0.3, 0.28), Vector3(-0.27 + i * 0.27, 0.32 + r * 0.45, -0.25), bc[(r + i) % 4]))
+	_def("libreria", "Libreria", 300, "Camera", Vector2i(1, 1),
+		[_p("box", Vector3(0.9, 2.0, 0.08), Vector3(0, 1.0, -0.44), "#7a4f2c"),
+		_p("box", Vector3(0.06, 2.0, 0.42), Vector3(-0.43, 1.0, -0.25), "#7a4f2c"),
+		_p("box", Vector3(0.06, 2.0, 0.42), Vector3(0.43, 1.0, -0.25), "#7a4f2c"),
+		_p("box", Vector3(0.9, 0.05, 0.42), Vector3(0, 1.98, -0.25), "#7a4f2c")] + books,
+		[_a("leggi", "Leggi un libro", 60, {"divertimento": 0.55, "comfort": 0.15})], front, {"decor": 0.5})
+
+	# --- Bagno ---
+	_def("wc", "Water", 300, "Bagno", Vector2i(1, 1), [
+		_p("box", Vector3(0.42, 0.4, 0.55), Vector3(0, 0.2, 0.05), "#ffffff"),
+		_p("box", Vector3(0.44, 0.04, 0.5), Vector3(0, 0.42, 0.06), "#e3e8ee"),
+		_p("box", Vector3(0.45, 0.42, 0.2), Vector3(0, 0.62, -0.32), "#f6f6f6"),
+	], [
+		_a("usa", "Usa il water", 12, {"vescica": 8.5}, {"use": "on", "pose": "sit", "seat": 0.44, "use_pos": Vector3(0, 0, 0.05)}),
+	], front)
+
+	_def("lavandino", "Lavandino", 180, "Bagno", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.18, 0.8, 0.18), Vector3(0, 0.4, -0.15), "#ffffff"),
+		_p("box", Vector3(0.6, 0.15, 0.45), Vector3(0, 0.85, -0.1), "#ffffff"),
+		_p("box", Vector3(0.04, 0.15, 0.04), Vector3(0, 1.0, -0.28), "#aab0bb"),
+	], [
+		_a("lava", "Lavati le mani", 8, {"igiene": 1.6}),
+	], front)
+
+	_def("doccia", "Doccia", 650, "Bagno", Vector2i(1, 1), [
+		_p("box", Vector3(0.96, 0.1, 0.96), Vector3(0, 0.05, 0), "#f4f8fc"),
+		_p("box", Vector3(0.96, 2.1, 0.05), Vector3(0, 1.15, -0.455), "#dfe9f2"),
+		_p("box", Vector3(0.04, 2.0, 0.92), Vector3(-0.46, 1.1, 0.02), "#a9dcff", {"glass": true}),
+		_p("box", Vector3(0.04, 2.0, 0.92), Vector3(0.46, 1.1, 0.02), "#a9dcff", {"glass": true}),
+		_p("box", Vector3(0.88, 2.0, 0.03), Vector3(0, 1.1, 0.465), "#a9dcff", {"glass": true}),
+		_p("cyl", Vector3(0.15, 0.04, 0.15), Vector3(0, 2.0, -0.33), "#9aa5b1"),
+	], [
+		_a("doccia", "Fai la doccia", 30, {"igiene": 3.5}, {"use": "on", "pose": "shower", "use_pos": Vector3(0, 0.1, 0)}),
+	], front)
+
+	_def("vasca", "Vasca da bagno", 850, "Bagno", Vector2i(1, 2), [
+		_p("box", Vector3(0.95, 0.55, 1.95), Vector3(0, 0.27, 0), "#ffffff"),
+		_p("box", Vector3(0.8, 0.02, 1.8), Vector3(0, 0.5, 0), "#8fd3ff"),
+		_p("box", Vector3(0.06, 0.2, 0.06), Vector3(0, 0.65, -0.9), "#aab0bb"),
+	], [
+		_a("bagno", "Fai un bagno rilassante", 45, {"igiene": 2.4, "comfort": 0.8}, {"use": "on", "pose": "sit", "seat": 0.3, "use_pos": Vector3(0, 0, 0.3)}),
+	], [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(1, -0.5), Vector2(-1, -0.5)])
+
+	# --- Elettronica ---
+	_def("tv", "Televisore", 500, "Elettronica", Vector2i(1, 1), [
+		_p("box", Vector3(0.95, 0.5, 0.5), Vector3(0, 0.25, 0), "#5a3e2b"),
+		_p("box", Vector3(0.8, 0.55, 0.32), Vector3(0, 0.8, -0.05), "#23252c"),
+		_p("box", Vector3(0.7, 0.44, 0.02), Vector3(0, 0.8, 0.115), "#2f3a48", {"screen": true}),
+	], [
+		_a("guarda", "Guarda la TV", 120, {"divertimento": 0.8}, {"pose": "stand"}),
+	], [Vector2(0, 2), Vector2(-1, 2), Vector2(1, 2), Vector2(0, 3), Vector2(-1, 3), Vector2(1, 3)])
+
+	_def("stereo", "Stereo", 280, "Elettronica", Vector2i(1, 1), [
+		_p("box", Vector3(0.5, 0.35, 0.35), Vector3(0, 0.6, -0.1), "#2b2b30"),
+		_p("box", Vector3(0.6, 0.42, 0.4), Vector3(0, 0.21, -0.1), "#4a3a2e"),
+		_p("box", Vector3(0.18, 0.55, 0.18), Vector3(-0.38, 0.7, -0.12), "#1e1e22"),
+		_p("box", Vector3(0.18, 0.55, 0.18), Vector3(0.38, 0.7, -0.12), "#1e1e22"),
+	], [
+		_a("balla", "Balla", 45, {"divertimento": 1.1, "energia": -0.05}, {"pose": "dance"}),
+	], [Vector2(0, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, 2)])
+
+	_def("computer", "Scrivania con computer", 1000, "Elettronica", Vector2i(2, 1), [
+		_p("box", Vector3(1.9, 0.05, 0.85), Vector3(0, 0.74, 0), "#c9a274"),
+		_p("box", Vector3(0.06, 0.72, 0.8), Vector3(-0.9, 0.36, 0), "#a8834f"),
+		_p("box", Vector3(0.06, 0.72, 0.8), Vector3(0.9, 0.36, 0), "#a8834f"),
+		_p("box", Vector3(0.2, 0.22, 0.15), Vector3(-0.45, 0.87, -0.27), "#dddddd"),
+		_p("box", Vector3(0.55, 0.42, 0.05), Vector3(-0.45, 1.15, -0.25), "#e9e4d6"),
+		_p("box", Vector3(0.48, 0.34, 0.01), Vector3(-0.45, 1.15, -0.222), "#2b3c55", {"screen": true}),
+		_p("box", Vector3(0.45, 0.03, 0.15), Vector3(-0.45, 0.78, 0.08), "#dddddd"),
+		_p("box", Vector3(0.2, 0.45, 0.45), Vector3(0.6, 0.23, -0.1), "#d8d2c0"),
+	], [
+		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}),
+		_a("lavoro", "Cerca lavoro", 30, {}, {"special": "job"}),
+	], [Vector2(-0.5, 1)])
+
+	_def("telefono", "Telefono", 80, "Elettronica", Vector2i(1, 1), [
+		_p("box", Vector3(0.5, 0.7, 0.5), Vector3(0, 0.35, 0), "#9b6b43"),
+		_p("box", Vector3(0.25, 0.08, 0.2), Vector3(0, 0.74, 0), "#d63b3b"),
+		_p("box", Vector3(0.25, 0.05, 0.07), Vector3(0, 0.8, -0.05), "#b52f2f"),
+	], [
+		_a("chiama", "Chiama un amico", 40, {"sociale": 1.8, "divertimento": 0.2}, {"speech": "Pronto? bla bla..."}),
+	], around)
+
+	# --- Decorazioni ---
+	_def("pianta", "Pianta in vaso", 60, "Decorazioni", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.35, 0.35, 0.35), Vector3(0, 0.17, 0), "#c4673a"),
+		_p("cyl", Vector3(0.3, 0.02, 0.3), Vector3(0, 0.35, 0), "#4a3020"),
+		_p("sph", Vector3(0.6, 0.6, 0.6), Vector3(0, 0.72, 0), "#3f9b3a"),
+		_p("sph", Vector3(0.4, 0.4, 0.4), Vector3(0.12, 0.98, 0.05), "#4fb046"),
+		_p("sph", Vector3(0.35, 0.35, 0.35), Vector3(-0.1, 1.08, -0.08), "#5cc552"),
+	], [
+		_a("annaffia", "Annaffia", 5, {}),
+	], around, {"decor": 2.0})
+
+	_def("scultura", "Scultura moderna", 400, "Decorazioni", Vector2i(1, 1), [
+		_p("box", Vector3(0.5, 0.8, 0.5), Vector3(0, 0.4, 0), "#e8e4dc"),
+		_p("sph", Vector3(0.4, 0.4, 0.4), Vector3(0, 1.0, 0), "#d9a441"),
+		_p("cyl", Vector3(0.12, 0.5, 0.12), Vector3(0.12, 1.35, 0), "#3f7fd9"),
+	], [], around, {"decor": 4.0})
+
+	# --- Illuminazione ---
+	_def("lampada", "Lampada da terra", 120, "Illuminazione", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.35, 0.04, 0.35), Vector3(0, 0.02, 0), "#4b4b55"),
+		_p("cyl", Vector3(0.04, 1.4, 0.04), Vector3(0, 0.72, 0), "#8a8a95"),
+		_p("cyl", Vector3(0.45, 0.35, 0.45), Vector3(0, 1.5, 0), "#ffd77a", {"top": 0.6, "lampshade": true}),
+	], [], around, {"decor": 1.0, "light": true, "light_pos": Vector3(0, 1.4, 0)})

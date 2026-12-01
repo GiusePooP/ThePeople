@@ -1,0 +1,280 @@
+extends Node3D
+## Scena principale: crea il mondo, la famiglia, la telecamera e l'interfaccia,
+## smista l'input alla modalità attiva e fa avanzare la simulazione.
+
+const FAMILY := [
+	{"name": "Gino", "look": {"skin": Color("#f0c39b"), "hair": Color("#4a2e1c"), "shirt": Color("#2f9bd0"), "pants": Color("#34477a")}},
+	{"name": "Lucia", "look": {"skin": Color("#e2ad85"), "hair": Color("#7a2f1a"), "shirt": Color("#d9534a"), "pants": Color("#3b3b46"), "long_hair": true}},
+]
+
+var lot: Lot
+var camera: CameraRig
+var hud: Hud
+var car: CarPool
+var sun: DirectionalLight3D
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+var modes: Dictionary = {}
+var _hud_timer := 0.0
+var _lamps_on := false
+
+
+func _ready() -> void:
+	_build_environment()
+	lot = Lot.new()
+	lot.name = "Lotto"
+	add_child(lot)
+	car = CarPool.new()
+	car.name = "Pulmino"
+	add_child(car)
+	camera = CameraRig.new()
+	camera.name = "Telecamera"
+	add_child(camera)
+	hud = Hud.new()
+	add_child(hud)
+
+	var live := LiveMode.new()
+	var buy := BuyMode.new()
+	var build := BuildMode.new()
+	for m in [live, buy, build]:
+		add_child(m)
+		m.setup(camera, lot, hud)
+	modes = {"live": live, "buy": buy, "build": build}
+
+	hud.mode_requested.connect(Game.set_mode)
+	hud.speed_requested.connect(Game.set_speed)
+	hud.walls_cycle.connect(_cycle_walls)
+	hud.save_requested.connect(save_game)
+	hud.load_requested.connect(load_game)
+	hud.new_requested.connect(new_game)
+	hud.buy_chosen.connect(buy.hold)
+	hud.sell_pressed.connect(buy.sell_selected)
+	hud.move_pressed.connect(buy.move_selected)
+	hud.tool_chosen.connect(build.set_tool)
+	hud.queue_cancel.connect(func(i):
+		if Game.selected_sim:
+			Game.selected_sim.cancel(i))
+	Game.mode_changed.connect(_on_mode_changed)
+	Game.hour_passed.connect(_on_hour)
+	Game.selected_sim_changed.connect(func(s):
+		if s and s.visible:
+			camera.focus_on(s.position))
+
+	var thumbs := Thumbnails.new()
+	add_child(thumbs)
+	thumbs.ready_icon.connect(hud.set_icon)
+	thumbs.render_all.call_deferred()
+
+	lot.changed.connect(func(): lot.set_lamps(_lamps_on))
+	if Game.has_save():
+		load_game()
+	else:
+		new_game()
+
+
+func new_game() -> void:
+	_clear_sims()
+	Game.reset()
+	car.reset()
+	lot.build_starter_house()
+	var starts := [Vector2i(10, 9), Vector2i(12, 9)]
+	for i in FAMILY.size():
+		_spawn_sim(FAMILY[i].name, FAMILY[i].look, starts[i])
+	Game.select_sim(Game.sims[0])
+	_force_mode("live")
+	Game.notify("Benvenuto! Clicca sugli oggetti per dare ordini ai tuoi Sim.")
+
+
+func save_game() -> void:
+	var data := {
+		"money": Game.money, "minutes": Game.minutes, "free_will": Game.free_will,
+		"lot": lot.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
+		"selected": Game.sims.find(Game.selected_sim),
+	}
+	if Game.write_save(data):
+		Game.notify("Partita salvata.")
+
+
+func load_game() -> void:
+	var d := Game.read_save()
+	if d.is_empty():
+		Game.notify("Nessun salvataggio trovato.")
+		return
+	_clear_sims()
+	Game.reset()
+	car.reset()
+	Game.money = int(d.get("money", Game.START_MONEY))
+	Game.minutes = float(d.get("minutes", Game.START_MINUTES))
+	Game.free_will = bool(d.get("free_will", true))
+	Game.money_changed.emit(Game.money)
+	lot.deserialize(d.get("lot", {}))
+	for sd in d.get("sims", []):
+		var s := _spawn_sim(str(sd.name), Sim.decode_look(sd.get("look", {})), Lot.STOP_CELL)
+		s.apply_saved(sd)
+	if Game.sims.is_empty():
+		new_game()
+		return
+	var sel := int(d.get("selected", 0))
+	Game.select_sim(Game.sims[clampi(sel, 0, Game.sims.size() - 1)])
+	if Game.sims.any(func(s): return s.at_work):
+		var h := Game.hour_f()
+		if h >= 17.0 or h < 8.0:
+			car.evening()
+	_force_mode("live")
+	Game.notify("Partita caricata.")
+
+
+func _spawn_sim(n: String, look: Dictionary, c: Vector2i) -> Sim:
+	var s := Sim.new()
+	s.name = n
+	add_child(s)
+	s.setup(n, look, lot, c)
+	Game.sims.append(s)
+	return s
+
+
+func _clear_sims() -> void:
+	for s in Game.sims:
+		s.queue_free()
+	Game.sims.clear()
+
+
+# --- ciclo di gioco ----------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var dm := Game.game_delta(delta)
+	if dm > 0.0:
+		# passi piccoli per tenere stabile la simulazione alle velocità alte
+		var left := dm
+		while left > 0.0:
+			var step := minf(left, 0.5)
+			Game.advance(step)
+			car.tick(step)
+			for s in Game.sims:
+				s.tick(step)
+			left -= step
+	_update_daylight()
+	var cd := camera.cam.global_position - camera.target
+	lot.update_cutaway(Vector2(cd.x, cd.z))
+	_hud_timer -= delta
+	if _hud_timer <= 0.0:
+		_hud_timer = 0.12
+		hud.refresh()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_pause"):
+		Game.set_speed(0 if Game.speed > 0 else 1)
+	elif event.is_action_pressed("speed_1"):
+		Game.set_speed(1)
+	elif event.is_action_pressed("speed_2"):
+		Game.set_speed(2)
+	elif event.is_action_pressed("speed_3"):
+		Game.set_speed(3)
+	elif event.is_action_pressed("mode_live"):
+		Game.set_mode("live")
+	elif event.is_action_pressed("mode_buy"):
+		Game.set_mode("buy")
+	elif event.is_action_pressed("mode_build"):
+		Game.set_mode("build")
+	elif event.is_action_pressed("toggle_walls"):
+		_cycle_walls()
+	elif event.is_action_pressed("quick_save"):
+		save_game()
+	elif event.is_action_pressed("quick_load"):
+		load_game()
+	elif modes.has(Game.mode) and modes[Game.mode].handle_input(event):
+		pass
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not Game.sims.is_empty():
+		save_game()
+
+
+func _on_mode_changed(m: String) -> void:
+	for k in modes:
+		if k != m:
+			modes[k].exit()
+	modes[m].enter()
+
+
+func _force_mode(m: String) -> void:
+	Game.mode = m
+	Game.mode_changed.emit(m)
+
+
+const WALL_MODES := ["cut", "up", "down"]
+
+
+func _cycle_walls() -> void:
+	_set_walls(WALL_MODES[(WALL_MODES.find(lot.wall_mode) + 1) % WALL_MODES.size()])
+
+
+func _set_walls(m: String) -> void:
+	lot.set_wall_mode(m)
+	hud.set_walls_button(m)
+
+
+func _on_hour(day: int, hour: int) -> void:
+	var weekday := day % 7 < 5
+	if hour == 8 and weekday:
+		car.morning()
+	if hour == 17:
+		car.evening()
+	if hour == 10 and day % 3 == 2:
+		var amount := 50 + int(lot.furniture_value() * 0.015) + lot.walls.size()
+		Game.charge(amount)
+		Game.notify("Sono arrivate le bollette: %s addebitati." % Game.format_money(amount))
+
+
+# --- ambiente e luce del giorno ----------------------------------------------
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky_mat = ProceduralSkyMaterial.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.6
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ssao_enabled = true
+	env.ssao_radius = 0.6
+	env.tonemap_exposure = 0.95
+	env.glow_enabled = false
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 70.0
+	add_child(sun)
+
+
+func _update_daylight() -> void:
+	var h := Game.hour_f()
+	# elevazione del sole: alba alle 6, tramonto alle 20
+	var t := clampf((h - 6.0) / 14.0, 0.0, 1.0)
+	var day_amt := sin(t * PI)
+	var is_day := h > 6.0 and h < 20.0
+	sun.rotation = Vector3(-deg_to_rad(8.0 + 62.0 * day_amt), deg_to_rad(-40.0 + 80.0 * t), 0)
+	var warm := Color("#ffb070").lerp(Color("#fff4e0"), clampf(day_amt * 1.6, 0.0, 1.0))
+	sun.light_color = warm if is_day else Color("#7088d0")
+	sun.light_energy = (0.2 + 0.85 * day_amt) if is_day else 0.07
+	var night := 0.0 if is_day else 1.0
+	if is_day:
+		night = clampf(1.0 - day_amt * 3.0, 0.0, 1.0) * 0.6
+	sky_mat.sky_top_color = Color("#3d79c7").lerp(Color("#0b1433"), night)
+	sky_mat.sky_horizon_color = Color("#b9d6f0").lerp(Color("#24305a"), night)
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+	sky_mat.ground_bottom_color = Color("#3b4a2c").lerp(Color("#0d1220"), night)
+	env.ambient_light_energy = lerpf(0.6, 0.18, night)
+	var lamps := h >= 18.5 or h < 7.0
+	if lamps != _lamps_on:
+		_lamps_on = lamps
+		lot.set_lamps(lamps)

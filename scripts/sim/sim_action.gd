@@ -1,0 +1,80 @@
+class_name SimAction
+extends RefCounted
+## Un'azione nella coda di un Sim.
+##
+## Tipi (kind):
+##  use      usa un oggetto (adef = azione dal catalogo)
+##  goto     cammina verso una cella
+##  social   interagisci con un altro Sim (adef = azione sociale)
+##  talk     lato passivo di un'interazione sociale
+##  clean    pulisci una pozzanghera
+##  work     vai alla fermata del pulmino
+##  collapse crollo per sfinimento sul pavimento
+
+var kind: String = "use"
+var label: String = ""
+var furniture: Furniture = null
+var adef: Dictionary = {}
+var target_sim = null
+var target_cell: Vector2i = Vector2i.ZERO
+var state: String = "pending"     # pending, walk, wait, do
+var elapsed: float = 0.0
+var dur: float = 0.0
+var fx: Dictionary = {}
+var pose: String = "stand"
+var autonomous: bool = false
+var partner: SimAction = null
+var owner = null                  # Sim che sta eseguendo l'azione
+var on_object: bool = false
+
+
+static func use(f: Furniture, ad: Dictionary, auto: bool = false) -> SimAction:
+	var a := SimAction.new()
+	a.kind = "use"
+	a.furniture = f
+	a.adef = ad
+	a.label = ad.label
+	a.dur = ad.dur
+	a.fx = ad.fx
+	a.pose = ad.get("pose", "use")
+	a.autonomous = auto
+	return a
+
+
+static func goto(c: Vector2i) -> SimAction:
+	var a := SimAction.new()
+	a.kind = "goto"
+	a.label = "Cammina qui"
+	a.target_cell = c
+	return a
+
+
+static func social(other, ad: Dictionary, auto: bool = false) -> SimAction:
+	var a := SimAction.new()
+	a.kind = "social"
+	a.target_sim = other
+	a.adef = ad
+	a.label = "%s con %s" % [ad.label, other.sim_name]
+	a.dur = ad.dur
+	a.fx = ad.fx
+	a.pose = "talk"
+	a.autonomous = auto
+	return a
+
+
+static func clean(c: Vector2i, auto: bool = false) -> SimAction:
+	var a := SimAction.new()
+	a.kind = "clean"
+	a.label = "Pulisci la pozzanghera"
+	a.target_cell = c
+	a.dur = 10.0
+	a.pose = "use"
+	a.autonomous = auto
+	return a
+
+
+static func work() -> SimAction:
+	var a := SimAction.new()
+	a.kind = "work"
+	a.label = "Vai al lavoro"
+	return a
