@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Casetta Sim"
+config/name="The People"
 config/description="Simulatore di vita 3D in stile The Sims 1, sviluppato con Godot 4."
 config/version="0.1.0"
 run/main_scene="res://scenes/main.tscn"

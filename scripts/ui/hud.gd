@@ -96,7 +96,7 @@ func _build_top() -> void:
 	top.add_child(row)
 
 	var title := Label.new()
-	title.text = "Casetta Sim"
+	title.text = "The People"
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", UiTheme.OK)
 	row.add_child(title)

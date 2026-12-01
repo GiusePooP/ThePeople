@@ -1,7 +1,7 @@
-# Casetta Sim
+# The People
 
 Simulatore di vita 3D in stile *The Sims 1*, sviluppato con **Godot 4.7**.
-![Casetta Sim](docs/screenshot.png)
+![The People](docs/screenshot.png)
 
 Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lavoro da tenere e una casa che puoi arredare e ricostruire come vuoi.
 
