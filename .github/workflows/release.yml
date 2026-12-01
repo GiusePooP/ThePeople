@@ -78,4 +78,4 @@ jobs:
             "build/release-$V/ThePeople-v$V-windows.zip" \
             "build/release-$V/ThePeople-v$V-linux.zip" \
             "build/release-$V/ThePeople-update.pck" \
-            --title "The People v$V" --notes-file "$NOTES" --prerelease --target "$GITHUB_SHA"
+            --title "The People v$V" --notes-file "$NOTES" --latest --target "$GITHUB_SHA"

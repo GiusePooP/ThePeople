@@ -10,7 +10,7 @@ extends CanvasLayer
 
 const REPO := "GiusePooP/ThePeople"
 const ASSET_NAME := "ThePeople-update.pck"
-const API := "https://api.github.com/repos/%s/releases/latest"
+const API := "https://api.github.com/repos/%s/releases?per_page=10"
 
 signal status(text: String)
 
@@ -68,9 +68,17 @@ func _on_release_info(result: int, code: int, _headers: PackedStringArray, body:
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_say("Nessun aggiornamento trovato (server non raggiungibile o repository privato).")
 		return
-	var data = JSON.parse_string(body.get_string_from_utf8())
-	if not data is Dictionary:
-		_say("Risposta di GitHub non valida.")
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	# elenco delle release (anche pre-release): si sceglie la versione più alta
+	var list: Array = parsed if parsed is Array else ([parsed] if parsed is Dictionary else [])
+	var data: Dictionary = {}
+	for r in list:
+		if not r is Dictionary or r.get("draft", false):
+			continue
+		if data.is_empty() or Boot.compare(str(r.get("tag_name", "")), str(data.get("tag_name", ""))) > 0:
+			data = r
+	if data.is_empty():
+		_say("Nessuna release pubblicata.")
 		return
 	_release = data
 	var tag := str(data.get("tag_name", ""))
