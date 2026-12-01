@@ -13,13 +13,16 @@ uniform float jitter = 1.0;      // 0 = disattivato
 uniform float emission = 0.0;
 
 void vertex() {
+	// POSITION va scritto sempre: se lo si scrive solo in un ramo dell'if,
+	// con il tremolio spento i vertici finiscono fuori schermo e i modelli spariscono.
+	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	if (jitter > 0.5) {
-		vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 		vec2 ndc = clip.xy / clip.w;
 		vec2 grid = vec2(snap * VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, snap);
 		ndc = floor(ndc * grid + 0.5) / grid;
-		POSITION = vec4(ndc * clip.w, clip.z, clip.w);
+		clip = vec4(ndc * clip.w, clip.z, clip.w);
 	}
+	POSITION = clip;
 	UV = UV * uv_scale;
 }
 

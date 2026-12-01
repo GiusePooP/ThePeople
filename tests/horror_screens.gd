@@ -13,7 +13,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	main._close_create_family()
+	main.dismiss_menus()
 	await _frames(5)
 	var d: HorrorDirector = main.director
 

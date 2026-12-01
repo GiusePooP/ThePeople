@@ -10,9 +10,9 @@ signal selected_sim_changed(sim)
 signal hour_passed(day: int, hour: int)
 signal sim_removed(sim)
 
-const SPEEDS: Array[float] = [0.0, 1.0, 3.0, 8.0]   # minuti di gioco per secondo reale
+const SPEEDS: Array[float] = [0.0, 1.5, 4.5, 9.0]   # minuti di gioco per secondo reale (x1, x3, x6)
+const SPEED_LABELS: Array[String] = ["Pausa", "x1", "x3", "x6"]
 const DAY_NAMES: Array[String] = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
-const SAVE_PATH := "user://salvataggio.json"
 const SAVE_VERSION := 1
 const START_MONEY := 6000
 const START_MINUTES := 7.0 * 60.0 + 30.0
@@ -26,6 +26,7 @@ var sims: Array = []
 var selected_sim = null
 var director = null                 # HorrorDirector
 var clock_glitch: bool = false
+var mail_day: int = -1
 
 
 const SETTINGS_PATH := "user://impostazioni.cfg"
@@ -165,30 +166,96 @@ func notify(text: String) -> void:
 	notified.emit(text)
 
 
-# --- salvataggio -------------------------------------------------------------
+# --- salvataggio (4 slot) ------------------------------------------------------
 
-func write_save(data: Dictionary) -> bool:
+const SAVE_DIR := "user://salvataggi"
+const SLOTS := 4
+const OLD_SAVE := "user://salvataggio.json"
+
+var current_slot: int = 0      # 0 = partita mai salvata
+
+
+static func slot_path(slot: int) -> String:
+	return "%s/slot_%d.json" % [SAVE_DIR, slot]
+
+
+func write_save(data: Dictionary, slot: int = -1) -> bool:
+	if slot < 1:
+		slot = current_slot if current_slot > 0 else 1
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	data["version"] = SAVE_VERSION
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	data["riepilogo"] = {
+		"famiglia": sims.map(func(s): return s.sim_name),
+		"giorno": day() + 1,
+		"soldi": money,
+		"data": Time.get_datetime_string_from_system(false, true),
+	}
+	var f := FileAccess.open(slot_path(slot), FileAccess.WRITE)
 	if f == null:
 		notify("Impossibile salvare la partita.")
 		return false
 	f.store_string(JSON.stringify(data, "\t"))
+	current_slot = slot
 	return true
 
 
-func read_save() -> Dictionary:
-	if not FileAccess.file_exists(SAVE_PATH):
+func read_save(slot: int = -1) -> Dictionary:
+	_migrate_old_save()
+	if slot < 1:
+		slot = current_slot if current_slot > 0 else latest_slot()
+	if slot < 1 or not FileAccess.file_exists(slot_path(slot)):
 		return {}
-	var txt := FileAccess.get_file_as_string(SAVE_PATH)
-	var parsed = JSON.parse_string(txt)
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(slot_path(slot)))
 	if parsed is Dictionary:
+		current_slot = slot
 		return parsed
 	return {}
 
 
+## Riepilogo di uno slot per i menù ({} se vuoto).
+func slot_info(slot: int) -> Dictionary:
+	_migrate_old_save()
+	if not FileAccess.file_exists(slot_path(slot)):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(slot_path(slot)))
+	if not parsed is Dictionary:
+		return {}
+	var info: Dictionary = parsed.get("riepilogo", {})
+	if info.is_empty():
+		info = {"famiglia": parsed.get("sims", []).map(func(x): return x.get("name", "?")), "giorno": int(float(parsed.get("minutes", 0)) / 1440.0) + 1, "soldi": int(parsed.get("money", 0)), "data": ""}
+	info["modificato"] = FileAccess.get_modified_time(slot_path(slot))
+	return info
+
+
+func latest_slot() -> int:
+	var best := 0
+	var best_t := -1
+	for i in range(1, SLOTS + 1):
+		if FileAccess.file_exists(slot_path(i)):
+			var t := FileAccess.get_modified_time(slot_path(i))
+			if t > best_t:
+				best_t = t
+				best = i
+	return best
+
+
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	_migrate_old_save()
+	return latest_slot() > 0
+
+
+## I salvataggi della versione 0.6 (un solo file) diventano lo slot 1.
+func _migrate_old_save() -> void:
+	if FileAccess.file_exists(OLD_SAVE) and not FileAccess.file_exists(slot_path(1)):
+		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+		DirAccess.rename_absolute(OLD_SAVE, slot_path(1))
+
+
+func delete_all_saves() -> void:
+	for i in range(1, SLOTS + 1):
+		if FileAccess.file_exists(slot_path(i)):
+			DirAccess.remove_absolute(slot_path(i))
+	current_slot = 0
 
 
 # --- comandi -----------------------------------------------------------------

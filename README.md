@@ -17,6 +17,19 @@ Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lav
 
 La partita si salva da sola quando chiudi la finestra. Si salva anche con il pulsante **Salva** o con **F5** durante il gioco.
 
+## Novità della versione 0.7: menù principale, slot e vita quotidiana
+
+- **Menù principale** all'avvio (continua, nuova partita, carica, opzioni, crediti, esci) con le apparizioni sullo sfondo; dal menù di pausa si può tornare al menù principale scegliendo se salvare o no.
+- **4 slot di salvataggio**: "Salva" e "Carica" chiedono lo slot (con riepilogo famiglia/giorno/soldi e conferma di sovrascrittura). I vecchi salvataggi finiscono nello slot 1.
+- **Velocità** x1, x3, x6.
+- **TV dal divano** (se è nella stessa stanza), anche in due; **computer con sedia** (ora occupa 2x2); **pisolino** sdraiati sul divano; **a letto sotto le coperte**.
+- **Cucinare**: compare la padella sul fornello e il Sim gira il mestolo; poi mangia col **piatto in mano**, seduto se c'è una sedia/divano libero. Lo spuntino si mangia dal **pacco di patatine**.
+- **Piatti sporchi**: restano dove vengono lasciati, abbassano l'ambiente e vanno lavati al lavandino (clic sul piatto, o in autonomia); lavati spariscono.
+- **Cassetta della posta** interagibile: una volta al giorno lettere, bollette, rimborsi... e qualcosa di peggio.
+- **Ombre dinamiche** delle lampade su Sim e oggetti.
+- **Nuovo fantasma** (donna pallida con abito lacero e capelli lunghi).
+- Corretta la modalità "non PS1", in cui sparivano quasi tutti i modelli.
+
 ## Novità della versione 0.6: aggiornamento automatico
 
 All'avvio il gioco controlla su GitHub se c'è una versione più recente. Se c'è, la propone: scarica solo il pacchetto dei contenuti (`ThePeople-update.pck`, pochi MB), si riavvia e la nuova versione è installata. La partita viene salvata prima del riavvio. Il controllo si può disattivare dalle **Opzioni**, che hanno anche il pulsante "cerca aggiornamenti adesso"; dalla console si usa `aggiorna`.

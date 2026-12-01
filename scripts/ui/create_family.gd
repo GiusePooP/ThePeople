@@ -32,19 +32,7 @@ var _voice: AudioStreamPlayer
 var _phrase: Label
 var _intro_until := 0.0
 var _intro_trait := ""
-# sfondo con le apparizioni
-var _bg_vp: SubViewport
-var _bg_env: Environment
-var _bg_light: SpotLight3D
-var _bg_cam: Camera3D
-var _apparition: Node3D
-var _last_input := 0.0
-var _next_flash := 0.0
-var _flash_until := 0.0
-var _flash_count := 0
-var _flash_phase := "on"
-
-const IDLE_BEFORE_FLASH := 4.0
+var _bg: ApparitionBg
 
 
 func _ready() -> void:
@@ -60,8 +48,6 @@ func _ready() -> void:
 	_build()
 	_select(0)
 	Audio.play_music("res://assets/audio/musica/menu.ogg", 3.0)
-	_last_input = _now()
-	_next_flash = _now() + IDLE_BEFORE_FLASH + randf_range(2.0, 5.0)
 
 
 # --- costruzione -------------------------------------------------------------
@@ -75,7 +61,9 @@ func _build() -> void:
 	bg.color = BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(bg)
-	_build_background(root)
+	_bg = ApparitionBg.new()
+	_bg.look_provider = func(): return _look()
+	root.add_child(_bg)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -423,16 +411,8 @@ func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-func _input(ev: InputEvent) -> void:
-	if ev is InputEventMouseMotion or ev is InputEventMouseButton or ev is InputEventKey:
-		_last_input = _now()
-		if _next_flash < _last_input + IDLE_BEFORE_FLASH:
-			_next_flash = _last_input + IDLE_BEFORE_FLASH + randf_range(1.0, 4.0)
-
-
 func _process(delta: float) -> void:
 	_t += delta
-	_update_background()
 	if _intro_until > 0.0 and _now() > _intro_until:
 		_intro_until = 0.0
 		_preview_body.set_pose("stand")
@@ -448,129 +428,6 @@ func _on_preview_input(ev: InputEvent) -> void:
 		_drag = ev.pressed
 	elif ev is InputEventMouseMotion and _drag:
 		_spin += ev.relative.x * 0.012
-
-
-# --- sfondo: apparizioni ------------------------------------------------------
-# Sfondo nero. Se il giocatore non tocca nulla per qualche secondo, ogni tanto
-# in lontananza qualcosa compare per una frazione di secondo.
-
-func _build_background(root: Control) -> void:
-	var svc := SubViewportContainer.new()
-	svc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	svc.stretch = true
-	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(svc)
-	_bg_vp = SubViewport.new()
-	_bg_vp.own_world_3d = true
-	_bg_vp.transparent_bg = false
-	svc.add_child(_bg_vp)
-	_bg_env = Environment.new()
-	_bg_env.background_mode = Environment.BG_COLOR
-	_bg_env.background_color = BG
-	_bg_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_bg_env.ambient_light_color = Color(0.3, 0.3, 0.38)
-	_bg_env.ambient_light_energy = 0.0
-	_bg_env.fog_enabled = true
-	_bg_env.fog_light_color = Color("#14161d")
-	_bg_env.fog_density = 0.03
-	var we := WorldEnvironment.new()
-	we.environment = _bg_env
-	_bg_vp.add_child(we)
-	var ground := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(120, 120)
-	ground.mesh = pm
-	ground.material_override = Ps1.mat(Color("#1a1916"))
-	ground.position = Vector3(0, 0, -30)
-	_bg_vp.add_child(ground)
-	_bg_cam = Camera3D.new()
-	_bg_cam.fov = 50.0
-	_bg_vp.add_child(_bg_cam)
-	_bg_cam.look_at_from_position(Vector3(0, 1.6, 0), Vector3(0, 1.2, -20))
-	_bg_light = SpotLight3D.new()
-	_bg_light.light_color = Color("#c9d4ff")
-	_bg_light.light_energy = 0.0
-	_bg_light.spot_range = 60.0
-	_bg_light.spot_angle = 50.0
-	_bg_vp.add_child(_bg_light)
-	_bg_light.look_at_from_position(Vector3(0, 3.0, 2.0), Vector3(0, 1.0, -20))
-	_bg_vp.add_child(CameraRig.make_post())
-
-
-func _update_background() -> void:
-	var now := _now()
-	var idle := now - _last_input
-	if _apparition and now > _flash_until:
-		if _flash_phase == "on" and _flash_count > 0:
-			# a volte un secondo lampo, ancora più breve
-			_flash_count -= 1
-			_flash_phase = "gap"
-			_apparition.visible = false
-			_set_flash(false)
-			_flash_until = now + 0.07
-		elif _flash_phase == "gap":
-			_flash_phase = "on"
-			_apparition.visible = true
-			_set_flash(true)
-			_flash_until = now + randf_range(0.04, 0.08)
-		else:
-			_apparition.queue_free()
-			_apparition = null
-			_set_flash(false)
-	if _apparition == null and idle > IDLE_BEFORE_FLASH and now >= _next_flash:
-		_show_apparition()
-		_next_flash = now + randf_range(3.5, 9.0)
-
-
-func _set_flash(on: bool) -> void:
-	# il lampo schiarisce la nebbia: le sagome restano nere contro il grigio
-	_bg_light.light_energy = 10.0 if on else 0.0
-	_bg_env.ambient_light_energy = 0.5 if on else 0.0
-	_bg_env.background_color = Color("#3b404c") if on else BG
-	_bg_env.fog_light_color = Color("#4a4f5c") if on else Color("#14161d")
-
-
-func _show_apparition() -> void:
-	var kind: String = ["figura", "figura", "folla", "fantasma", "alieno", "sosia"].pick_random()
-	var root3 := Node3D.new()
-	# zone libere dello schermo: soprattutto a sinistra, sotto l'elenco della famiglia
-	var dist := randf_range(9.0, 17.0)
-	var ndc := randf_range(-0.95, -0.66) if randf() < 0.7 else randf_range(0.66, 0.95)
-	var base := Vector3(ndc * 0.829 * dist, 0, -dist)
-	match kind:
-		"figura":
-			var f := HorrorFactory.shadow_figure(null)
-			f.scale *= 1.25
-			root3.add_child(f)
-		"folla":
-			for i in randi_range(4, 7):
-				var f := HorrorFactory.shadow_figure(null)
-				f.position = Vector3(randf_range(-3.0, 3.0), 0, randf_range(-2.0, 2.0))
-				root3.add_child(f)
-		"fantasma":
-			var g := HorrorFactory.ghost(null)
-			g.position.y = 0.3
-			root3.add_child(g)
-		"alieno":
-			var a := HorrorFactory.alien(null)
-			a.scale = Vector3.ONE * 1.3
-			root3.add_child(a)
-		"sosia":
-			# uno dei tuoi Sim, immobile, che ti fissa
-			var b := SimBody.new()
-			root3.add_child(b)
-			b.build(_look())
-			b.set_pose("stand")
-	root3.position = base
-	_bg_vp.add_child(root3)
-	root3.look_at(Vector3(0, 0, 0) + Vector3(0, root3.position.y, 0), Vector3.UP, true)
-	_apparition = root3
-	_set_flash(true)
-	_flash_until = _now() + randf_range(0.06, 0.16)
-	_flash_count = 1 if randf() < 0.35 else 0
-	_flash_phase = "on"
-	if randf() < 0.6:
-		Audio.sfx(["sting_1", "sting_2", "sting_3"].pick_random(), -14.0, randf_range(0.85, 1.1))
 
 
 # --- stile -------------------------------------------------------------------

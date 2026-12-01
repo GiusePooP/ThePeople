@@ -33,6 +33,12 @@ func handle_input(event: InputEvent) -> bool:
 		if col.has_meta("sim"):
 			_click_sim(col.get_meta("sim"), pos)
 			return true
+		if col.has_meta("plate"):
+			var plate: Node3D = col.get_meta("plate")
+			hud.show_pie(pos, "Piatto sporco", ["Lava il piatto"], func(_i):
+				if sim:
+					sim.enqueue(SimAction.wash(plate)))
+			return true
 		if col.has_meta("furniture"):
 			_click_furniture(col.get_meta("furniture"), pos)
 			return true
@@ -85,9 +91,18 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 			continue
 		acts.append(ad)
 	var labels: Array = acts.map(func(a): return a.label)
+	var makers: Array = acts.map(func(ad): return func(): return SimAction.use(f, ad))
+	# la TV si può guardare anche seduti, se nella stessa stanza c'è un divano o una sedia
+	if f.has_screen() and f.def_id == "tv" and sim:
+		var seated := Interazioni.tv_seat_action(lot, f, sim)
+		if seated:
+			labels.append(seated.label)
+			makers.append(func(): return Interazioni.tv_seat_action(lot, f, sim))
 	if labels.is_empty():
 		hud.show_pie(pos, f.def.name, [], func(_i): pass)
 		return
 	hud.show_pie(pos, f.def.name, labels, func(i):
 		if sim:
-			sim.enqueue(SimAction.use(f, acts[i])))
+			var a: SimAction = makers[i].call()
+			if a:
+				sim.enqueue(a))

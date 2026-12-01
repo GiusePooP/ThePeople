@@ -11,12 +11,12 @@ static func choose(sim: Sim) -> void:
 	var best: SimAction = null
 
 	for f in sim.lot.furniture:
-		if f.user != null:
+		if not f.is_free_for(sim):
 			continue
 		for ad in f.def.actions:
-			if ad.get("special", "") != "":
+			if ad.get("special", "") not in ["", "meal"]:
 				continue
-			var s := _score(sim, ad.fx)
+			var s := _score(sim, ad.get("score_fx", ad.fx))
 			if s <= 0.0:
 				continue
 			var d := Vector2(sim.cell).distance_to(f.center())
@@ -24,6 +24,11 @@ static func choose(sim: Sim) -> void:
 			if s > best_score:
 				best_score = s
 				best = SimAction.use(f, ad, true)
+				if f.def_id == "tv":
+					# meglio guardarla comodi, se c'è un posto a sedere vicino
+					var seated := Interazioni.tv_seat_action(sim.lot, f, sim, true)
+					if seated:
+						best = seated
 
 	# compagnia: un altro Sim libero
 	for other in Game.sims:
@@ -37,10 +42,12 @@ static func choose(sim: Sim) -> void:
 				best_score = s
 				best = SimAction.social(other, ad, true)
 
-	# se va tutto bene, pulisce le pozzanghere
+	# se va tutto bene, pulisce le pozzanghere e lava i piatti
 	if best == null and not sim.lot.puddles.is_empty():
 		var c: Vector2i = sim.lot.puddles.keys()[0]
 		best = SimAction.clean(c, true)
+	if best == null and not sim.lot.plates.is_empty() and randf() < 0.6:
+		best = SimAction.wash(sim.lot.plates[0], true)
 
 	if best:
 		sim.enqueue(best)

@@ -18,7 +18,7 @@ func _ready() -> void:
 		main._cas._select(1)
 		await _frames(30)
 		await _shot("0_crea_famiglia")
-	main._close_create_family()
+	main.dismiss_menus()
 	await _frames(5)
 	main.new_game()
 	Game.free_will = false

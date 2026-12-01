@@ -9,10 +9,10 @@ var failures := 0
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	main._close_create_family()
+	main.dismiss_menus()
 	await get_tree().process_frame
 	await _run()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
+	Game.delete_all_saves()
 	print("\nRisultato: %s" % ("TUTTO OK" if failures == 0 else "%d test falliti" % failures))
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -66,7 +66,7 @@ func _run() -> void:
 	print("== Azioni proibite")
 	await fresh()
 	var g: Sim = Game.sims[0]
-	var pc: Furniture = main.lot.place_furniture("computer", Vector2i(7, 9), 0)
+	var pc: Furniture = main.lot.place_furniture("computer", Vector2i(2, 14), 0)
 	var before := d.dread
 	g.enqueue(SimAction.use(pc, pc.def.actions.filter(func(a): return a.id == "deepweb")[0]))
 	sim_minutes(70.0)

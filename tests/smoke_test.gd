@@ -10,7 +10,7 @@ var failures := 0
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	main._close_create_family()
+	main.dismiss_menus()
 	await get_tree().process_frame
 	main.new_game()
 	await get_tree().process_frame
@@ -43,7 +43,7 @@ func _run() -> void:
 	var lucia: Sim = Game.sims[1]
 	print("== Casa di partenza")
 	check(lot.walls.size() > 30, "muri costruiti (%d)" % lot.walls.size())
-	check(lot.furniture.size() == 12, "oggetti piazzati (%d)" % lot.furniture.size())
+	check(lot.furniture.size() == 13, "oggetti piazzati, cassetta della posta compresa (%d)" % lot.furniture.size())
 	check(Game.sims.size() == 2, "due Sim in famiglia")
 
 	print("== Navigazione")
@@ -84,12 +84,12 @@ func _run() -> void:
 
 	print("== Compra")
 	var money := Game.money
-	var err := lot.placement_error("computer", Vector2i(7, 9), 0)
+	var err := lot.placement_error("computer", Vector2i(2, 14), 0)
 	check(err == "", "posto libero per il computer (%s)" % err)
 	Game.spend(1000)
-	var pc := lot.place_furniture("computer", Vector2i(7, 9), 0)
+	var pc := lot.place_furniture("computer", Vector2i(2, 14), 0)
 	check(Game.money == money - 1000, "computer pagato")
-	check(lot.placement_error("sedia", Vector2i(7, 9), 0) != "", "non si piazza sopra un altro oggetto")
+	check(lot.placement_error("sedia", Vector2i(2, 14), 0) != "", "non si piazza sopra un altro oggetto")
 	check(lot.placement_error("letto", Vector2i(5, 4), 1) != "", "un oggetto non può attraversare un muro")
 
 	print("== Lavoro")
@@ -191,6 +191,89 @@ func _run() -> void:
 	w.speak("chat")
 	check(w._shout_text != "" and w._shout_sub.begins_with("("), "fumetto in Popolese con traduzione (%s %s)" % [w._shout_text, w._shout_sub])
 
+	print("== Cucina, pasti e piatti")
+	Game.free_will = false
+	for x in Game.sims:
+		x.interrupt()
+	var cook: Sim = Game.sims[0]
+	cook.needs.fame = 15.0
+	var stove: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "fornello")[0]
+	main.lot.place_furniture("sedia", Vector2i(13, 13), 2)
+	cook.enqueue(SimAction.use(stove, stove.def.actions[0]))
+	var saw_pan := false
+	var saw_ladle := false
+	var saw_plate := false
+	var saw_seated := false
+	for k in 160:
+		sim_minutes(0.5)
+		if cook.current and cook.current.pose == "cook":
+			saw_pan = saw_pan or stove._active_parts[0].visible
+			saw_ladle = saw_ladle or cook.body.prop_name == "mestolo"
+		if cook.current and cook.current.adef.get("id", "") == "mangia":
+			saw_plate = saw_plate or cook.body.prop_name == "piatto"
+			saw_seated = saw_seated or cook.current.pose == "sit_eat"
+	check(saw_pan and saw_ladle, "ai fornelli compare la padella e il Sim gira il mestolo")
+	check(saw_plate and saw_seated, "poi mangia seduto col piatto in mano")
+	check(cook.needs.fame > 60.0, "fame soddisfatta (%.0f)" % cook.needs.fame)
+	sim_minutes(10.0)
+	check(main.lot.plates.size() == 1, "il piatto sporco resta dove l'ha lasciato")
+	cook.enqueue(SimAction.wash(main.lot.plates[0]))
+	sim_minutes(60.0)
+	check(main.lot.plates.is_empty() and cook.body.prop_name == "", "lavato al lavandino, il piatto sparisce")
+	var fr: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "frigorifero")[0]
+	cook.needs.fame = 30.0
+	cook.enqueue(SimAction.use(fr, fr.def.actions[0]))
+	var chips := false
+	for k in 60:
+		sim_minutes(0.5)
+		chips = chips or cook.body.prop_name == "patatine"
+	check(chips, "lo spuntino si mangia dal pacchetto di patatine")
+
+	print("== TV dal divano, pisolino, letto")
+	var tvf: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "tv")[0]
+	var viewer: Sim = Game.sims[1]
+	viewer.interrupt()
+	viewer.needs.divertimento = 10.0
+	var tva := Interazioni.tv_seat_action(main.lot, tvf, viewer)
+	check(tva != null and tva.furniture.def_id == "divano", "nella stessa stanza c'è il divano per la TV")
+	viewer.enqueue(tva)
+	sim_minutes(30.0)
+	check(viewer.current != null and viewer.current.pose == "sit_tv" and tvf.is_active(), "guarda la TV seduto sul divano, TV accesa")
+	viewer.interrupt()
+	check(not tvf.is_active(), "alzandosi la TV si spegne")
+	var sofa: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "divano")[0]
+	viewer.needs.energia = 20.0
+	viewer.enqueue(SimAction.use(sofa, sofa.def.actions[1]))
+	sim_minutes(20.0)
+	check(viewer.current != null and viewer.current.pose == "lie", "il pisolino si fa sdraiati sul divano")
+	viewer.interrupt()
+	var bed: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "letto")[0]
+	viewer.enqueue(SimAction.use(bed, bed.def.actions[0]))
+	sim_minutes(15.0)
+	check(bed._blanket.position.y > 0.7, "a letto il Sim sta sotto le coperte")
+	viewer.interrupt()
+	check(bed._blanket.position.y < 0.6, "alzandosi la coperta torna al suo posto")
+
+	print("== Cassetta della posta")
+	var mb: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "cassetta_posta")[0]
+	var got := [0]
+	var count_n := func(_t): got[0] += 1
+	Game.notified.connect(count_n)
+	Game.mail_day = -1
+	viewer.enqueue(SimAction.use(mb, mb.def.actions[0]))
+	sim_minutes(40.0)
+	check(Game.mail_day == Game.day() and got[0] >= 1, "la posta si controlla alla cassetta")
+	Game.notified.disconnect(count_n)
+
+	print("== Slot di salvataggio")
+	main.save_game(3)
+	var info := Game.slot_info(3)
+	check(Game.current_slot == 3 and info.get("famiglia", []).size() == Game.sims.size(), "salvataggio nello slot 3 con riepilogo")
+	check(Game.slot_info(4).is_empty(), "lo slot 4 è vuoto")
+	main.load_game(3)
+	await get_tree().process_frame
+	check(Game.current_slot == 3 and Game.sims.size() > 0, "caricamento dallo slot 3")
+
 	print("== Compra: ruota, sposta, annulla")
 	Game.set_mode("buy")
 	var buy: BuyMode = main.modes.buy
@@ -265,6 +348,6 @@ func _run() -> void:
 		avg += s.mood()
 	check(true, "nessun crash dopo 3 giorni, umore medio %.0f" % (avg / Game.sims.size()))
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
+	Game.delete_all_saves()
 	print("\nRisultato: %s" % ("TUTTO OK" if failures == 0 else "%d test falliti" % failures))
 	get_tree().quit(1 if failures > 0 else 0)

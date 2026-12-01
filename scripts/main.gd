@@ -21,6 +21,8 @@ var _cas: CreateFamily = null
 var pause_menu: PauseMenu
 var console: GameConsole
 var updater: Updater
+var title: TitleScreen
+var _picker: SlotPicker
 
 
 func _ready() -> void:
@@ -47,10 +49,16 @@ func _ready() -> void:
 	Game.director = director
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
-	pause_menu.save_requested.connect(save_game)
-	pause_menu.load_requested.connect(load_game)
+	pause_menu.save_requested.connect(func(): pick_slot("save", func(slot):
+		save_game(slot)
+		pause_menu.close()))
+	pause_menu.load_requested.connect(func(): pick_slot("load", func(slot):
+		pause_menu.hide_silently()
+		load_game(slot)))
+	pause_menu.title_requested.connect(func(save_first): _leave_game(save_first, show_title))
+	pause_menu.back_to_title.connect(func(): pass)
 	pause_menu.ps1_changed.connect(_set_ps1)
-	pause_menu.quit_requested.connect(_quit)
+	pause_menu.quit_requested.connect(func(save_first): _leave_game(save_first, func(): get_tree().quit()))
 	console = GameConsole.new()
 	console.main = self
 	add_child(console)
@@ -58,7 +66,7 @@ func _ready() -> void:
 	updater = Updater.new()
 	add_child(updater)
 	updater.before_restart = func():
-		if _cas == null and not Game.sims.is_empty():
+		if _cas == null and title == null and not Game.sims.is_empty() and Game.current_slot > 0:
 			save_game()
 	pause_menu.update_requested.connect(func(): updater.check(true))
 	if Updater.enabled_at_startup():
@@ -82,6 +90,7 @@ func _ready() -> void:
 	hud.save_requested.connect(save_game)
 	hud.load_requested.connect(load_game)
 	hud.new_requested.connect(func(): open_create_family(true))
+	hud.title_requested.connect(show_title)
 	hud.ps1_toggled.connect(_set_ps1)
 	hud.menu_requested.connect(func(): pause_menu.open())
 	hud.buy_chosen.connect(buy.hold)
@@ -104,11 +113,7 @@ func _ready() -> void:
 	thumbs.render_all.call_deferred()
 
 	lot.changed.connect(func(): lot.set_lamps(_lamps_on))
-	if Game.has_save():
-		load_game()
-	else:
-		new_game()
-		open_create_family(false)
+	show_title()
 
 
 ## Mostra "Crea la tua famiglia". cancellable: si può tornare alla partita.
@@ -125,7 +130,84 @@ func open_create_family(cancellable: bool) -> void:
 		Game.set_speed(1))
 	_cas.cancelled.connect(func():
 		_close_create_family()
-		Game.set_speed(1))
+		if Game.sims.is_empty():
+			show_title()
+		else:
+			Game.set_speed(1))
+
+
+# --- menù principale e slot ---------------------------------------------------
+
+func show_title() -> void:
+	_close_create_family()
+	pause_menu.hide_silently()
+	hud.hide_game_over()
+	_clear_sims()
+	director.reset()
+	car.reset()
+	Game.reset()
+	Game.current_slot = 0
+	Game.set_speed(0)
+	lot.build_starter_house()
+	if title:
+		title.queue_free()
+	title = TitleScreen.new()
+	add_child(title)
+	title.continue_requested.connect(func():
+		_close_title()
+		load_game(Game.latest_slot()))
+	title.new_requested.connect(func():
+		_close_title()
+		open_create_family(true))
+	title.load_requested.connect(func(): pick_slot("load", func(slot):
+		_close_title()
+		load_game(slot)))
+	title.options_requested.connect(func(): pause_menu.open_from_title("options"))
+	title.credits_requested.connect(func(): pause_menu.open_from_title("credits"))
+	title.quit_requested.connect(func(): get_tree().quit())
+
+
+func _close_title() -> void:
+	if title:
+		title.queue_free()
+		title = null
+
+
+## Per i test: chiude menù e creazione famiglia e avvia una partita.
+func dismiss_menus() -> void:
+	_close_title()
+	_close_create_family()
+	if Game.sims.is_empty():
+		new_game()
+
+
+## Mostra la scelta dello slot; cb riceve il numero dello slot.
+func pick_slot(mode: String, cb: Callable) -> void:
+	if _picker:
+		_picker.queue_free()
+	_picker = SlotPicker.new()
+	_picker.mode = mode
+	add_child(_picker)
+	_picker.chosen.connect(func(slot):
+		_picker.queue_free()
+		_picker = null
+		cb.call(slot))
+	_picker.cancelled.connect(func():
+		_picker.queue_free()
+		_picker = null)
+
+
+## Esce dalla partita (verso il menù o chiudendo il gioco), salvando se richiesto.
+func _leave_game(save_first: bool, then: Callable) -> void:
+	if not save_first or Game.sims.is_empty():
+		then.call()
+	elif Game.current_slot > 0:
+		save_game(Game.current_slot)
+		then.call()
+	else:
+		pick_slot("save", func(slot):
+			save_game(slot)
+			then.call())
 
 
 func _close_create_family() -> void:
@@ -145,6 +227,7 @@ static func default_family() -> Array:
 func new_game(family: Array = []) -> void:
 	if family.is_empty():
 		family = default_family()
+	Game.current_slot = 0
 	_clear_sims()
 	Game.reset()
 	car.reset()
@@ -158,19 +241,19 @@ func new_game(family: Array = []) -> void:
 	Game.notify("Benvenuto! Clicca sugli oggetti per dare ordini ai tuoi Sim.")
 
 
-func save_game() -> void:
+func save_game(slot: int = -1) -> void:
 	var data := {
 		"money": Game.money, "minutes": Game.minutes, "free_will": Game.free_will,
 		"lot": lot.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
 		"selected": Game.sims.find(Game.selected_sim),
 		"horror": director.serialize(),
 	}
-	if Game.write_save(data):
-		Game.notify("Partita salvata.")
+	if Game.write_save(data, slot):
+		Game.notify("Partita salvata nello slot %d." % Game.current_slot)
 
 
-func load_game() -> void:
-	var d := Game.read_save()
+func load_game(slot: int = -1) -> void:
+	var d := Game.read_save(slot)
 	if d.is_empty():
 		Game.notify("Nessun salvataggio trovato.")
 		return
@@ -198,7 +281,8 @@ func load_game() -> void:
 		if h >= 17.0 or h < 8.0:
 			car.evening()
 	_force_mode("live")
-	Game.notify("Partita caricata.")
+	Game.set_speed(1)
+	Game.notify("Partita caricata dallo slot %d." % Game.current_slot)
 
 
 func _spawn_sim(n: String, look: Dictionary, c: Vector2i) -> Sim:
@@ -276,7 +360,7 @@ func _quit(save_first: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _cas:
+	if _cas or title or _picker:
 		return
 	if event.is_action_pressed("console"):
 		console.toggle()
@@ -303,9 +387,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_walls"):
 		_cycle_walls()
 	elif event.is_action_pressed("quick_save"):
-		save_game()
+		if Game.current_slot > 0:
+			save_game(Game.current_slot)
+		else:
+			pick_slot("save", func(slot): save_game(slot))
 	elif event.is_action_pressed("quick_load"):
-		load_game()
+		pick_slot("load", func(slot): load_game(slot))
 	elif modes.has(Game.mode) and modes[Game.mode].handle_input(event):
 		pass
 	elif event.is_action_pressed("menu"):
@@ -320,7 +407,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if _cas or Game.sims.is_empty():
+		if _cas or title or Game.sims.is_empty():
 			get_tree().quit()
 		else:
 			pause_menu.open_page("quit")

@@ -11,6 +11,7 @@ signal save_requested
 signal load_requested
 signal new_requested
 signal menu_requested
+signal title_requested
 signal buy_chosen(id: String)
 signal sell_pressed
 signal move_pressed
@@ -138,7 +139,7 @@ func _build_top() -> void:
 
 	var sgroup := ButtonGroup.new()
 	for i in 4:
-		var b := _button(["Pausa", "1x", "2x", "3x"][i], func(): speed_requested.emit(i))
+		var b := _button(Game.SPEED_LABELS[i], func(): speed_requested.emit(i))
 		b.toggle_mode = true
 		b.button_group = sgroup
 		b.tooltip_text = ["Spazio", "1", "2", "3"][i]
@@ -369,6 +370,9 @@ func _build_overlays() -> void:
 	var again := _button("Nuova partita", func(): new_requested.emit())
 	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	oc.add_child(again)
+	var to_title := _button("Menù principale", func(): title_requested.emit())
+	to_title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	oc.add_child(to_title)
 
 	_pie = Control.new()
 	_pie.set_anchors_preset(Control.PRESET_FULL_RECT)

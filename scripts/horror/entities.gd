@@ -49,25 +49,63 @@ static func alien(lot: Lot) -> HorrorEntity:
 	return e
 
 
+## Fantasma: una donna pallida in una veste bianca strappata, i capelli neri
+## lunghi davanti al volto, le braccia magre lungo i fianchi. Semitrasparente.
 static func ghost(lot: Lot) -> HorrorEntity:
 	var e := HorrorEntity.new()
 	e.lot = lot
 	e.speed = 0.8
-	var veil := HorrorEntity.mat(Color(0.85, 0.92, 1.0), true, 0.6, 0.42)
-	veil.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var holes := HorrorEntity.mat(Color(0.0, 0.0, 0.02), true, 0.0, 0.85)
-	e.add_mesh(HorrorEntity.cyl(0.2, 0.42, 1.25), Vector3(0, 0.85, 0), veil)
-	e.add_mesh(HorrorEntity.sphere(0.21, 0.44), Vector3(0, 1.58, 0), veil)
+	var dress := HorrorEntity.mat(Color(0.86, 0.9, 0.96), true, 0.35, 0.55)
+	dress.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var skin := HorrorEntity.mat(Color(0.78, 0.82, 0.86), true, 0.25, 0.7)
+	skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var hair := HorrorEntity.mat(Color(0.02, 0.02, 0.03), true, 0.0, 0.92)
+	hair.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var black := HorrorEntity.mat(Color(0, 0, 0), true)
+	# veste: dal petto all'orlo strappato che non tocca terra
+	var vest := [Vector2(0.0, 0.0), Vector2(0.34, 0.02), Vector2(0.3, 0.25), Vector2(0.24, 0.55),
+		Vector2(0.18, 0.85), Vector2(0.15, 1.05), Vector2(0.17, 1.22), Vector2(0.15, 1.36), Vector2(0.06, 1.42), Vector2(0.0, 1.43)]
+	e.add_mesh(MeshUtil.lathe(vest, 14, 1.0, 0.75, -PI, PI, 0.18), Vector3(0, 0.1, 0), dress)
+	# lembi strappati che pendono dall'orlo
+	for i in 7:
+		var ang := TAU * i / 7.0 + 0.3
+		var strip := e.add_mesh(MeshUtil.box(Vector3(0.07, randf_range(0.15, 0.32), 0.01)), Vector3(sin(ang) * 0.3, 0.02, cos(ang) * 0.24), dress)
+		strip.rotation = Vector3(randf_range(-0.3, 0.3), ang, randf_range(-0.2, 0.2))
+	# collo e testa, leggermente piegata di lato
+	var neck := Node3D.new()
+	neck.position.y = 1.5
+	neck.rotation = Vector3(0.25, 0, 0.3)
+	e.add_child(neck)
+	e.add_mesh(HorrorEntity.capsule(0.045, 0.16), Vector3(0, 0.02, 0), skin, neck)
+	var hp := [Vector2(0.03, 0.0), Vector2(0.07, 0.02), Vector2(0.09, 0.07), Vector2(0.1, 0.14), Vector2(0.095, 0.2), Vector2(0.06, 0.24), Vector2(0.0, 0.25)]
+	e.add_mesh(MeshUtil.lathe(hp, 10, 0.92, 1.1), Vector3(0, 0.07, 0), skin, neck)
 	for side in [-1.0, 1.0]:
-		e.add_mesh(HorrorEntity.sphere(0.04, 0.09), Vector3(side * 0.075, 1.6, 0.18), holes)
-		var arm := e.add_mesh(HorrorEntity.capsule(0.05, 0.75), Vector3(side * 0.3, 1.05, 0.12), veil)
-		arm.rotation = Vector3(-0.9, 0, side * 0.3)
-	e.add_mesh(HorrorEntity.sphere(0.05, 0.12), Vector3(0, 1.48, 0.19), holes)
+		var eye := e.add_mesh(HorrorEntity.sphere(0.02, 0.03), Vector3(side * 0.035, 0.2, 0.098), black, neck)
+		eye.scale = Vector3(1.4, 0.7, 0.4)
+	e.add_mesh(MeshUtil.box(Vector3(0.03, 0.05, 0.01)), Vector3(0, 0.11, 0.104), black, neck)
+	# capelli lunghi neri: calotta + cascata davanti al volto e dietro fino alla vita
+	var cap := [Vector2(0.105, 0.14), Vector2(0.104, 0.2), Vector2(0.08, 0.26), Vector2(0.0, 0.275)]
+	e.add_mesh(MeshUtil.lathe(cap, 12, 0.96, 1.12), Vector3(0, 0.07, 0), hair, neck)
+	var fall := [Vector2(0.17, -0.6), Vector2(0.15, -0.35), Vector2(0.12, -0.1), Vector2(0.11, 0.1), Vector2(0.105, 0.2)]
+	e.add_mesh(MeshUtil.lathe(fall, 12, 1.0, 1.15, PI * 0.42, PI * 1.58, 0.12), Vector3(0, 0.07, 0), hair, neck)
+	for side in [-1.0, 1.0]:
+		var lock := e.add_mesh(MeshUtil.box(Vector3(0.05, 0.42, 0.015)), Vector3(side * 0.04, 0.0, 0.11), hair, neck)
+		lock.rotation.z = side * 0.05
+	# braccia magre e troppo lunghe
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.19, 1.38, 0)
+		arm.rotation = Vector3(-0.15, 0, side * 0.08)
+		e.add_child(arm)
+		var ap := [Vector2(0.0, -0.78), Vector2(0.022, -0.76), Vector2(0.03, -0.4), Vector2(0.038, -0.05), Vector2(0.0, 0.02)]
+		e.add_mesh(MeshUtil.lathe(ap, 6, 1.0, 1.0), Vector3.ZERO, skin, arm)
+		var hand := e.add_mesh(MeshUtil.box(Vector3(0.05, 0.14, 0.02)), Vector3(0, -0.84, 0), skin, arm)
+		hand.rotation.x = 0.1
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.6, 0.75, 1.0)
-	light.light_energy = 0.8
+	light.light_energy = 0.9
 	light.omni_range = 3.5
-	light.position.y = 1.2
+	light.position.y = 1.3
 	e.add_child(light)
 	for mi in e.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

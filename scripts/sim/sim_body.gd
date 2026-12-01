@@ -19,6 +19,8 @@ var _shins: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
 var _height: float = 1.0
+var _prop: Node3D
+var prop_name: String = ""
 
 
 func build(appearance: Dictionary) -> void:
@@ -30,6 +32,8 @@ func build(appearance: Dictionary) -> void:
 	_shins.clear()
 	_arms.clear()
 	_forearms.clear()
+	_prop = null
+	prop_name = ""
 
 	var female: bool = look.sex == "donna"
 	var b: float = {"magra": 0.86, "media": 1.0, "robusta": 1.2}.get(look.build, 1.0)
@@ -232,6 +236,39 @@ func animate(dt: float) -> void:
 			elbows = [-0.6, -0.6]
 			legs = [sin(_t * 6.0) * 0.25, -sin(_t * 6.0) * 0.25]
 			knees = [0.2, 0.2]
+		"sit_eat", "sit_type", "sit_tv":
+			_hips.position.y = seat_h / _height + 0.03
+			legs = [-PI * 0.5, -PI * 0.5]
+			knees = [PI * 0.5, PI * 0.5]
+			match pose:
+				"sit_eat":
+					var k := absf(sin(_t * 2.2))
+					arms = [-0.55, -0.35 - 0.5 * k]
+					elbows = [-1.3, -0.7 - 1.3 * k]
+					_head.rotation.x = 0.2 - 0.15 * k
+				"sit_type":
+					arms = [-0.7 + sin(_t * 11.0) * 0.04, -0.7 - sin(_t * 13.0) * 0.04]
+					elbows = [-0.95, -0.95]
+					_head.rotation.x = 0.08
+				_:
+					arms = [-0.25, -0.25]
+					elbows = [-0.9, -0.9]
+					_head.rotation.y = sin(_t * 0.5) * 0.05
+		"cook":
+			# gira il mestolo nella padella
+			arms = [-0.6, -0.95 + cos(_t * 4.0) * 0.08]
+			arms_z = [-0.05, 0.05 + sin(_t * 4.0) * 0.12]
+			elbows = [-0.6, -0.75]
+			_head.rotation.x = 0.35
+		"eat":
+			var k := absf(sin(_t * 2.2))
+			arms = [-0.55, -0.35 - 0.5 * k]
+			elbows = [-1.3, -0.7 - 1.3 * k]
+			_head.rotation.x = 0.2 - 0.15 * k
+		"wash":
+			arms = [-0.75 + sin(_t * 9.0) * 0.08, -0.75 - sin(_t * 9.0) * 0.08]
+			elbows = [-0.8, -0.8]
+			_head.rotation.x = 0.4
 		"use":
 			arms = [-0.55 + sin(_t * 8.0) * 0.08, -0.55 - sin(_t * 8.0) * 0.08]
 			elbows = [-1.0, -1.0]
@@ -302,6 +339,36 @@ func animate(dt: float) -> void:
 		_shins[i].rotation = Vector3(knees[i], 0, 0)
 		_arms[i].rotation = Vector3(arms[i], 0, arms_z[i])
 		_forearms[i].rotation = Vector3(elbows[i], 0, 0)
+
+
+## Oggetto in mano: "mestolo" (destra), "piatto", "piatto_sporco", "patatine" (sinistra), "" per nessuno.
+func set_prop(name: String) -> void:
+	if name == prop_name:
+		return
+	prop_name = name
+	if _prop:
+		_prop.queue_free()
+		_prop = null
+	if name == "" or _forearms.size() < 2:
+		return
+	_prop = Node3D.new()
+	var hand: Node3D = _forearms[1] if name == "mestolo" else _forearms[0]
+	hand.add_child(_prop)
+	_prop.position = Vector3(0, -0.33, 0.02)
+	match name:
+		"mestolo":
+			_part(_prop, MeshUtil.box(Vector3(0.02, 0.34, 0.02)), Vector3(0, -0.12, 0.04), Ps1.mat(Color("#8a5a35")))
+			_part(_prop, HorrorEntity.sphere(0.04, 0.05), Vector3(0, -0.3, 0.04), Ps1.mat(Color("#c9c9cf")))
+		"piatto", "piatto_sporco":
+			var plate := _part(_prop, HorrorEntity.cyl(0.13, 0.11, 0.025, 12), Vector3(0, -0.02, 0.06), Ps1.mat(Color("#f2efe8")))
+			plate.rotation.x = PI * 0.5
+			var food := Color("#c9472d") if name == "piatto" else Color("#6b5a3a")
+			for i in (3 if name == "piatto" else 2):
+				var f := _part(_prop, HorrorEntity.sphere(0.035 if name == "piatto" else 0.02), Vector3(-0.04 + i * 0.04, -0.03, 0.08), Ps1.mat(food.lightened(i * 0.15)))
+				f.scale = Vector3(1, 1, 0.6)
+		"patatine":
+			_part(_prop, MeshUtil.box(Vector3(0.13, 0.2, 0.05)), Vector3(0, -0.06, 0.05), Ps1.mat(Color("#e8c22a")))
+			_part(_prop, MeshUtil.box(Vector3(0.135, 0.05, 0.052)), Vector3(0, -0.04, 0.05), Ps1.mat(Color("#c9302c")))
 
 
 func set_shadows(on: bool) -> void:

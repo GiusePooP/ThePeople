@@ -4,7 +4,7 @@ extends Node3D
 
 signal queue_changed
 
-const WALK_SPEED := 1.7       # metri per minuto di gioco
+const WALK_SPEED := 1.25      # metri per minuto di gioco (a x1 circa 1,9 m/s)
 const MAX_QUEUE := 6
 const LAYER_SIMS := 8
 
@@ -214,12 +214,17 @@ func _begin(a: SimAction) -> void:
 			if not is_instance_valid(a.furniture) or not lot.furniture.has(a.furniture):
 				_end()
 				return
-			if a.furniture.user != null and a.furniture.user != self:
+			if not a.furniture.is_free_for(self, a.adef.get("whole", false)):
 				_fail("%s è già occupato." % a.furniture.def.name, a)
 				return
 			goals = lot.access_cells_for(a.furniture)
 		"goto":
 			goals = [a.target_cell]
+		"wash":
+			if a.plate == null or not is_instance_valid(a.plate) or not lot.plates.has(a.plate):
+				_end()
+				return
+			goals = lot.plate_goals(a.plate)
 		"clean":
 			if not lot.puddles.has(a.target_cell):
 				_end()
@@ -243,7 +248,7 @@ func _begin(a: SimAction) -> void:
 				return
 			goals = lot.free_neighbors(t.cell)
 			goals.append(t.cell)
-		"collapse", "talk", "stunned":
+		"collapse", "talk", "stunned", "eat_here":
 			_enter_do(a)
 			return
 	goals = _prefer_free(goals)
@@ -337,21 +342,26 @@ func _arrive() -> void:
 			rotation.y = 0.0   # guarda la strada
 		"use":
 			var f := a.furniture
-			if not is_instance_valid(f) or (f.user != null and f.user != self):
+			var seat := f.claim(self, a.adef.get("whole", false)) if is_instance_valid(f) else -1
+			if seat < 0:
 				_fail("%s è già occupato." % (f.def.name if is_instance_valid(f) else "L'oggetto"), a)
 				return
-			f.user = self
 			_stand_cell = cell
 			if a.adef.get("use", "near") == "on":
 				a.on_object = true
-				position = f.world_point(a.adef.get("use_pos", Vector3.ZERO))
-				rotation.y = f.rotation.y
+				var up: Vector3 = a.adef.get("use_pos", Vector3.ZERO)
+				if f.seat_count() > 0 and not a.adef.get("whole", false):
+					up = f.seat_pos(seat)
+				position = f.world_point(up)
+				rotation.y = f.rotation.y + float(a.adef.get("use_yaw", 0.0))
 			else:
 				_face(Vector3(f.center().x, 0, f.center().y))
 			_enter_do(a)
 		"clean":
 			_face(Lot.cell_center(a.target_cell))
 			_enter_do(a)
+		"wash":
+			_wash_step(a)
 		"social":
 			var t: Sim = a.target_sim
 			if not is_instance_valid(t) or not t.available_for_social():
@@ -367,8 +377,53 @@ func _enter_do(a: SimAction) -> void:
 	a.state = "do"
 	a.elapsed = 0.0
 	body.set_pose(a.pose, float(a.adef.get("seat", 0.45)), float(a.adef.get("lie_h", 0.0)))
+	body.set_prop(str(a.adef.get("prop", "")))
 	if a.furniture and is_instance_valid(a.furniture):
 		a.furniture.set_active(true)
+		if a.pose == "lie" and a.furniture.has_blanket():
+			a.furniture.set_covered(true)
+	if a.extra and is_instance_valid(a.extra):
+		a.extra.set_active(true)
+
+
+## Lavare un piatto: prima lo si raccoglie, poi lo si porta al lavandino.
+func _wash_step(a: SimAction) -> void:
+	if a.stage == 0:
+		if is_instance_valid(a.plate):
+			_face(a.plate.position)
+			lot.remove_plate(a.plate)
+		a.plate = null
+		body.set_prop("piatto_sporco")
+		var sinks := lot.furniture.filter(func(f): return f.def_id == "lavandino" and f.is_free_for(self))
+		var goals: Array = []
+		var sink: Furniture = null
+		for f in sinks:
+			goals = lot.access_cells_for(f)
+			if not goals.is_empty():
+				sink = f
+				break
+		if sink == null:
+			Game.notify("Non c'è un lavandino libero: %s butta via il piatto." % sim_name)
+			_end()
+			return
+		a.stage = 1
+		a.furniture = sink
+		if not _plan(goals):
+			_end()
+			return
+		a.state = "walk"
+		body.set_pose("walk")
+		return
+	var f := a.furniture
+	if f.claim(self) < 0:
+		_fail("Il lavandino è occupato.", a)
+		return
+	_face(Vector3(f.center().x, 0, f.center().y))
+	a.adef = {"id": "lava", "prop": "piatto_sporco"}
+	a.fx = {"igiene": 0.3}
+	a.dur = 8.0
+	a.pose = "wash"
+	_enter_do(a)
 
 
 ## Lato passivo di un'interazione: interrompe ciò che sta facendo e partecipa.
@@ -417,6 +472,13 @@ func _finish() -> void:
 	var special: String = a.adef.get("special", "")
 	if special == "job":
 		find_job()
+	elif special == "meal":
+		_end()
+		queue.push_front(Interazioni.eat_action(lot, self, float(a.adef.get("meal", 1.5))))
+		queue_changed.emit()
+		return
+	elif special == "mail":
+		Interazioni.check_mail(self)
 	elif special != "" and Game.director:
 		Game.director.on_special(self, special)
 	if a.kind == "clean":
@@ -429,9 +491,18 @@ func _end() -> void:
 	if a == null:
 		return
 	current = null
-	if a.furniture and is_instance_valid(a.furniture) and a.furniture.user == self:
-		a.furniture.user = null
-		a.furniture.set_active(false)
+	if a.adef.get("leave_plate", false) and a.state == "do" and a.elapsed > 2.0:
+		lot.add_plate(lot.plate_spot(global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.5))
+	if a.furniture and is_instance_valid(a.furniture) and a.furniture.occupants().has(self):
+		a.furniture.release(self)
+		if a.furniture.occupants().is_empty():
+			a.furniture.set_active(false)
+			a.furniture.set_covered(false)
+	if a.extra and is_instance_valid(a.extra):
+		var others := Game.sims.filter(func(s): return s != self and s.current and s.current.extra == a.extra)
+		if others.is_empty() and a.extra.user == null:
+			a.extra.set_active(false)
+	body.set_prop("")
 	if a.on_object:
 		teleport(_stand_cell)
 	if a.partner:
@@ -710,9 +781,9 @@ func _build_overlay() -> void:
 	_bubble = Label3D.new()
 	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_bubble.no_depth_test = true
-	_bubble.fixed_size = false
-	_bubble.pixel_size = 0.006
-	_bubble.font_size = 44
+	_bubble.fixed_size = true        # stessa grandezza a ogni distanza della telecamera
+	_bubble.pixel_size = 0.0007
+	_bubble.font_size = 40
 	_bubble.outline_size = 14
 	_bubble.modulate = Color(1, 1, 1)
 	_bubble.outline_modulate = Color(0.08, 0.15, 0.35)
@@ -722,12 +793,14 @@ func _build_overlay() -> void:
 	_sub = Label3D.new()
 	_sub.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_sub.no_depth_test = true
-	_sub.pixel_size = 0.0045
-	_sub.font_size = 34
+	_sub.fixed_size = true
+	_sub.pixel_size = 0.0007
+	_sub.font_size = 28
 	_sub.outline_size = 10
 	_sub.modulate = Color(0.85, 0.88, 0.95)
 	_sub.outline_modulate = Color(0.05, 0.08, 0.2)
-	_sub.position.y = 2.28
+	_sub.position.y = 2.5
+	_sub.offset = Vector2(0, -34)
 	_sub.visible = false
 	add_child(_sub)
 	_voice = AudioStreamPlayer3D.new()

@@ -11,7 +11,8 @@ var def_id: String = ""
 var def: Dictionary = {}
 var anchor: Vector2i = Vector2i.ZERO   # cella in alto a sinistra dell'impronta ruotata
 var rot: int = 0                       # 0..3, multipli di 90°
-var user = null                        # Sim che lo sta usando
+var user = null                        # un Sim che lo sta usando (null se libero)
+var seat_users: Dictionary = {}        # posto -> Sim, per gli oggetti con più posti (divano)
 var ghost: bool = false
 var lamp_on: bool = false
 var label_text: String = ""
@@ -21,6 +22,9 @@ var _screens: Array[MeshInstance3D] = []
 var _screen_mat: StandardMaterial3D
 var _shade_mat: StandardMaterial3D
 var _light: OmniLight3D
+var _active_parts: Array[MeshInstance3D] = []
+var _blanket: MeshInstance3D
+var _blanket_rest: Transform3D
 var _active: bool = false
 var _flicker: float = 0.0
 
@@ -92,6 +96,67 @@ func world_point(local: Vector3) -> Vector3:
 	return Vector3(c.x + lp.x, local.y, c.y + lp.y)
 
 
+# --- occupazione ---------------------------------------------------------------
+
+func seat_count() -> int:
+	return def.get("seats", []).size()
+
+
+## Libero per questo Sim? whole = serve tutto l'oggetto (es. sdraiarsi sul divano).
+func is_free_for(sim, whole: bool = false) -> bool:
+	if seat_count() > 0:
+		if seat_users.values().has(sim):
+			return true
+		return seat_users.is_empty() if whole else seat_users.size() < seat_count()
+	return user == null or user == sim
+
+
+## Occupa l'oggetto; restituisce l'indice del posto (0 se ha un solo posto) o -1.
+func claim(sim, whole: bool = false) -> int:
+	if not is_free_for(sim, whole):
+		return -1
+	if seat_count() > 0:
+		for i in seat_count():
+			if seat_users.get(i) == sim:
+				return i
+		var idx := -1
+		for i in seat_count():
+			if not seat_users.has(i):
+				if idx < 0:
+					idx = i
+				if whole:
+					seat_users[i] = sim
+		if not whole:
+			seat_users[idx] = sim
+		user = sim
+		return idx
+	user = sim
+	return 0
+
+
+func release(sim) -> void:
+	for k in seat_users.keys():
+		if seat_users[k] == sim:
+			seat_users.erase(k)
+	if user == sim:
+		user = seat_users.values()[0] if not seat_users.is_empty() else null
+
+
+func occupants() -> Array:
+	if seat_count() > 0:
+		var out: Array = []
+		for v in seat_users.values():
+			if not out.has(v):
+				out.append(v)
+		return out
+	return [user] if user != null else []
+
+
+func seat_pos(i: int) -> Vector3:
+	var seats: Array = def.get("seats", [])
+	return seats[i] if i >= 0 and i < seats.size() else Vector3.ZERO
+
+
 func price() -> int:
 	return def.price
 
@@ -123,10 +188,27 @@ func has_screen() -> bool:
 
 func set_active(on: bool) -> void:
 	_active = on
+	for m in _active_parts:
+		m.visible = on
 	if _screen_mat:
 		_screen_mat.emission_enabled = on
 		if not on:
 			_screen_mat.albedo_color = Color("#2f3a48")
+
+
+## La coperta del letto copre il Sim che dorme.
+func set_covered(on: bool) -> void:
+	if _blanket == null:
+		return
+	_blanket.transform = _blanket_rest
+	if on:
+		_blanket.position.y = 0.74
+		_blanket.position.z = 0.2
+		_blanket.scale = Vector3(1.0, 1.6, 1.22)
+
+
+func has_blanket() -> bool:
+	return _blanket != null
 
 
 func set_lamp(on: bool) -> void:
@@ -177,6 +259,14 @@ func _build() -> void:
 				_screen_mat.roughness = 0.2
 			mi.material_override = _screen_mat
 			_screens.append(mi)
+		elif p.get("glow", false):
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = p.color
+			gm.emission_enabled = true
+			gm.emission = p.color
+			gm.emission_energy_multiplier = 2.5
+			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mi.material_override = gm
 		elif p.get("lampshade", false):
 			_shade_mat = StandardMaterial3D.new()
 			_shade_mat.albedo_color = p.color
@@ -187,6 +277,12 @@ func _build() -> void:
 			mi.material_override = _mat_for(p)
 		add_child(mi)
 		_meshes.append(mi)
+		if p.get("active_only", false) and not ghost:
+			mi.visible = false
+			_active_parts.append(mi)
+		if p.get("blanket", false):
+			_blanket = mi
+			_blanket_rest = mi.transform
 
 	if ghost:
 		return
@@ -210,6 +306,8 @@ func _build() -> void:
 		_light.light_color = Color("#ffd9a0")
 		_light.light_energy = 1.8
 		_light.omni_range = 6.5
+		_light.shadow_enabled = true      # ombre dinamiche di Sim e oggetti
+		_light.shadow_bias = 0.05
 		_light.visible = false
 		add_child(_light)
 

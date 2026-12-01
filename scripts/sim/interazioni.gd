@@ -1,0 +1,112 @@
+class_name Interazioni
+extends RefCounted
+## Azioni che coinvolgono più oggetti: mangiare seduti, guardare la TV dal
+## divano, controllare la posta.
+
+const SEATS := ["sedia", "divano", "poltrona"]
+
+const MAIL_PLAIN := [
+	"Un volantino: \"Pizzeria Da Gino, la 616 è in offerta\".",
+	"Un catalogo di mobili. Le foto hanno qualcosa di strano: nessuno sorride.",
+	"La pubblicità di un'agenzia di viaggi. Destinazione: \"lontano da qui\".",
+	"Una cartolina di un amico dal mare. %s sorride.",
+]
+const MAIL_CREEPY := [
+	"Una busta senza francobollo. Dentro, una foto della vostra casa scattata stanotte.",
+	"Una lettera scritta a mano: \"SAPPIAMO CHE SEI LÌ\".",
+	"Una busta piena di terra umida.",
+	"Una lettera indirizzata a %s. È la sua calligrafia. %s non l'ha mai scritta.",
+	"Un biglietto: \"non dormite alle tre\".",
+]
+
+
+static func seat_adef(seat: Furniture) -> Dictionary:
+	for ad in seat.def.actions:
+		if ad.id == "siedi":
+			return ad
+	return {}
+
+
+## Il posto a sedere libero più vicino (facoltativo: nella stessa stanza di room_cell).
+static func find_seat(lot: Lot, sim: Sim, room_cell: Vector2i = Vector2i(-1, -1), prefer: Array = SEATS) -> Furniture:
+	var best: Furniture = null
+	var bd := INF
+	var room := lot.room_of(room_cell) if room_cell.x >= 0 else -999
+	for f in lot.furniture:
+		if not prefer.has(f.def_id) or not f.is_free_for(sim):
+			continue
+		if room != -999 and lot.room_of(f.anchor) != room:
+			continue
+		if lot.access_cells_for(f).is_empty():
+			continue
+		var d := Vector2(sim.cell).distance_to(f.center()) - prefer.find(f.def_id) * 0.01
+		if d < bd:
+			bd = d
+			best = f
+	return best
+
+
+## Dopo aver cucinato: si mangia seduti se c'è un posto, altrimenti in piedi.
+static func eat_action(lot: Lot, sim: Sim, meal: float) -> SimAction:
+	var fx := {"fame": meal, "comfort": 0.2}
+	var seat := find_seat(lot, sim, Vector2i(-1, -1), ["sedia", "poltrona", "divano"])
+	if seat:
+		var sa := seat_adef(seat)
+		var ad := {"id": "mangia", "label": "Mangia", "dur": 30.0, "fx": fx, "use": "on", "pose": "sit_eat",
+			"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO), "prop": "piatto",
+			"leave_plate": true, "stop_when": "fame"}
+		var a := SimAction.use(seat, ad, true)
+		a.label = "Mangia seduto"
+		return a
+	var b := SimAction.new()
+	b.kind = "eat_here"
+	b.label = "Mangia"
+	b.adef = {"id": "mangia", "label": "Mangia", "prop": "piatto", "leave_plate": true, "stop_when": "fame"}
+	b.fx = fx
+	b.dur = 30.0
+	b.pose = "eat"
+	return b
+
+
+## Guardare la TV da un posto a sedere nella stessa stanza.
+static func tv_seat_action(lot: Lot, tv: Furniture, sim: Sim, auto: bool = false) -> SimAction:
+	var seat := find_seat(lot, sim, tv.anchor, ["divano", "poltrona", "sedia"])
+	if seat == null:
+		return null
+	var sa := seat_adef(seat)
+	var ad := {"id": "tv_seduto", "label": "Guarda la TV seduto", "dur": 120.0,
+		"fx": {"divertimento": 0.8, "comfort": 0.9}, "use": "on", "pose": "sit_tv",
+		"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO), "voice": "tv", "voice_rate": 0.3}
+	var a := SimAction.use(seat, ad, auto)
+	a.label = "Guarda la TV dal %s" % seat.def.name.to_lower()
+	a.extra = tv
+	return a
+
+
+## Controlla la posta: pubblicità, lettere, a volte soldi. Più cresce la tensione,
+## più la posta diventa strana. Una volta al giorno.
+static func check_mail(sim: Sim) -> void:
+	if Game.mail_day == Game.day():
+		Game.notify("Nessuna posta nuova oggi.")
+		return
+	Game.mail_day = Game.day()
+	var dread: float = Game.director.dread if Game.director else 0.0
+	var r := randf()
+	if dread > 30.0 and r < 0.15 + dread / 300.0:
+		var line: String = MAIL_CREEPY.pick_random()
+		Game.notify(line.replace("%s", sim.sim_name))
+		if Game.director:
+			Game.director.dread += 5.0
+		sim.scare(sim.global_position + Vector3(0, 0, 1), 0.4, "what_is")
+	elif r < 0.35:
+		var amount := randi_range(20, 140)
+		Game.earn(amount)
+		Game.notify("Un rimborso inatteso: %s." % Game.format_money(amount))
+	elif r < 0.55:
+		sim.needs.sociale = minf(100.0, sim.needs.sociale + 15.0)
+		Game.notify("Una lettera di un vecchio amico. %s si sente meno solo." % sim.sim_name)
+	elif r < 0.85:
+		var line: String = MAIL_PLAIN.pick_random()
+		Game.notify(line.replace("%s", sim.sim_name))
+	else:
+		Game.notify("La cassetta è vuota. Eppure qualcuno l'ha aperta: lo sportello era alzato.")

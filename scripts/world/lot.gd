@@ -23,6 +23,10 @@ var floors: Dictionary = {}      # Vector2i -> indice in Catalog.FLOORS
 var furniture: Array[Furniture] = []
 var occupied: Dictionary = {}    # Vector2i -> Furniture
 var puddles: Dictionary = {}     # Vector2i -> MeshInstance3D
+var plates: Array[Node3D] = []   # piatti sporchi lasciati in giro
+const MAILBOX_CELL := Vector2i(10, 19)
+var _room_cache: Dictionary = {}
+var _room_version := -1
 var wall_mode: String = "cut"   # "up" alti, "cut" tagliati verso la telecamera, "down" bassi
 var _cut_sig := Vector2i(9, 9)
 var version: int = 0             # cresce a ogni modifica: i Sim ricalcolano i percorsi
@@ -294,8 +298,9 @@ func remove_furniture(f: Furniture) -> void:
 		if occupied.get(c) == f:
 			occupied.erase(c)
 	furniture.erase(f)
-	if f.user != null and is_instance_valid(f.user):
-		f.user.interrupt()
+	for u in f.occupants():
+		if is_instance_valid(u):
+			u.interrupt()
 	f.queue_free()
 	_mark_changed()
 
@@ -326,6 +331,7 @@ func ambience_score() -> float:
 		if walls[e].type == "window":
 			s += 2.0
 	s -= puddles.size() * 25.0
+	s -= plates.size() * 6.0
 	return clampf(s, 0.0, 100.0)
 
 
@@ -360,6 +366,104 @@ func place_gravestone(near: Vector2i, sim_name: String) -> void:
 	if best.x >= 0:
 		var f := place_furniture("lapide", best, 0)
 		f.set_label("R.I.P.\n" + sim_name)
+
+
+# --- stanze --------------------------------------------------------------------
+
+## Identificativo della stanza di una cella: celle collegate senza attraversare
+## muri, porte o finestre. Tutto il giardino è una stanza sola.
+func room_of(c: Vector2i) -> int:
+	if _room_version != version:
+		_room_version = version
+		_room_cache.clear()
+		var next := 0
+		for y in SIZE.y:
+			for x in SIZE.x:
+				var start := Vector2i(x, y)
+				if _room_cache.has(start):
+					continue
+				var stack: Array[Vector2i] = [start]
+				_room_cache[start] = next
+				while not stack.is_empty():
+					var cur: Vector2i = stack.pop_back()
+					for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						var n: Vector2i = cur + d
+						if in_bounds(n) and not _room_cache.has(n) and not walls.has(edge_between(cur, n)):
+							_room_cache[n] = next
+							stack.append(n)
+				next += 1
+	return _room_cache.get(c, -1)
+
+
+# --- piatti sporchi ---------------------------------------------------------
+
+func add_plate(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	var plate := MeshInstance3D.new()
+	plate.mesh = HorrorEntity.cyl(0.13, 0.11, 0.025, 12)
+	plate.material_override = Ps1.mat(Color("#e8e4dc"))
+	n.add_child(plate)
+	for i in 3:
+		var crumb := MeshInstance3D.new()
+		crumb.mesh = HorrorEntity.sphere(0.02)
+		crumb.material_override = Ps1.mat(Color("#6b5a3a"))
+		crumb.position = Vector3(randf_range(-0.06, 0.06), 0.02, randf_range(-0.06, 0.06))
+		crumb.scale = Vector3(1, 0.5, 1)
+		n.add_child(crumb)
+	var body := StaticBody3D.new()
+	body.collision_layer = Furniture.LAYER_FURNITURE
+	body.collision_mask = 0
+	body.set_meta("plate", n)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.4, 0.2, 0.4)
+	cs.shape = shape
+	body.add_child(cs)
+	n.add_child(body)
+	_puddle_root.add_child(n)
+	plates.append(n)
+	return n
+
+
+func remove_plate(n: Node3D) -> void:
+	plates.erase(n)
+	if is_instance_valid(n):
+		n.queue_free()
+
+
+## Dove si appoggia un piatto: sul tavolo o piano più vicino, altrimenti per terra.
+func plate_spot(near: Vector3) -> Vector3:
+	var best := Vector3(near.x, 0.03, near.z)
+	var bd := 1.8
+	for f in furniture:
+		if f.def_id in ["tavolo", "piano_cucina", "computer"]:
+			for c in f.cells():
+				var p := cell_center(c)
+				var d := Vector2(p.x, p.z).distance_to(Vector2(near.x, near.z))
+				if d < bd:
+					bd = d
+					best = Vector3(p.x + randf_range(-0.2, 0.2), f.def.height + 0.03 if f.def_id != "computer" else 0.79, p.z + randf_range(-0.2, 0.2))
+	return best
+
+
+## Cella da cui raggiungere un piatto (sul pavimento o su un mobile).
+func plate_goals(n: Node3D) -> Array:
+	var c := cell_at(n.position)
+	var g: Array = free_neighbors(c)
+	if is_walkable(c):
+		g.append(c)
+	return g
+
+
+## La cassetta della posta c'è sempre, anche nei salvataggi vecchi.
+func ensure_mailbox() -> void:
+	for f in furniture:
+		if f.def_id == "cassetta_posta":
+			return
+	if occupied.has(MAILBOX_CELL):
+		return
+	place_furniture("cassetta_posta", MAILBOX_CELL, 2)
 
 
 # --- pozzanghere -------------------------------------------------------------
@@ -501,9 +605,6 @@ func _build_ground() -> void:
 	_add_box(Vector3(SIZE.x + 60, 0.04, 4.0), Vector3(SIZE.x * 0.5, 0.02, SIZE.y + 3.5), Color("#3d3f45"))
 	for i in range(-14, 22):
 		_add_box(Vector3(1.4, 0.045, 0.12), Vector3(i * 2.4, 0.025, SIZE.y + 3.5), Color("#f2f0e6"))
-	# cassetta della posta accanto alla fermata
-	_add_box(Vector3(0.08, 1.0, 0.08), Vector3(STOP_CELL.x - 0.6, 0.5, SIZE.y - 0.3), Color("#555555"))
-	_add_box(Vector3(0.3, 0.25, 0.45), Vector3(STOP_CELL.x - 0.6, 1.1, SIZE.y - 0.3), Color("#2c5fb8"))
 
 
 func _add_box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -628,7 +729,10 @@ func serialize() -> Dictionary:
 	var pu: Array = []
 	for c in puddles:
 		pu.append([c.x, c.y])
-	return {"walls": w, "floors": fl, "furniture": fu, "puddles": pu}
+	var pl: Array = []
+	for n in plates:
+		pl.append([n.position.x, n.position.y, n.position.z])
+	return {"walls": w, "floors": fl, "furniture": fu, "puddles": pu, "plates": pl}
 
 
 func clear_all() -> void:
@@ -639,6 +743,9 @@ func clear_all() -> void:
 	for c in puddles.keys():
 		puddles[c].queue_free()
 	puddles.clear()
+	for n in plates:
+		n.queue_free()
+	plates.clear()
 	walls.clear()
 	floors.clear()
 	_rebuild_walls()
@@ -661,6 +768,9 @@ func deserialize(d: Dictionary) -> void:
 				fu.set_label(str(f[4]))
 	for p in d.get("puddles", []):
 		add_puddle(Vector2i(int(p[0]), int(p[1])))
+	for p in d.get("plates", []):
+		add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])))
+	ensure_mailbox()
 	_mark_changed()
 
 
@@ -705,4 +815,5 @@ func build_starter_house() -> void:
 	place_furniture("telefono", Vector2i(15, 11), 2)
 	place_furniture("lampada", Vector2i(6, 11), 0)
 	place_furniture("pianta", Vector2i(11, 11), 0)
+	ensure_mailbox()
 	_mark_changed()

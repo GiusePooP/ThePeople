@@ -26,6 +26,9 @@ var autonomous: bool = false
 var partner: SimAction = null
 var owner = null                  # Sim che sta eseguendo l'azione
 var on_object: bool = false
+var extra: Furniture = null      # oggetto in più (la TV guardata dal divano)
+var plate: Node3D = null         # piatto da lavare
+var stage: int = 0
 
 
 static func use(f: Furniture, ad: Dictionary, auto: bool = false) -> SimAction:
@@ -69,6 +72,15 @@ static func clean(c: Vector2i, auto: bool = false) -> SimAction:
 	a.target_cell = c
 	a.dur = 10.0
 	a.pose = "use"
+	a.autonomous = auto
+	return a
+
+
+static func wash(p: Node3D, auto: bool = false) -> SimAction:
+	var a := SimAction.new()
+	a.kind = "wash"
+	a.label = "Lava il piatto"
+	a.plate = p
 	a.autonomous = auto
 	return a
 
