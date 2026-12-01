@@ -166,6 +166,31 @@ func _run() -> void:
 	check(w.look.hair_style == "ricci" and w.look.skin is Color, "aspetto ricaricato dal salvataggio")
 	check(SimLook.trait_fear(w.look) > 1.0, "il fifone ha più paura")
 
+	print("== Popolese")
+	var missing: Array = []
+	for key in Lingua.data().frasi:
+		for ph in Lingua.data().frasi[key]:
+			for tok in str(ph.pop).split(" ", false):
+				var word := tok.replace("!", "").replace("?", "").replace(".", "").replace(",", "")
+				if not Lingua.data().parole.has(word):
+					missing.append(word)
+	check(missing.is_empty(), "ogni parola delle frasi è nel vocabolario %s" % str(missing))
+	var no_audio: Array = []
+	for voc in Lingua.data().parole.values():
+		for syl in voc.sillabe:
+			for tone in ["f", "r", "d"]:
+				if not ResourceLoader.exists(Lingua.VOICE_DIR % [syl, tone]):
+					no_audio.append(syl)
+	check(no_audio.is_empty(), "ogni sillaba ha la sua voce %s" % str(no_audio))
+	var st := Lingua.stream_for({"pop": "sula! kome ti?", "ita": "Ciao! Come stai?"})
+	check(st.data.size() > 22050, "la frase \"sula! kome ti?\" dura %.2f s" % (st.data.size() / 44100.0))
+	var rv := Lingua.stream_for({"pop": "sula!"}, true)
+	var fw := Lingua.stream_for({"pop": "sula!"})
+	check(rv.data.size() == fw.data.size(), "il sosia parla al contrario")
+	check(Lingua.display({"pop": "mi... ti."}, true) == ".it ...im", "testo al contrario (%s)" % Lingua.display({"pop": "mi... ti."}, true))
+	w.speak("chat")
+	check(w._shout_text != "" and w._shout_sub.begins_with("("), "fumetto in Popolese con traduzione (%s %s)" % [w._shout_text, w._shout_sub])
+
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true
 	sim_minutes(3 * 1440.0)

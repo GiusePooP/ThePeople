@@ -84,11 +84,11 @@ func _tick_aliens(dm: float) -> void:
 		var d := al.dist_to(target)
 		if d < 0.9:
 			target.stun(40.0)
-			target.say("...", 20.0)
+			target.speak("stunned", 20.0)
 			_alien_cool[al] = Game.minutes + 70.0
 			Game.notify("Un alieno ha toccato %s. Non riesce più a muoversi." % target.sim_name)
 		elif d < 4.0:
-			target.scare(al.global_position, 0.7, "Cos'è quello?!")
+			target.scare(al.global_position, 0.7, "alien")
 
 
 func _tick_ufo(dm: float) -> void:
@@ -133,7 +133,7 @@ func rescue(target: Sim) -> void:
 	target.abduct = 0.0
 	target.position.y = 0.0
 	target.interrupt()
-	target.say("Grazie...", 15.0)
+	target.speak("thanks", 15.0)
 	if _target == target:
 		_target = null
 	_set_beam(false)
@@ -180,7 +180,7 @@ func finish() -> void:
 			s.job = a.job
 			for k in s.needs:
 				s.needs[k] = 12.0
-			s.say("...", 60.0)
+			s.speak("stunned", 60.0)
 			Game.notify("All'alba %s è tornato, in mezzo al prato. Non ricorda niente. Non sbatte le palpebre." % a.name)
 		else:
 			director.memorial(a.name)

@@ -67,7 +67,7 @@ func tick(dm: float) -> void:
 				s.die("è stato trascinato via dalle figure nere.")
 				director.sting()
 			elif d < SCARE_DIST and watched:
-				s.scare(f.global_position, 0.8, "Chi siete?!")
+				s.scare(f.global_position, 0.8, "shadow")
 
 
 func _spawn() -> void:

@@ -245,6 +245,39 @@ func animate(dt: float) -> void:
 			arms_z = [-0.5, 0.5]
 			elbows = [-1.6 + sin(_t * 7.0) * 0.3, -1.6 - sin(_t * 7.0) * 0.3]
 			_head.rotation.x = -0.3
+		"proud":
+			# coraggioso: petto in fuori, mani sui fianchi, poi mostra il bicipite
+			_hips.rotation.x = -0.06
+			_head.rotation.x = -0.15
+			arms = [-0.25, -0.25]
+			arms_z = [-0.55, 0.55]
+			elbows = [-1.5, -1.5]
+			legs = [0.12, -0.12]
+			if _t > 1.0:
+				var k := minf((_t - 1.0) * 4.0, 1.0)
+				arms[1] = lerpf(-0.25, -0.2, k)
+				arms_z[1] = lerpf(0.55, 1.55, k)
+				elbows[1] = lerpf(-1.5, -2.3 + sin(_t * 6.0) * 0.12, k)
+				_head.rotation.y = lerpf(0.0, -0.6, k)
+		"wave":
+			# normale: saluta con la mano
+			var k := minf(_t * 4.0, 1.0)
+			arms_z = [-0.06, lerpf(0.06, 2.5, k)]
+			elbows = [-0.1, -0.3 + sin(_t * 9.0) * 0.45]
+			_head.rotation.z = sin(_t * 1.5) * 0.08
+			_hips.rotation.y = sin(_t * 1.2) * 0.05
+		"cower":
+			# fifone: rannicchiato, mani sul viso, trema e si guarda intorno
+			_hips.position.y = HIP_Y - 0.13
+			_hips.position.x = sin(_t * 33.0) * 0.008
+			_hips.rotation.x = 0.35
+			legs = [-0.75, -0.75]
+			knees = [1.2, 1.2]
+			arms = [-2.1, -2.1]
+			arms_z = [-0.25, 0.25]
+			elbows = [-2.1, -2.1]
+			_head.rotation.x = 0.1
+			_head.rotation.y = sin(_t * 2.3) * 0.7 * (0.5 + 0.5 * sin(_t * 0.9))
 		"panic":
 			arms = [-2.7 + sin(_t * 20.0) * 0.3, -2.7 - sin(_t * 20.0) * 0.3]
 			arms_z = [-0.5, 0.5]

@@ -17,6 +17,15 @@ Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lav
 
 La partita si salva da sola quando chiudi la finestra. Si salva anche con il pulsante **Salva** o con **F5** durante il gioco.
 
+## Novità della versione 0.4: audio e Popolese
+
+- **Musica del menù**: carillon tranquillo leggermente stonato, archi lontani, nastro che ondeggia, qualche nota sbagliata e un sussurro nascosto. È in loop senza stacchi.
+- **Lo sfondo del menù è vivo**: se resti fermo qualche secondo, in lontananza compare per una frazione di secondo qualcosa. Una figura nera, una folla, un fantasma, un alieno… oppure il Sim che stai creando.
+- **Suoni dell'interfaccia** al passaggio del mouse e al clic, sia nel menù sia in gioco.
+- **Il carattere si vede e si sente**: nell'anteprima il Coraggioso si mette in posa e mostra il bicipite, il Normale saluta, il Fifone si rannicchia tremando. Ognuno dice la sua frase.
+- **Il Popolese**, la lingua dei Sim: una vera lingua inventata con [vocabolario e frasi](docs/popolese.md). Ogni frase corrisponde a quello che il Sim sta facendo o provando: fame, sonno, chiacchiere, telefonate, barzellette, spaventi, alieni, fantasmi. La voce è sintetizzata sillaba per sillaba con l'intonazione giusta, grave o acuta a seconda del Sim e più tremula per i fifoni. Nel fumetto compare anche la traduzione. **Il sosia parla al contrario.**
+- Tutto l'audio è generato da `tools/genera_audio.py` (Python con numpy, scipy e ffmpeg), senza campioni esterni.
+
 ## Novità della versione 0.3: stile PS1 e "Crea la tua famiglia"
 
 ![Crea la tua famiglia](docs/crea_famiglia.png)
@@ -131,6 +140,11 @@ scripts/sim/mesh_util.gd    mesh a tornio low-poly
 scripts/ui/create_family.gd schermata "Crea la tua famiglia"
 scripts/render/ps1.gd       materiali in stile PS1
 shaders/ps1*.gdshader       vertici tremolanti e filtro schermo
+scripts/autoload/audio.gd   bus audio, musica, effetti
+scripts/audio/lingua.gd     il Popolese: frasi e voce sillaba per sillaba
+data/lingua.json            vocabolario e frasi del Popolese
+tools/genera_audio.py       genera voce, effetti e musica
+assets/audio/               audio generato
 scripts/sim/sim_action.gd   azione in coda
 scripts/sim/autonomy.gd     libero arbitrio
 scripts/modes/*.gd          input delle modalità Vivi, Compra, Costruisci
@@ -183,4 +197,4 @@ godot --path . res://tests/horror_screens.tscn -- /percorso/cartella
 ## Crediti
 
 - Font [VT323](https://fonts.google.com/specimen/VT323) di Peter Hull, licenza SIL Open Font License (`assets/fonts/OFL-VT323.txt`).
-- Tutti i modelli, le texture e i suoni sono generati dal codice del gioco.
+- Tutti i modelli, le texture, la musica, gli effetti e le voci sono generati dal codice del gioco.

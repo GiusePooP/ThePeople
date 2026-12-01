@@ -209,7 +209,7 @@ func on_rescue(by: Sim, target: Sim) -> void:
 		active.rescue(target)
 	elif target.is_stunned():
 		target.interrupt()
-	by.say("Ti tengo!", 10.0)
+	by.speak("hold", 10.0)
 
 
 func on_banish(by: Sim, target: Sim) -> void:

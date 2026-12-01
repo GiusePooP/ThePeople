@@ -55,10 +55,16 @@ func tick(_dm: float) -> void:
 	if original == null or not is_instance_valid(original) or original.dead:
 		over = true
 		return
+	if fake.current == null and randf() < _dm_chance(_dm):
+		fake.speak("fake", 8.0)
 	if Game.minutes >= ends_at:
 		original.die("è stato trovato senza vita nel suo letto. L'altro %s sorride." % original.sim_name)
 		director.sting()
 		over = true
+
+
+func _dm_chance(dm: float) -> float:
+	return dm * 0.01
 
 
 func banish(by: Sim, target: Sim) -> void:

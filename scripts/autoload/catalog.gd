@@ -42,9 +42,9 @@ var JOBS: Array = [
 ]
 
 var SOCIAL_ACTIONS: Array = [
-	{"id": "chiacchiera", "label": "Chiacchiera", "dur": 30.0, "fx": {"sociale": 1.6, "divertimento": 0.3}, "speech": "bla bla..."},
-	{"id": "scherza", "label": "Racconta una barzelletta", "dur": 15.0, "fx": {"sociale": 1.0, "divertimento": 1.2}, "speech": "ah ah ah!"},
-	{"id": "abbraccia", "label": "Abbraccia", "dur": 6.0, "fx": {"sociale": 3.0, "comfort": 0.6}, "speech": "<3"},
+	{"id": "chiacchiera", "label": "Chiacchiera", "dur": 30.0, "fx": {"sociale": 1.6, "divertimento": 0.3}, "voice": "chat"},
+	{"id": "scherza", "label": "Racconta una barzelletta", "dur": 15.0, "fx": {"sociale": 1.0, "divertimento": 1.2}, "voice": "joke"},
+	{"id": "abbraccia", "label": "Abbraccia", "dur": 6.0, "fx": {"sociale": 3.0, "comfort": 0.6}, "voice": "hug"},
 ]
 
 var FLOORS: Array = [
@@ -266,7 +266,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.8, 0.55, 0.32), Vector3(0, 0.8, -0.05), "#23252c"),
 		_p("box", Vector3(0.7, 0.44, 0.02), Vector3(0, 0.8, 0.115), "#2f3a48", {"screen": true}),
 	], [
-		_a("guarda", "Guarda la TV", 120, {"divertimento": 0.8}, {"pose": "stand"}),
+		_a("guarda", "Guarda la TV", 120, {"divertimento": 0.8}, {"pose": "stand", "voice": "tv", "voice_rate": 0.3}),
 	], [Vector2(0, 2), Vector2(-1, 2), Vector2(1, 2), Vector2(0, 3), Vector2(-1, 3), Vector2(1, 3)])
 
 	_def("stereo", "Stereo", 280, "Elettronica", Vector2i(1, 1), [
@@ -275,7 +275,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.18, 0.55, 0.18), Vector3(-0.38, 0.7, -0.12), "#1e1e22"),
 		_p("box", Vector3(0.18, 0.55, 0.18), Vector3(0.38, 0.7, -0.12), "#1e1e22"),
 	], [
-		_a("balla", "Balla", 45, {"divertimento": 1.1, "energia": -0.05}, {"pose": "dance"}),
+		_a("balla", "Balla", 45, {"divertimento": 1.1, "energia": -0.05}, {"pose": "dance", "voice": "dance"}),
 		_a("frequenza", "Sintonizza una frequenza vuota", 20, {"divertimento": 0.2}, {"special": "horror:eternal_night"}),
 	], [Vector2(0, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, 2)])
 
@@ -299,8 +299,8 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.25, 0.08, 0.2), Vector3(0, 0.74, 0), "#d63b3b"),
 		_p("box", Vector3(0.25, 0.05, 0.07), Vector3(0, 0.8, -0.05), "#b52f2f"),
 	], [
-		_a("chiama", "Chiama un amico", 40, {"sociale": 1.8, "divertimento": 0.2}, {"speech": "Pronto? bla bla..."}),
-		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"speech": "...pronto?", "special": "horror:haunting"}),
+		_a("chiama", "Chiama un amico", 40, {"sociale": 1.8, "divertimento": 0.2}, {"voice": "phone"}),
+		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"voice": "phone_unknown", "special": "horror:haunting"}),
 	], around)
 
 	_def("telescopio", "Telescopio", 650, "Elettronica", Vector2i(1, 1), [

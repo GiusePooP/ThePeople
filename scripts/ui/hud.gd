@@ -650,6 +650,7 @@ func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	Audio.hook(b)
 	b.pressed.connect(cb)
 	return b
 

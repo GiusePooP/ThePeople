@@ -38,6 +38,12 @@ var _t: float = 0.0
 var _scare_cool: float = -9999.0
 var _shout_until: float = -1.0
 var _shout_text: String = ""
+var _shout_sub: String = ""
+var _voice: AudioStreamPlayer3D
+var _pitch: float = 1.0
+var _sub: Label3D
+var _chat_t: float = 1.0
+var _need_said_at: float = -9999.0
 
 
 func setup(n: String, appearance: Dictionary, the_lot: Lot, start: Vector2i) -> void:
@@ -51,6 +57,7 @@ func setup(n: String, appearance: Dictionary, the_lot: Lot, start: Vector2i) -> 
 	add_child(body)
 	body.build(look)
 	_build_overlay()
+	_pitch = Lingua.voice_pitch(look, n)
 	teleport(start)
 
 
@@ -482,6 +489,7 @@ func go_to_work() -> void:
 	if job.is_empty() or at_work:
 		return
 	interrupt()
+	speak("work_leave", 10.0)
 	queue.append(SimAction.work())
 	queue_changed.emit()
 
@@ -503,6 +511,7 @@ func come_home() -> void:
 	at_work = false
 	visible = true
 	teleport(Lot.STOP_CELL)
+	speak("home", 8.0)
 	var pay := job_pay()
 	var title := job_title()
 	if leave_mood >= -20.0:
@@ -539,14 +548,25 @@ func _check_fired() -> void:
 
 # --- paura e morte -----------------------------------------------------------
 
-func say(text: String, minutes: float = 10.0) -> void:
-	_shout_text = text
+## Parla in Popolese: fumetto con la frase (e la traduzione) e voce.
+## Il sosia parla al contrario.
+func speak(key: String, minutes: float = 6.0) -> void:
+	var ph := Lingua.phrase(key)
+	if ph.is_empty():
+		return
+	_shout_text = Lingua.display(ph, is_fake)
+	_shout_sub = "" if is_fake else "(%s)" % ph.get("ita", "")
 	_shout_until = Game.minutes + minutes
+	if _voice and visible:
+		_voice.stream = Lingua.stream_for(ph, is_fake)
+		_voice.pitch_scale = _pitch * randf_range(0.97, 1.03)
+		_voice.volume_db = 3.0 if str(ph.pop).contains("!") else 0.0
+		_voice.play()
 
 
 ## Spavento: il Sim urla, perde bisogni e scappa lontano dalla fonte.
 ## Con l'umore a pezzi può morire di paura.
-func scare(src: Vector3, strength: float = 1.0, shout: String = "AAAH!") -> void:
+func scare(src: Vector3, strength: float = 1.0, shout: String = "scream") -> void:
 	if dead or at_work or is_fake or Game.minutes - _scare_cool < 45.0:
 		return
 	if current and current.kind in ["stunned", "collapse"]:
@@ -562,7 +582,7 @@ func scare(src: Vector3, strength: float = 1.0, shout: String = "AAAH!") -> void
 		die("è morto di paura.")
 		return
 	interrupt()
-	say(shout, 8.0)
+	speak(shout if randf() < 0.75 else "scream", 8.0)
 	var away := _flee_cell(src)
 	if away != cell:
 		var a := SimAction.new()
@@ -699,6 +719,23 @@ func _build_overlay() -> void:
 	_bubble.position.y = 2.5
 	_bubble.visible = false
 	add_child(_bubble)
+	_sub = Label3D.new()
+	_sub.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_sub.no_depth_test = true
+	_sub.pixel_size = 0.0045
+	_sub.font_size = 34
+	_sub.outline_size = 10
+	_sub.modulate = Color(0.85, 0.88, 0.95)
+	_sub.outline_modulate = Color(0.05, 0.08, 0.2)
+	_sub.position.y = 2.28
+	_sub.visible = false
+	add_child(_sub)
+	_voice = AudioStreamPlayer3D.new()
+	_voice.bus = "Voci"
+	_voice.position.y = 1.6
+	_voice.unit_size = 6.0
+	_voice.max_distance = 45.0
+	add_child(_voice)
 
 	var area := Area3D.new()
 	area.collision_layer = LAYER_SIMS
@@ -734,28 +771,44 @@ func _process(delta: float) -> void:
 		if cam:
 			var d := cam.global_position - global_position
 			rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), minf(1.0, delta * 3.0))
+	_chatter(delta)
 	_update_bubble()
 
 
 func _update_bubble() -> void:
 	var text := ""
+	var sub := ""
 	if Game.minutes < _shout_until:
 		text = _shout_text
-	elif current and current.kind == "flee":
-		text = "AAAH!"
-	elif current and current.state == "do":
-		if current.pose == "lie" and current.fx.has("energia") or current.pose == "doze":
-			text = "z z Z"
-		elif current.kind in ["social", "talk"]:
-			text = str(current.adef.get("speech", "bla bla..."))
-		elif current.adef.has("speech"):
-			text = current.adef.speech
-	elif current == null and queue.is_empty():
+		sub = _shout_sub
+	elif current and current.state == "do" and (current.pose == "lie" and current.fx.has("energia") or current.pose == "doze"):
+		text = "z z Z"
+	elif current == null and queue.is_empty() and not at_work:
 		var ln := lowest_need()
-		if ln[1] < 25.0:
-			text = Catalog.NEED_HINT.get(ln[0], "")
+		if ln[1] < 25.0 and Game.minutes - _need_said_at > 60.0 and Game.mode == "live" and Game.speed > 0:
+			_need_said_at = Game.minutes
+			speak(ln[0], 15.0)
 	_bubble.visible = text != ""
 	_bubble.text = text
+	_sub.visible = text != "" and sub != ""
+	_sub.text = sub
+
+
+## Mentre chiacchiera, telefona, balla... dice frasi a intervalli.
+func _chatter(delta: float) -> void:
+	if current == null or current.state != "do" or Game.mode != "live" or Game.speed == 0:
+		return
+	var key := ""
+	if current.kind in ["social", "talk"]:
+		key = current.adef.get("voice", "chat")
+	else:
+		key = current.adef.get("voice", "")
+	if key == "":
+		return
+	_chat_t -= delta * minf(Game.SPEEDS[Game.speed], 2.0)
+	if _chat_t <= 0.0:
+		_chat_t = randf_range(2.2, 3.8) / float(current.adef.get("voice_rate", 1.0))
+		speak(key, 3.0)
 
 
 # --- salvataggio -------------------------------------------------------------

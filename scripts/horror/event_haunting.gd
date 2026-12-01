@@ -49,7 +49,7 @@ func tick(dm: float) -> void:
 	for s in alive_sims():
 		if ghost.dist_to(s) < 1.6 and Game.minutes - float(_scared.get(s, -999.0)) > 90.0:
 			_scared[s] = Game.minutes
-			s.scare(ghost.global_position, 1.0, "Un fantasma!")
+			s.scare(ghost.global_position, 1.0, "ghost")
 	# poltergeist
 	if randf() < dm * 0.02:
 		director.poltergeist()
@@ -72,7 +72,7 @@ func _hunt(dm: float) -> void:
 			_hunting.die("è morto nel sonno. Aveva gli occhi spalancati.")
 			director.sting()
 		else:
-			_hunting.scare(ghost.global_position, 1.2, "NO!")
+			_hunting.scare(ghost.global_position, 1.2, "no")
 		_hunting = null
 		_goal = _random_floor_point()
 
