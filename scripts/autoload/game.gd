@@ -29,6 +29,7 @@ var clock_glitch: bool = false
 
 
 const SETTINGS_PATH := "user://impostazioni.cfg"
+const BUILD_NOTE := "base"
 
 
 ## Impostazioni (salvate in user://impostazioni.cfg).

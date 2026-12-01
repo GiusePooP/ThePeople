@@ -33,6 +33,8 @@ const HELP := [
 	["traduci <parola>", "significato di una parola in Popolese"],
 	["pozzanghera / pulisci", "crea o toglie pozzanghere"],
 	["salva / carica", "salvataggio rapido"],
+	["aggiorna", "cerca subito una nuova versione su GitHub"],
+	["versione", "versione in uso"],
 	["pulisci_console", "svuota la console"],
 ]
 
@@ -230,6 +232,11 @@ func run(text: String) -> String:
 		"carica":
 			main.load_game()
 			return "Caricato."
+		"aggiorna":
+			main.updater.check(true)
+			return "Controllo gli aggiornamenti..."
+		"versione":
+			return "The People %s (base %s)" % [Boot.current_version(), Boot.base_version]
 		"pulisci_console", "clear":
 			_log.clear()
 			return ""

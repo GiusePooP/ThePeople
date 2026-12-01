@@ -149,6 +149,9 @@ func _build() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 14)
 	foot.alignment = BoxContainer.ALIGNMENT_END
+	var ver := _label("v%s" % Boot.current_version(), 22, DIM)
+	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(ver)
 	if cancellable:
 		foot.add_child(_btn("annulla", func():
 			Audio.stop_music(1.0)

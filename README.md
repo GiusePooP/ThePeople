@@ -17,6 +17,21 @@ Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lav
 
 La partita si salva da sola quando chiudi la finestra. Si salva anche con il pulsante **Salva** o con **F5** durante il gioco.
 
+## Novità della versione 0.6: aggiornamento automatico
+
+All'avvio il gioco controlla su GitHub se c'è una versione più recente. Se c'è, la propone: scarica solo il pacchetto dei contenuti (`ThePeople-update.pck`, pochi MB), si riavvia e la nuova versione è installata. La partita viene salvata prima del riavvio. Il controllo si può disattivare dalle **Opzioni**, che hanno anche il pulsante "cerca aggiornamenti adesso"; dalla console si usa `aggiorna`.
+
+### Come pubblicare un aggiornamento
+
+1. Aumenta `config/version` in `project.godot`, per esempio `0.6.1`.
+2. Lancia `tools/prepara_release.sh`: in `build/release-<versione>/` crea gli zip per Windows e Linux e `ThePeople-update.pck`.
+3. Su GitHub crea una release con tag `v<versione>` (per esempio `v0.6.1`) e allega i tre file. Il nome `ThePeople-update.pck` non va cambiato.
+
+Note:
+- Il gioco legge le release senza credenziali, quindi **il repository delle release deve essere pubblico**. Se vuoi tenere privato il codice, crea un repository pubblico solo per le release e cambia `REPO` in `scripts/ui/updater.gd`.
+- Un aggiornamento `.pck` sostituisce script, scene e risorse. Non può cambiare `project.godot` (nuovi autoload, impostazioni del motore) né la versione di Godot: in quei casi i giocatori devono riscaricare il gioco completo.
+- Per provare l'aggiornamento con un server locale: `THEPEOPLE_UPDATE_API=http://127.0.0.1:8765/latest.json godot --headless --path . res://tests/update_test.tscn`.
+
 ## Novità della versione 0.5: menù, console e strumenti
 
 - **Menù di pausa** (Esc o pulsante **Menù**), sostituisce il vecchio tasto "Nuova": Riprendi, Salva, Carica, **Opzioni** (volume di musica, effetti e voci, grafica PS1, schermo intero, traduzione nei fumetti), **Crediti** ed **Esci dal gioco**. Uscendo, anche dalla X della finestra, il gioco chiede se vuoi salvare.
@@ -152,6 +167,9 @@ scripts/sim/mesh_util.gd    mesh a tornio low-poly
 scripts/ui/create_family.gd schermata "Crea la tua famiglia"
 scripts/ui/pause_menu.gd    menù di pausa, opzioni, crediti, uscita
 scripts/ui/console.gd       console dei comandi
+scripts/ui/updater.gd       controllo e download degli aggiornamenti
+scripts/autoload/boot.gd    monta l'aggiornamento scaricato prima di tutto il resto
+tools/prepara_release.sh    prepara zip e pacchetto di aggiornamento
 scripts/modes/edit_history.gd  Ctrl+Z di Compra e Costruisci
 scripts/render/ps1.gd       materiali in stile PS1
 shaders/ps1*.gdshader       vertici tremolanti e filtro schermo

@@ -20,9 +20,14 @@ var _lamps_dirty := false
 var _cas: CreateFamily = null
 var pause_menu: PauseMenu
 var console: GameConsole
+var updater: Updater
 
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--info-versione"):
+		print("VERSIONE %s %s" % [Boot.current_version(), Game.BUILD_NOTE])
+		get_tree().quit()
+		return
 	_build_environment()
 	lot = Lot.new()
 	lot.name = "Lotto"
@@ -50,6 +55,14 @@ func _ready() -> void:
 	console.main = self
 	add_child(console)
 	get_tree().auto_accept_quit = false
+	updater = Updater.new()
+	add_child(updater)
+	updater.before_restart = func():
+		if _cas == null and not Game.sims.is_empty():
+			save_game()
+	pause_menu.update_requested.connect(func(): updater.check(true))
+	if Updater.enabled_at_startup():
+		updater.check.call_deferred(false)
 	Game.sim_removed.connect(_on_sim_removed)
 
 	history = EditHistory.new(lot)

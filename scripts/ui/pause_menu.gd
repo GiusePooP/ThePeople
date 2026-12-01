@@ -8,6 +8,7 @@ signal save_requested
 signal load_requested
 signal quit_requested(save_first: bool)
 signal ps1_changed(on: bool)
+signal update_requested
 
 var _pages: Dictionary = {}
 var _root: Control
@@ -101,6 +102,9 @@ func _page_main() -> Control:
 	c.add_child(RetroUi.button("opzioni", func(): _show("options")))
 	c.add_child(RetroUi.button("crediti", func(): _show("credits")))
 	c.add_child(RetroUi.button("esci dal gioco", func(): _show("quit")))
+	var v := RetroUi.label("versione %s" % Boot.current_version(), 22, RetroUi.DIM)
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	c.add_child(v)
 	return c
 
 
@@ -124,6 +128,11 @@ func _page_options() -> Control:
 	c.add_child(_toggle("traduzione nei fumetti", Game.subtitles, func(on):
 		Game.subtitles = on
 		Game.save_setting("gioco", "sottotitoli", on)))
+	c.add_child(_toggle("cerca aggiornamenti all'avvio", Updater.enabled_at_startup(), func(on):
+		Game.save_setting("gioco", "aggiornamenti", on)))
+	c.add_child(RetroUi.button("cerca aggiornamenti adesso", func():
+		update_requested.emit()
+		close(), 28))
 	c.add_child(RetroUi.button("< indietro", func(): _show("main")))
 	return c
 
