@@ -153,16 +153,16 @@ func _run() -> void:
 	cas._add_member()
 	cas._apply("hair_style", "ricci")
 	cas._apply("trait", "fifone")
-	cas.members[cas.current].name = "Wanda"
+	cas.members[cas.current].name = "Ottavina"
 	cas._finish()
 	await get_tree().process_frame
 	check(main._cas == null and Game.sims.size() == 3, "famiglia di 3 creata (%d)" % Game.sims.size())
-	var w: Sim = Game.sims.filter(func(s): return s.sim_name == "Wanda")[0]
+	var w: Sim = Game.sims.filter(func(s): return s.sim_name == "Ottavina")[0]
 	check(w.look.hair_style == "ricci" and w.look.trait == "fifone", "aspetto e carattere applicati")
 	main.save_game()
 	main.load_game()
 	await get_tree().process_frame
-	w = Game.sims.filter(func(s): return s.sim_name == "Wanda")[0]
+	w = Game.sims.filter(func(s): return s.sim_name == "Ottavina")[0]
 	check(w.look.hair_style == "ricci" and w.look.skin is Color, "aspetto ricaricato dal salvataggio")
 	check(SimLook.trait_fear(w.look) > 1.0, "il fifone ha più paura")
 
