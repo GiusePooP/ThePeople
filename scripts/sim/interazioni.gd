@@ -46,18 +46,71 @@ static func find_seat(lot: Lot, sim: Sim, room_cell: Vector2i = Vector2i(-1, -1)
 	return best
 
 
+const DESKS := ["computer", "scacchiera", "banco_lavoro"]
+
+
+## Il mobile davanti a una sedia (la cella verso cui è rivolta).
+static func facing(lot: Lot, chair: Furniture) -> Furniture:
+	var w := chair.center() + chair.rotate_local(Vector2(0, 1))
+	var c := Vector2i(floori(w.x), floori(w.y))
+	return lot.occupied.get(c, null)
+
+
+## Dove mangiare, in ordine: sedie al tavolo da pranzo (piatto sul tavolo),
+## sedie a una scrivania o la sedia del computer, poi qualsiasi posto a sedere.
+## Restituisce {"seat", "adef", "plate"} oppure {} se non c'è niente: si mangia in piedi.
+static func dining_seat(lot: Lot, sim: Sim) -> Dictionary:
+	var best := {}
+	var best_score := INF
+	for f in lot.furniture:
+		var tier := -1
+		var ad := {}
+		var plate := Vector3.INF
+		if f.def_id == "sedia":
+			var t := facing(lot, f)
+			var sa := seat_adef(f)
+			ad = {"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO)}
+			if t and t.def_id == "tavolo":
+				tier = 0
+			elif t and DESKS.has(t.def_id):
+				tier = 1
+			else:
+				tier = 2
+			if tier < 2:
+				var fw := f.center() + f.rotate_local(Vector2(0, 1)) * 0.72
+				plate = Vector3(fw.x, (t.def.height if t.def_id != "computer" else 0.77) + 0.02, fw.y)
+		elif f.def_id == "computer":
+			tier = 1
+			ad = {"seat": 0.47, "use_pos": Vector3(-0.45, 0, 0.3), "use_yaw": PI}
+			plate = f.world_point(Vector3(-0.15, 0.79, -0.35))
+		elif SEATS.has(f.def_id) or f.def_id == "poltrona":
+			var sa := seat_adef(f)
+			ad = {"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO)}
+			tier = 2
+		if tier < 0 or not f.is_free_for(sim) or lot.access_cells_for(f).is_empty():
+			continue
+		var sc := tier * 1000.0 + Vector2(sim.cell).distance_to(f.center())
+		if sc < best_score:
+			best_score = sc
+			best = {"seat": f, "adef": ad, "plate": plate, "tier": tier}
+	return best
+
+
 ## Dopo aver cucinato: si mangia seduti se c'è un posto, altrimenti in piedi.
 static func eat_action(lot: Lot, sim: Sim, meal: float) -> SimAction:
 	meal *= 1.0 + float(sim.skills.get("cucina", 0.0)) * 0.08   # chi sa cucinare sfama di più
 	var fx := {"fame": meal, "comfort": 0.2}
-	var seat := find_seat(lot, sim, Vector2i(-1, -1), ["sedia", "poltrona", "divano"])
-	if seat:
-		var sa := seat_adef(seat)
+	var ds := dining_seat(lot, sim)
+	if not ds.is_empty():
+		var seat: Furniture = ds.seat
 		var ad := {"id": "mangia", "label": "Mangia", "dur": 30.0, "fx": fx, "use": "on", "pose": "sit_eat",
-			"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO), "prop": "piatto",
-			"leave_plate": true, "stop_when": "fame"}
+			"prop": "piatto", "leave_plate": true, "stop_when": "fame"}
+		ad.merge(ds.adef, true)
+		if ds.plate != Vector3.INF:
+			ad.table_plate = ds.plate
+			ad.prop = "forchetta"
 		var a := SimAction.use(seat, ad, true)
-		a.label = "Mangia seduto"
+		a.label = "Mangia a tavola" if ds.tier == 0 else ("Mangia alla scrivania" if ds.tier == 1 else "Mangia seduto")
 		return a
 	var b := SimAction.new()
 	b.kind = "eat_here"

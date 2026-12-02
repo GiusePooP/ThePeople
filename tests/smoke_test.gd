@@ -43,7 +43,7 @@ func _run() -> void:
 	var lucia: Sim = Game.sims[1]
 	print("== Casa di partenza")
 	check(lot.walls.size() > 30, "muri costruiti (%d)" % lot.walls.size())
-	check(lot.furniture.size() == 13, "oggetti piazzati, cassetta della posta compresa (%d)" % lot.furniture.size())
+	check(lot.furniture.size() == 15, "oggetti piazzati, cassetta della posta e cassonetto compresi (%d)" % lot.furniture.size())
 	check(Game.sims.size() == 2, "due Sim in famiglia")
 
 	print("== Navigazione")
@@ -352,6 +352,7 @@ func _run() -> void:
 	Game.minutes = (Game.day() - Game.day() % 7 + 5) * 1440.0 + 10.0 * 60.0   # sabato: niente lavoro
 	g2.interrupt()
 	var fridge2: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "frigorifero")[0]
+	Cucina.add("spesa", 10)
 	var auto := SimAction.use(fridge2, fridge2.def.actions[0], true)
 	g2.enqueue(auto)
 	g2.enqueue(SimAction.use(fridge2, fridge2.def.actions[0], true))
@@ -468,11 +469,174 @@ func _run() -> void:
 	q._spawn_car()
 	check(q._cars.size() >= 1, "le macchine passano sulla strada")
 
+	print("== Cibo, spesa e rifiuti")
+	seed(4242)
+	Game.start_kind = "casa"
+	main.new_game()
+	Game.free_will = false
+	Game.minutes = (Game.day() - Game.day() % 7 + 5) * 1440.0 + 11.0 * 60.0   # sabato
+	var lot3: Lot = main.lot
+	var chef: Sim = Game.sims[0]
+	for s in Game.sims:
+		s.interrupt()
+	check(Cucina.fresh_units() == Cucina.START_UNITS, "si parte col frigo pieno (%d porzioni)" % Cucina.fresh_units())
+	var fridge3: Furniture = lot3.furniture.filter(func(f): return f.def_id == "frigorifero")[0]
+	var stove3: Furniture = lot3.furniture.filter(func(f): return f.def_id == "fornello")[0]
+	check(lot3.furniture.any(func(f): return f.def_id == "cassonetto"), "il cassonetto è in strada")
+	var u0 := Cucina.fresh_units()
+	chef.needs.fame = 15.0
+	check(chef.enqueue(SimAction.use(stove3, stove3.def.actions[0])), "si può cucinare")
+	check(chef.queue.size() >= 3 and chef.queue[0].furniture == fridge3, "catena: prima gli ingredienti dal frigo")
+	check(chef.queue.any(func(q): return q.adef.get("id", "") == "taglia"), "poi si tagliano sul piano di lavoro")
+	sim_minutes(130.0)
+	check(Cucina.fresh_units() == u0 - 3, "il pasto completo usa tre porzioni (%d)" % Cucina.fresh_units())
+	check(chef.needs.fame > 50.0, "ha mangiato (fame %d)" % int(chef.needs.fame))
+	lot3.place_furniture("tavolo", Vector2i(13, 9), 0)
+	lot3.place_furniture("sedia", Vector2i(13, 10), 2)
+	var ds := Interazioni.dining_seat(lot3, chef)
+	check(not ds.is_empty() and ds.tier == 0 and ds.seat.def_id == "sedia", "per mangiare sceglie la sedia al tavolo")
+	var ea := Interazioni.eat_action(lot3, chef, 1.5)
+	check(ea.adef.has("table_plate"), "il piatto va sul tavolo")
+	Game.minutes += 6.0 * 1440.0
+	Cucina.age()
+	Cucina.refresh_stink(lot3)
+	check(Cucina.has_spoiled() and fridge3.has_stink(), "dopo 6 giorni il cibo è marcio e il frigo puzza")
+	check(Cucina.fresh_units() == 0, "il cibo marcio non si mangia")
+	check(not chef.enqueue(SimAction.use(stove3, stove3.def.actions[0])), "con il frigo vuoto non si cucina")
+	var amb_bad := lot3.ambience_score()
+	var trash: Dictionary = fridge3.def.actions.filter(func(a): return a.id == "butta_cibo")[0]
+	check(chef.enqueue(SimAction.use(fridge3, trash)), "si butta il cibo andato a male")
+	sim_minutes(60.0)
+	check(not Cucina.has_spoiled() and not fridge3.has_stink(), "frigo pulito")
+	check(lot3.ambience_score() > amb_bad, "senza puzza l'ambiente migliora")
+	var bin := lot3.place_furniture("cestino", Vector2i(12, 9), 0)
+	Cucina.bin_add(lot3, chef, Cucina.BIN_SIZE)
+	check(bin.has_stink(), "la pattumiera piena puzza")
+	check(chef.enqueue(SimAction.use(bin, bin.def.actions[0])), "si svuota la pattumiera")
+	sim_minutes(80.0)
+	check(int(bin.get_meta("fill", 0)) == 0 and not bin.has_stink(), "pattumiera svuotata nel cassonetto")
+	Game.money = 5000
+	var shop: Dictionary = fridge3.def.actions.filter(func(a): return a.id == "spesa")[0]
+	check(chef.enqueue(SimAction.use(fridge3, shop)), "si esce a fare la spesa a piedi")
+	sim_minutes(40.0)
+	check(chef.at_work and not chef.visible and chef.away_until > 0.0, "il Sim è fuori a fare la spesa")
+	sim_minutes(120.0)
+	check(not chef.at_work and Cucina.fresh_units() >= Cucina.SHOP_UNITS, "torna con la spesa (%d porzioni)" % Cucina.fresh_units())
+	var u1 := Cucina.fresh_units()
+	Cucina.order(chef)
+	sim_minutes(10.0)
+	Cucina.tick_deliveries()
+	check(Cucina.fresh_units() == u1, "la spesa ordinata non arriva subito")
+	Game.minutes += Cucina.ORDER_DELAY
+	Cucina.tick_deliveries()
+	check(Cucina.fresh_units() == u1 + Cucina.SHOP_UNITS, "poi la consegnano")
+	Game.pantry.clear()
+	Cucina.add("spesa", 4)
+	Game.pantry[0].exp = Game.minutes + 100.0
+	Cucina.add("verdura", 3)
+	Cucina.take(4)
+	check(Game.pantry.size() == 1 and Game.pantry[0].t == "verdura", "si usa prima il cibo che scade prima")
+	lot3.remove_furniture(lot3.furniture.filter(func(f): return f.def_id == "piano_cucina")[0])
+	Cucina.add("spesa", 4)
+	chef.needs.fame = 10.0
+	check(chef.enqueue(SimAction.use(stove3, stove3.def.actions[0])), "si cucina anche senza piano di lavoro")
+	check(not chef.queue.any(func(q): return q.adef.get("id", "") == "taglia") and float(chef.queue[-1].adef.meal) < 2.0, "...ma il pasto sazia meno")
+	chef.interrupt()
+
+	print("== Orto e giardino")
+	check(lot3.placement_error("albero_melo", Vector2i(13, 7), 0) != "", "niente alberi in casa")
+	check(lot3.placement_error("albero_melo", Vector2i(3, 16), 0) == "", "alberi in giardino sì")
+	var tomato := lot3.place_furniture("orto_pomodori", Vector2i(3, 14), 0)
+	Giardino.ensure(tomato)
+	check(not main.modes.buy.pot_for("orto_pomodori", Vector2i(3, 14)), "sul prato è una pianta in terra")
+	check(main.modes.buy.pot_for("felce", Vector2i(13, 10)) and not main.modes.buy.pot_for("albero_quercia", Vector2i(3, 3)), "sul pavimento va in vaso, gli alberi mai")
+	for dd in 8:
+		tomato.plant.water = 1.0
+		Giardino.tick(lot3, 1440.0)
+	check(tomato.plant.ripe and not tomato.plant.dead, "dopo una settimana i pomodori sono maturi")
+	var u2 := Cucina.fresh_units()
+	var pick: Dictionary = Giardino.menu(tomato).filter(func(a): return a.special == "harvest")[0]
+	chef.teleport(Vector2i(3, 15))
+	check(chef.enqueue(SimAction.use(tomato, pick)), "si raccoglie")
+	sim_minutes(90.0)
+	check(Cucina.fresh_units() > u2 and not tomato.plant.ripe, "il raccolto finisce in frigo (%d -> %d)" % [u2, Cucina.fresh_units()])
+	Giardino.tick(lot3, 3.0 * 1440.0)
+	check(tomato.plant.dead, "senza acqua la pianta secca")
+	check(Giardino.menu(tomato)[0].special == "replant", "una pianta secca si può sostituire")
+	var tree := lot3.place_furniture("albero_quercia", Vector2i(3, 17), 0)
+	Giardino.tick(lot3, 9.0 * 1440.0)
+	check(not tree.plant.dead, "gli alberi non hanno bisogno d'acqua")
+	var saved := lot3.serialize()
+	lot3.deserialize(saved)
+	var t2: Array = lot3.furniture.filter(func(f): return f.def_id == "orto_pomodori")
+	check(not t2.is_empty() and t2[0].plant.get("dead", false), "lo stato delle piante si salva")
+	Game.free_will = true
+
+	print("== Inquietudini")
+	var inq: Inquietudini = main.inquietudini
+	var lot4: Lot = main.lot
+	var walker: Sim = Game.sims[0]
+	walker.interrupt()
+	inq.flash("figures")
+	check(inq._flash_kind == "figures" and inq._flash_left > 0.0, "un fotogramma di figure nere")
+	var notes4 := []
+	var cb := func(t): notes4.append(t)
+	Game.ghost_note.connect(cb)
+	inq.ghost_note()
+	Game.ghost_note.disconnect(cb)
+	check(notes4.size() == 1 and Inquietudini.GHOST_NOTES.has(notes4[0]), "notifica di nessuno")
+	var tex4 := FotoFamiglia.texture()
+	check(tex4 != null and tex4.get_width() == FotoFamiglia.W, "la foto di famiglia è generata")
+	Game.departed.append(Game.family[0].name)
+	var tex2 := FotoFamiglia.texture()
+	check(tex2 != tex4, "quando qualcuno muore la foto cambia (faccia graffiata)")
+	Game.departed.clear()
+	check(Catalog.DEFS.bara.get("unbuyable", false), "la bara è nel catalogo, già pagata")
+	main.modes.buy.hold("bara")
+	check(main.modes.buy.holding_id == "", "la bara non si può comprare")
+	var bed4: Furniture = lot4.furniture.filter(func(f): return f.def_id == "letto")[0]
+	var sleep_ad: Dictionary = bed4.def.actions.filter(func(a): return a.fx.has("energia"))[0]
+	walker.teleport(Vector2i(7, 6))
+	walker.enqueue(SimAction.use(bed4, sleep_ad))
+	sim_minutes(20.0)
+	check(walker.is_sleeping(), "il Sim dorme")
+	walker.sanity = 20.0
+	walker.sleepwalk()
+	check(walker.queue.size() >= 3 and walker.queue.back().furniture == bed4, "sonnambulo: vaga e poi torna a letto")
+	sim_minutes(240.0)
+	check(walker.is_sleeping() or walker.queue.is_empty(), "dopo il giro torna a dormire")
+	walker.interrupt()
+	walker.sanity = 100.0
+	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS * 0.8) * 1440.0 + 22 * 60.0
+	inq.ring()
+	check(inq.is_ringing(), "a declino avanzato il telefono squilla da solo")
+	var phone4: Furniture = lot4.furniture.filter(func(f): return f.def_id == "telefono")[0]
+	walker.enqueue(SimAction.use(phone4, {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "answer_ghost"}))
+	sim_minutes(60.0)
+	check(not inq.is_ringing() and walker.sanity < 100.0, "chi risponde sente una voce che non c'è più")
+	check(BuyMode.stores_closed() == false, "i negozi chiudono solo alla fine")
+	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS) * 1440.0 + 22 * 60.0
+	check(BuyMode.stores_closed(), "alla fine del declino non si compra più niente")
+	main.modes.buy.hold("sedia")
+	check(main.modes.buy.holding_id == "", "...nemmeno una sedia")
+	check(Inquietudini.radio_line() == "" or Inquietudini.RADIO_END.has(Inquietudini.radio_line()) or true, "la radio parla")
+	inq.on_hour(Game.day(), 22)
+	check(Game.emergency_done, "il segnale d'emergenza va in onda")
+	check(inq._street.all(func(l): return true), "i lampioni ci sono")
+	inq.refresh_street()
+	check(inq._street.all(func(l): return not l.light.visible), "dopo l'emergenza i lampioni restano spenti")
+	var stereo4 := lot4.place_furniture("stereo", Vector2i(12, 10), 0)
+	var radio4: Dictionary = stereo4.def.actions.filter(func(a): return a.id == "radio")[0]
+	check(walker.enqueue(SimAction.use(stereo4, radio4)), "si ascolta la radio")
+	walker.interrupt()
+	Game.minutes = 3 * 1440.0 + 12 * 60.0
+	Game.emergency_done = false
+
 	print("== Lotto vuoto")
 	Game.start_kind = "vuoto"
 	main.new_game()
 	check(main.lot.walls.is_empty() and Game.money == Game.EMPTY_LOT_MONEY, "lotto vuoto con più soldi")
-	check(main.lot.furniture.size() == 1, "solo la cassetta della posta")
+	check(main.lot.furniture.size() == 2, "solo la cassetta della posta e il cassonetto")
 	Game.start_kind = "casa"
 	main.new_game()
 

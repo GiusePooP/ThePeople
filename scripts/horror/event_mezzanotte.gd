@@ -37,6 +37,9 @@ func start(resume_until: float = -1.0) -> void:
 	id = "mezzanotte"
 	title = "Il Signor Mezzanotte"
 	ends_at = resume_until if resume_until > 0.0 else Game.minutes + DURATION
+	if resume_until <= 0.0:
+		Cucina.spoil(0.8, true)     # a mezzanotte il latte caglia, tutto marcisce di colpo
+		Giardino.wither(lot, 0.5)
 	var clocks := lot.furniture.filter(func(f): return f.def_id == "pendolo")
 	clock = clocks[0] if not clocks.is_empty() else null
 	who = HorrorFactory.mezzanotte(lot)

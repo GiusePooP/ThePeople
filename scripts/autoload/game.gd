@@ -2,6 +2,9 @@ extends Node
 ## Stato globale della partita: tempo, soldi, modalità di gioco, velocità,
 ## Sim selezionato, notifiche e accesso al file di salvataggio.
 
+signal pantry_requested
+signal ghost_note(text: String)         # notifica di nessuno: compare e sparisce
+signal family_changed
 signal money_changed(value: int)
 signal mode_changed(mode: String)
 signal speed_changed(speed: int)
@@ -37,6 +40,12 @@ var clock_glitch: bool = false
 var mail_day: int = -1
 var mail_waiting: bool = false      # il postino ha lasciato posta nella cassetta
 var bills: Array = []               # [{"amount": int, "day": int}] bollette da pagare
+var pantry: Array = []              # frigo: [{"t": tipo, "q": porzioni, "exp": minuto di scadenza, "rot": bool}]
+var deliveries: Array = []          # spese ordinate: minuto di consegna
+var family: Array = []              # la famiglia della foto: [{"name", "look" (salvato)}]
+var departed: Array = []            # chi non c'è più: nomi
+var emergency_done: bool = false    # il segnale d'emergenza è andato in onda (lampioni spenti)
+var inquietudini = null
 var auto_ultra: bool = false
 var game_over: bool = false
 ## Vicini di casa: [{"name", "seed", "friend" 0..100, "works", "met"}].
@@ -99,6 +108,11 @@ func reset() -> void:
 	clock_glitch = false
 	mail_waiting = false
 	bills.clear()
+	pantry.clear()
+	deliveries.clear()
+	family.clear()
+	departed.clear()
+	emergency_done = false
 	game_over = false
 	money_changed.emit(money)
 

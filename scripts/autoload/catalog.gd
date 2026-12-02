@@ -122,14 +122,25 @@ func _build_defs() -> void:
 	var around := [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1)]
 
 	# --- Cucina ---
+	_def("cestino", "Pattumiera da cucina", 45, "Cucina", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.38, 0.6, 0.38), Vector3(0, 0.3, 0), "#9aa3ab", {"top": 0.9}),
+		_p("cyl", Vector3(0.4, 0.04, 0.4), Vector3(0, 0.62, 0), "#6f7880"),
+		_p("box", Vector3(0.14, 0.04, 0.06), Vector3(0, 0.03, 0.2), "#3a3f44"),
+	], [
+		_a("svuota", "Svuota il cestino", 3, {}, {"expand": "empty_bin"}),
+	], around, {"decor": -0.2})
+
 	_def("frigorifero", "Frigorifero", 600, "Cucina", Vector2i(1, 1), [
 		_p("box", Vector3(0.8, 1.9, 0.7), Vector3(0, 0.95, -0.1), "#eef3f6"),
 		_p("box", Vector3(0.82, 0.03, 0.72), Vector3(0, 1.25, -0.1), "#b9c3cc"),
 		_p("box", Vector3(0.05, 0.45, 0.05), Vector3(0.3, 1.55, 0.27), "#8d98a3"),
 		_p("box", Vector3(0.05, 0.45, 0.05), Vector3(0.3, 0.85, 0.27), "#8d98a3"),
 	], [
-		_a("spuntino", "Fai uno spuntino", 20, {"fame": 1.3}, {"pose": "eat", "prop": "patatine"}),
-		_a("pasto", "Prepara un pasto veloce", 15, {"fame": 0.1}, {"special": "meal", "meal": 1.5, "score_fx": {"fame": 1.6}}),
+		_a("spuntino", "Fai uno spuntino", 20, {"fame": 1.3}, {"pose": "eat", "prop": "patatine", "food_cost": 1}),
+		_a("pasto", "Prepara un pasto veloce", 15, {"fame": 0.1}, {"expand": "meal", "chain": "pasto", "meal": 1.5, "score_fx": {"fame": 1.6}}),
+		_a("provviste", "Controlla le provviste", 2, {}, {"special": "pantry"}),
+		_a("butta_cibo", "Butta il cibo andato a male", 3, {}, {"expand": "trash_food"}),
+		_a("spesa", "Comprare provviste (a piedi)", 60, {}, {"expand": "shop"}),
 	], front)
 
 	_def("fornello", "Cucina a gas", 450, "Cucina", Vector2i(1, 1), [
@@ -145,13 +156,17 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.25, 0.02, 0.25), Vector3(-0.22, 0.985, 0.15), "#d9a441", {"active_only": true}),
 		_p("box", Vector3(0.28, 0.025, 0.04), Vector3(0.0, 0.965, 0.15), "#2b2b30", {"active_only": true}),
 	], [
-		_a("cucina", "Cucina un pasto", 35, {"divertimento": 0.15}, {"pose": "cook", "prop": "mestolo", "special": "meal", "meal": 2.0, "score_fx": {"fame": 2.0}, "skill": "cucina", "skill_rate": 0.012}),
+		_a("cucina", "Cucina un pasto", 35, {"divertimento": 0.15}, {"pose": "cook", "prop": "mestolo", "special": "meal", "expand": "meal", "chain": "cucina", "meal": 2.0, "score_fx": {"fame": 2.0}, "skill": "cucina", "skill_rate": 0.012}),
 	], front)
 
 	_def("piano_cucina", "Piano di lavoro", 150, "Superfici", Vector2i(1, 1), [
 		_p("box", Vector3(0.95, 0.86, 0.9), Vector3(0, 0.43, -0.05), "#d9c4a3"),
 		_p("box", Vector3(0.98, 0.05, 0.95), Vector3(0, 0.885, -0.03), "#e8e6e1"),
 		_p("box", Vector3(0.4, 0.03, 0.02), Vector3(0, 0.7, 0.41), "#888888"),
+		_p("box", Vector3(0.42, 0.03, 0.3), Vector3(0, 0.925, 0.1), "#b98b55", {"active_only": true}),
+		_p("box", Vector3(0.08, 0.04, 0.05), Vector3(-0.08, 0.955, 0.12), "#d64a3a", {"active_only": true}),
+		_p("box", Vector3(0.06, 0.04, 0.06), Vector3(0.06, 0.955, 0.06), "#e8c84a", {"active_only": true}),
+		_p("sph", Vector3(0.09, 0.07, 0.09), Vector3(0.1, 0.96, 0.16), "#5aa84a", {"active_only": true}),
 	], [], front, {"decor": 0.5})
 
 	# --- Superfici ---
@@ -307,6 +322,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.18, 0.55, 0.18), Vector3(0.38, 0.7, -0.12), "#1e1e22"),
 	], [
 		_a("balla", "Balla", 45, {"divertimento": 1.1, "energia": -0.05}, {"pose": "dance", "voice": "dance"}),
+		_a("radio", "Ascolta la radio", 60, {"divertimento": 0.6, "comfort": 0.2}, {"radio": true}),
 		_a("frequenza", "Sintonizza una frequenza vuota", 20, {"divertimento": 0.2}, {"special": "horror:eternal_night"}),
 	], [Vector2(0, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, 2)])
 
@@ -329,6 +345,7 @@ func _build_defs() -> void:
 		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}, _pc()),
 		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, _pc({"special": "horror:doppelganger"})),
 		_a("lavoro", "Cerca lavoro", 30, {}, _pc({"special": "job"})),
+		_a("spesa_online", "Ordina la spesa online (§120)", 8, {}, _pc({"special": "order_food"})),
 	], [Vector2(-0.5, 1.5), Vector2(0.5, 1.5), Vector2(-1.5, 0.5), Vector2(1.5, 0.5)])
 
 	_def("telefono", "Telefono", 80, "Elettronica", Vector2i(1, 1), [
@@ -337,6 +354,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.25, 0.05, 0.07), Vector3(0, 0.8, -0.05), "#b52f2f"),
 	], [
 		_a("chiama", "Chiama un amico", 30, {"sociale": 1.8, "divertimento": 0.2}, {"voice": "phone", "special": "call_friend"}),
+		_a("ordina", "Ordina la spesa (§120)", 5, {}, {"voice": "phone", "special": "order_food"}),
 		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"voice": "phone_unknown", "special": "horror:haunting"}),
 	], around)
 
@@ -360,6 +378,22 @@ func _build_defs() -> void:
 	], [
 		_a("annaffia", "Annaffia", 5, {}),
 	], around, {"decor": 2.0})
+
+	_def("foto_famiglia", "Foto di famiglia", 30, "Decorazioni", Vector2i(1, 1), [
+		_p("box", Vector3(0.5, 0.06, 0.3), Vector3(0, 0.03, -0.1), "#4a3020"),
+		_p("box", Vector3(0.05, 1.05, 0.05), Vector3(0, 0.55, -0.1), "#4a3020"),
+		_p("box", Vector3(0.72, 0.54, 0.05), Vector3(0, 1.22, -0.08), "#3a2416"),
+		_p("box", Vector3(0.62, 0.44, 0.01), Vector3(0, 1.22, -0.05), "#ffffff", {"photo": true}),
+	], [
+		_a("guarda_foto", "Guarda la foto di famiglia", 8, {"sociale": 0.4, "comfort": 0.2}, {"special": "family_photo"}),
+	], front, {"decor": 1.5})
+
+	_def("bara", "Bara", 0, "Decorazioni", Vector2i(1, 2), [
+		_p("box", Vector3(0.66, 0.42, 1.85), Vector3(0, 0.21, 0), "#3a2216"),
+		_p("box", Vector3(0.7, 0.08, 1.9), Vector3(0, 0.46, 0), "#4a2c1c"),
+		_p("box", Vector3(0.06, 0.02, 0.5), Vector3(0, 0.51, -0.3), "#b89a5a"),
+		_p("box", Vector3(0.3, 0.02, 0.06), Vector3(0, 0.51, -0.4), "#b89a5a"),
+	], [], around, {"unbuyable": true})
 
 	_def("scultura", "Scultura moderna", 400, "Decorazioni", Vector2i(1, 1), [
 		_p("box", Vector3(0.5, 0.8, 0.5), Vector3(0, 0.4, 0), "#e8e4dc"),
@@ -471,7 +505,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.7, 0.25, 0.7), Vector3(0, 0.85, 0), "#1e1e22"),
 		_p("box", Vector3(0.6, 0.02, 0.6), Vector3(0, 0.98, 0), "#8d98a3"),
 	], [
-		_a("griglia", "Fai una grigliata", 40, {"divertimento": 0.35, "sociale": 0.1}, {"pose": "cook", "prop": "mestolo", "special": "meal", "meal": 2.2, "score_fx": {"fame": 2.1}, "skill": "cucina", "skill_rate": 0.012}),
+		_a("griglia", "Fai una grigliata", 40, {"divertimento": 0.35, "sociale": 0.1}, {"pose": "cook", "prop": "mestolo", "special": "meal", "expand": "meal", "chain": "griglia", "meal": 2.2, "score_fx": {"fame": 2.1}, "skill": "cucina", "skill_rate": 0.012}),
 	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
 
 	_def("acquario", "Acquario", 520, "Decorazioni", Vector2i(1, 1), [
@@ -508,6 +542,14 @@ func _build_defs() -> void:
 		_a("posta", "Controlla la posta", 4, {}, {"special": "mail"}),
 	], around)
 
+	_def("cassonetto", "Cassonetto", 0, "Speciale", Vector2i(1, 1), [
+		_p("box", Vector3(0.9, 0.95, 0.75), Vector3(0, 0.55, 0), "#2f5e3a"),
+		_p("box", Vector3(0.94, 0.06, 0.8), Vector3(0, 1.05, -0.02), "#264c2f", {"rot": Vector3(-0.08, 0, 0)}),
+		_p("cyl", Vector3(0.14, 0.14, 0.05), Vector3(-0.3, 0.07, 0.32), "#1d1d1d", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("cyl", Vector3(0.14, 0.14, 0.05), Vector3(0.3, 0.07, 0.32), "#1d1d1d", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("box", Vector3(0.5, 0.05, 0.03), Vector3(0, 0.8, 0.39), "#d9d9d9"),
+	], [], front)
+
 	_def("lapide", "Lapide", 0, "Speciale", Vector2i(1, 1), [
 		_p("box", Vector3(0.6, 0.08, 0.35), Vector3(0, 0.04, 0), "#7d7d80"),
 		_p("box", Vector3(0.5, 0.75, 0.14), Vector3(0, 0.45, -0.05), "#9a9aa0"),
@@ -524,3 +566,114 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.04, 1.4, 0.04), Vector3(0, 0.72, 0), "#8a8a95"),
 		_p("cyl", Vector3(0.45, 0.35, 0.45), Vector3(0, 1.5, 0), "#ffd77a", {"top": 0.6, "lampshade": true}),
 	], [], around, {"decor": 1.0, "light": true, "light_pos": Vector3(0, 1.4, 0)})
+	_build_garden(around)
+
+
+## Orto e giardino (si piantano in modalità Costruisci > Giardino).
+## Tag delle parti ("g"): plant = cresce, fruit = frutti maturi, dead = secca,
+## pot = vaso (dentro casa), soil = terra smossa (fuori).
+func _build_garden(around: Array) -> void:
+	var pot := [
+		_p("cyl", Vector3(0.46, 0.3, 0.46), Vector3(0, 0.15, 0), "#c4673a", {"g": "pot", "top": 1.0}),
+		_p("cyl", Vector3(0.5, 0.05, 0.5), Vector3(0, 0.3, 0), "#b05a30", {"g": "pot"}),
+		_p("cyl", Vector3(0.42, 0.02, 0.42), Vector3(0, 0.32, 0), "#4a3020", {"g": "pot"}),
+	]
+	var soil := [_p("cyl", Vector3(0.8, 0.06, 0.8), Vector3(0, 0.03, 0), "#5a3d24", {"g": "soil", "top": 0.8})]
+	var dead := [
+		_p("sph", Vector3(0.45, 0.18, 0.45), Vector3(0, 0.1, 0), "#7a6038", {"g": "dead"}),
+		_p("box", Vector3(0.03, 0.3, 0.03), Vector3(0.06, 0.18, 0.02), "#5e4a2a", {"g": "dead", "rot": Vector3(0.3, 0, 0.4)}),
+		_p("box", Vector3(0.03, 0.25, 0.03), Vector3(-0.07, 0.15, -0.03), "#5e4a2a", {"g": "dead", "rot": Vector3(-0.3, 0, -0.5)}),
+	]
+	var water := _a("annaffia", "Annaffia", 6, {}, {"special": "water"})
+	var pick := _a("raccogli", "Raccogli", 12, {}, {"special": "harvest"})
+	var tree_extra := {"decor": 3.0}
+
+	# alberi da frutto
+	var melo := [
+		_p("cyl", Vector3(0.2, 1.3, 0.2), Vector3(0, 0.65, 0), "#6b4a2b", {"g": "plant", "top": 0.75}),
+		_p("sph", Vector3(1.5, 1.2, 1.5), Vector3(0, 1.75, 0), "#3f8a35", {"g": "plant"}),
+		_p("sph", Vector3(1.0, 0.9, 1.0), Vector3(0.35, 2.2, 0.2), "#4b9a3e", {"g": "plant"}),
+		_p("sph", Vector3(0.9, 0.8, 0.9), Vector3(-0.4, 2.05, -0.15), "#358030", {"g": "plant"}),
+	]
+	for i in 11:
+		var ang := TAU * i / 11.0
+		var fy := 1.4 + (i % 3) * 0.22
+		var fr := 0.75 * sqrt(maxf(0.0, 1.0 - pow((fy - 1.75) / 0.6, 2.0))) + 0.04
+		melo.append(_p("sph", Vector3(0.15, 0.15, 0.15), Vector3(cos(ang) * fr, fy, sin(ang) * fr), "#d63b2a", {"g": "fruit"}))
+	_def("albero_melo", "Melo", 220, "Giardino", Vector2i(1, 1), melo, [pick], around,
+		tree_extra.merged({"garden": {"kind": "tree_fruit", "produce": "frutta", "yield": 6, "sell": 9, "every": 4.0}}))
+	var cil := [
+		_p("cyl", Vector3(0.18, 1.2, 0.18), Vector3(0, 0.6, 0), "#5a3a2a", {"g": "plant", "top": 0.75}),
+		_p("sph", Vector3(1.4, 1.1, 1.4), Vector3(0, 1.65, 0), "#c97a8a", {"g": "plant"}),
+		_p("sph", Vector3(0.9, 0.8, 0.9), Vector3(-0.3, 2.1, 0.25), "#d68e9c", {"g": "plant"}),
+	]
+	for i in 14:
+		var ang := TAU * i / 14.0 + 0.3
+		var fy := 1.35 + (i % 3) * 0.2
+		var fr := 0.7 * sqrt(maxf(0.0, 1.0 - pow((fy - 1.65) / 0.55, 2.0))) + 0.04
+		cil.append(_p("sph", Vector3(0.11, 0.11, 0.11), Vector3(cos(ang) * fr, fy, sin(ang) * fr), "#8a0f22", {"g": "fruit"}))
+	_def("albero_ciliegio", "Ciliegio", 260, "Giardino", Vector2i(1, 1), cil, [pick], around,
+		tree_extra.merged({"garden": {"kind": "tree_fruit", "produce": "frutta", "yield": 5, "sell": 12, "every": 5.0}}))
+
+	# alberi decorativi
+	_def("albero_quercia", "Quercia", 180, "Giardino", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.3, 1.5, 0.3), Vector3(0, 0.75, 0), "#5b4128", {"g": "plant", "top": 0.7}),
+		_p("sph", Vector3(1.8, 1.4, 1.8), Vector3(0, 2.0, 0), "#2f6b2a", {"g": "plant"}),
+		_p("sph", Vector3(1.2, 1.0, 1.2), Vector3(0.5, 2.5, -0.2), "#3a7a32", {"g": "plant"}),
+		_p("sph", Vector3(1.1, 0.9, 1.1), Vector3(-0.5, 2.4, 0.3), "#2a6026", {"g": "plant"}),
+	], [], around, {"decor": 4.0, "garden": {"kind": "tree"}})
+	_def("albero_abete", "Abete", 150, "Giardino", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.18, 0.6, 0.18), Vector3(0, 0.3, 0), "#5b4128", {"g": "plant"}),
+		_p("cyl", Vector3(1.3, 1.0, 1.3), Vector3(0, 1.0, 0), "#1f4f2e", {"g": "plant", "top": 0.0}),
+		_p("cyl", Vector3(1.0, 0.9, 1.0), Vector3(0, 1.6, 0), "#24593a", {"g": "plant", "top": 0.0}),
+		_p("cyl", Vector3(0.7, 0.8, 0.7), Vector3(0, 2.15, 0), "#2a6342", {"g": "plant", "top": 0.0}),
+	], [], around, {"decor": 3.0, "garden": {"kind": "tree"}})
+
+	# ortaggi
+	var pom := soil + pot + dead + [
+		_p("box", Vector3(0.03, 0.9, 0.03), Vector3(0.12, 0.45, 0.0), "#a8834f", {"g": "plant"}),
+		_p("sph", Vector3(0.45, 0.4, 0.45), Vector3(0, 0.35, 0), "#3f8a35", {"g": "plant"}),
+		_p("sph", Vector3(0.35, 0.35, 0.35), Vector3(-0.05, 0.65, 0.05), "#4b9a3e", {"g": "plant"}),
+		_p("sph", Vector3(0.12, 0.12, 0.12), Vector3(0.2, 0.34, 0.14), "#e03a25", {"g": "fruit"}),
+		_p("sph", Vector3(0.11, 0.11, 0.11), Vector3(-0.2, 0.42, 0.12), "#e03a25", {"g": "fruit"}),
+		_p("sph", Vector3(0.11, 0.11, 0.11), Vector3(0.06, 0.62, 0.2), "#d6502a", {"g": "fruit"}),
+		_p("sph", Vector3(0.1, 0.1, 0.1), Vector3(-0.1, 0.75, -0.14), "#e03a25", {"g": "fruit"}),
+	]
+	_def("orto_pomodori", "Piantina di pomodori", 30, "Giardino", Vector2i(1, 1), pom, [water, pick], around,
+		{"decor": 0.8, "garden": {"kind": "veg", "produce": "verdura", "yield": 4, "sell": 7, "every": 3.0}})
+	var zuc := soil + pot + dead + [
+		_p("sph", Vector3(0.65, 0.3, 0.65), Vector3(0, 0.2, 0), "#3a7a32", {"g": "plant"}),
+		_p("sph", Vector3(0.18, 0.18, 0.18), Vector3(0.12, 0.38, 0.1), "#e8c84a", {"g": "plant"}),
+		_p("box", Vector3(0.11, 0.11, 0.36), Vector3(0.26, 0.07, 0.3), "#2a5a22", {"g": "fruit", "rot": Vector3(0, 0.5, 0)}),
+		_p("box", Vector3(0.1, 0.1, 0.32), Vector3(-0.3, 0.07, 0.2), "#336b2a", {"g": "fruit", "rot": Vector3(0, -0.7, 0)}),
+	]
+	_def("orto_zucchine", "Piantina di zucchine", 28, "Giardino", Vector2i(1, 1), zuc, [water, pick], around,
+		{"decor": 0.6, "garden": {"kind": "veg", "produce": "verdura", "yield": 4, "sell": 6, "every": 3.0}})
+	var lat := soil + pot + dead + [
+		_p("sph", Vector3(0.38, 0.22, 0.38), Vector3(0, 0.13, 0), "#6cbf4a", {"g": "plant"}),
+		_p("sph", Vector3(0.28, 0.2, 0.28), Vector3(0, 0.2, 0), "#8fd664", {"g": "plant"}),
+		_p("sph", Vector3(0.5, 0.3, 0.5), Vector3(0, 0.17, 0), "#a6e07a", {"g": "fruit"}),
+	]
+	_def("orto_lattuga", "Cespo di lattuga", 22, "Giardino", Vector2i(1, 1), lat, [water, pick], around,
+		{"decor": 0.5, "garden": {"kind": "veg", "produce": "verdura", "yield": 3, "sell": 6, "every": 4.0}})
+
+	# piante e fiori decorativi
+	_def("cespuglio", "Cespuglio", 40, "Giardino", Vector2i(1, 1), soil + pot + dead + [
+		_p("sph", Vector3(0.75, 0.6, 0.75), Vector3(0, 0.33, 0), "#3a7a32", {"g": "plant"}),
+		_p("sph", Vector3(0.5, 0.45, 0.5), Vector3(0.15, 0.58, 0.1), "#4b9a3e", {"g": "plant"}),
+	], [water], around, {"decor": 1.6, "garden": {"kind": "plant"}})
+	var felce := soil + pot + dead
+	for i in 7:
+		var ang := TAU * i / 7.0
+		felce.append(_p("box", Vector3(0.09, 0.55, 0.03), Vector3(cos(ang) * 0.12, 0.27, sin(ang) * 0.12), "#4f9a42",
+			{"g": "plant", "rot": Vector3(sin(ang) * 0.6, -ang, -cos(ang) * 0.6)}))
+	_def("felce", "Felce", 35, "Giardino", Vector2i(1, 1), felce, [water], around, {"decor": 1.4, "garden": {"kind": "plant"}})
+	for fl in [["fiori_rose", "Rose", "#c81e3a", 26], ["fiori_girasoli", "Girasoli", "#f2c12e", 24], ["fiori_tulipani", "Tulipani", "#e85aa0", 20]]:
+		var parts := soil + pot + dead
+		for i in 5:
+			var x := -0.18 + (i % 3) * 0.18
+			var z := -0.1 + int(i / 3.0) * 0.2
+			var h := 0.45 + (i % 2) * 0.12 + (0.25 if fl[0] == "fiori_girasoli" else 0.0)
+			parts.append(_p("box", Vector3(0.025, h, 0.025), Vector3(x, h * 0.5, z), "#3f8a35", {"g": "flower"}))
+			parts.append(_p("sph", Vector3(0.13, 0.1, 0.13) * (1.6 if fl[0] == "fiori_girasoli" else 1.0), Vector3(x, h + 0.03, z), fl[2], {"g": "flower"}))
+		_def(fl[0], fl[1], fl[3], "Giardino", Vector2i(1, 1), parts, [water], around, {"decor": 1.8, "garden": {"kind": "flower"}})

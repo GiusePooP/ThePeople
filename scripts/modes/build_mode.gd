@@ -13,6 +13,7 @@ extends Node
 ##  Ctrl+Z annulla l'ultima modifica.
 
 var camera: CameraRig
+var buy: BuyMode                     # per piantare: si piazza come un oggetto
 var lot: Lot
 var hud: Hud
 var history: EditHistory
@@ -48,6 +49,8 @@ func enter() -> void:
 
 
 func exit() -> void:
+	if buy and buy.holding_id != "":
+		buy.cancel()
 	_dragging = false
 	_clear_preview()
 	lot.set_grid(false)
@@ -55,8 +58,17 @@ func exit() -> void:
 
 
 func set_tool(t: String, p: int = 0) -> void:
+	if buy and (t != "plant" or p < 0) and buy.holding_id != "":
+		buy.cancel()
 	tool = t
 	param = p
+	if t == "plant":
+		_dragging = false
+		_clear_preview()
+		if buy and p >= 0 and p < Giardino.IDS.size():
+			buy.hold(Giardino.IDS[p])
+		hud.set_hint("Clic per piantare · sul pavimento diventa una pianta in vaso (Shift: in vaso anche fuori) · gli alberi solo all'aperto")
+		return
 	_dragging = false
 	_clear_preview()
 	var hints := {
@@ -71,6 +83,8 @@ func set_tool(t: String, p: int = 0) -> void:
 
 
 func handle_input(event: InputEvent) -> bool:
+	if tool == "plant" and buy:
+		return buy.handle_input(event)
 	if event.is_action_pressed("undo"):
 		_dragging = false
 		_clear_preview()

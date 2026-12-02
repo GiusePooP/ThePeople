@@ -107,6 +107,7 @@ func _ready() -> void:
 	_build_bottom()
 	_build_overlays()
 	Game.notified.connect(_on_notify)
+	Game.ghost_note.connect(_on_ghost_note)
 	Game.mode_changed.connect(_on_mode)
 	_on_mode(Game.mode)
 
@@ -484,11 +485,11 @@ func _build_build() -> Control:
 	var tools := HBoxContainer.new()
 	var group := ButtonGroup.new()
 	for t in [["wall", "Muro"], ["door", "Porta"], ["window", "Finestra"], ["floor", "Pavimento"],
-			["paint", "Pittura muri"], ["demolish", "Demolisci"]]:
+			["paint", "Pittura muri"], ["plant", "Giardino"], ["demolish", "Demolisci"]]:
 		var b := _button(t[1], func(): _choose_tool(t[0]))
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size.x = 120
+		b.custom_minimum_size.x = 112
 		tools.add_child(b)
 		_tool_btns[t[0]] = b
 	col.add_child(tools)
@@ -566,6 +567,44 @@ func _build_overlays() -> void:
 		if ev is InputEventMouseButton and ev.pressed:
 			close_pie())
 	_root.add_child(_pie)
+
+
+## Pannello "Controlla le provviste": cosa c'è nel frigo e quando scade.
+var _pantry: PanelContainer
+
+
+func show_pantry() -> void:
+	if _pantry:
+		_pantry.queue_free()
+	_pantry = PanelContainer.new()
+	_pantry.add_theme_stylebox_override("panel", UiTheme.box(Color(0.05, 0.14, 0.35, 0.95), UiTheme.EDGE, 12, 2, 16))
+	_pantry.set_anchors_preset(Control.PRESET_CENTER)
+	_pantry.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pantry.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pantry.custom_minimum_size = Vector2(460, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_pantry.add_child(v)
+	var t := Label.new()
+	t.text = Lang.t("Provviste nel frigo")
+	t.add_theme_font_size_override("font_size", 24)
+	t.add_theme_color_override("font_color", UiTheme.GOLD)
+	v.add_child(t)
+	var tot := Label.new()
+	tot.text = Lang.t("Porzioni buone: %d (circa %d pasti a testa per la famiglia)" % [Cucina.fresh_units(), int(Cucina.fresh_units() / maxf(1.0, Game.sims.filter(func(x): return not x.npc and not x.dead).size()) / 2.5)])
+	v.add_child(tot)
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.custom_minimum_size = Vector2(430, 40)
+	r.text = Cucina.summary()
+	v.add_child(r)
+	var close := _button("Chiudi", func():
+		_pantry.queue_free()
+		_pantry = null)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	v.add_child(close)
+	_root.add_child(_pantry)
 
 
 # --- API per le modalità -----------------------------------------------------
@@ -682,7 +721,8 @@ func refresh() -> void:
 func _refresh_live() -> void:
 	var fsig := ""
 	for s in Game.sims:
-		fsig += s.sim_name + str(s == Game.selected_sim) + str(s.at_work)
+		fsig += s.sim_name + str(s == Game.selected_sim) + str(s.at_work) + str(s.away_until >= 0.0)
+	fsig += str(Game.departed)
 	if fsig != _family_sig:
 		_family_sig = fsig
 		for c in _family.get_children():
@@ -693,10 +733,26 @@ func _refresh_live() -> void:
 		l.add_theme_font_size_override("font_size", 14)
 		_family.add_child(l)
 		for s in Game.sims:
-			var b := _button(s.sim_name + (" (lavoro)" if s.at_work else ""), func(): Game.select_sim(s))
+			var away := " (spesa)" if s.away_until >= 0.0 else (" (lavoro)" if s.at_work else "")
+			var b := _button(s.sim_name + away, func(): Game.select_sim(s))
 			b.toggle_mode = true
 			b.button_pressed = s == Game.selected_sim
 			_family.add_child(b)
+		# chi non c'è più resta nella lista, ma il nome si sfalda
+		_dead_labels.clear()
+		for n in Game.departed:
+			if not Game.family.any(func(m): return m.name == n):
+				continue
+			var dl := Label.new()
+			dl.text = n
+			dl.set_meta("name", n)
+			dl.add_theme_color_override("font_color", Color("#8a3030"))
+			dl.material = _glitch_mat(0.85)
+			_family.add_child(dl)
+			_dead_labels.append(dl)
+	for dl in _dead_labels:
+		if is_instance_valid(dl):
+			dl.text = _corrupt(str(dl.get_meta("name")))
 
 	var sim: Sim = Game.selected_sim
 	if sim == null:
@@ -710,7 +766,7 @@ func _refresh_live() -> void:
 		_set_bar(_sanity_bar, sim.sanity)
 	if _tab == "bisogni":
 		for id in _need_bars:
-			_set_bar(_need_bars[id], sim.needs[id])
+			_set_bar(_need_bars[id], _bar_value(sim, id))
 	else:
 		_refresh_life(sim)
 
@@ -745,6 +801,80 @@ func _refresh_live() -> void:
 			sim.job_title(), Game.format_money(sim.job_pay()), sim.job.good, sim.job.bad])
 
 
+## Con la mente a pezzi le barre dei bisogni mentono: per qualche secondo
+## mostrano un valore falso, e si vede che qualcosa non va (glitch).
+var _lies: Dictionary = {}            # id -> {"v": valore falso, "until": ms}
+var _dead_labels: Array = []
+var _glitch_mats: Dictionary = {}
+
+
+func _bar_value(sim: Sim, id: String) -> float:
+	var b: ProgressBar = _need_bars[id]
+	var now := Time.get_ticks_msec()
+	if _lies.has(id) and now < int(_lies[id].until) and sim.sanity < 30.0:
+		_glitch(b, 1.0)
+		return float(_lies[id].v)
+	_lies.erase(id)
+	if sim.sanity < 30.0 and not sim.dead and randf() < 0.004 + (30.0 - sim.sanity) * 0.0004:
+		_lies[id] = {"v": randf_range(0.0, 100.0) if randf() < 0.6 else 100.0, "until": now + randi_range(1200, 4000)}
+	_glitch(b, 0.0 if sim.sanity >= 30.0 else (0.08 if randf() < 0.97 else 0.6))
+	return sim.needs[id]
+
+
+func _glitch_mat(strength: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/ui_glitch.gdshader")
+	m.set_shader_parameter("strength", strength)
+	m.set_shader_parameter("seed", randf() * 100.0)
+	return m
+
+
+func _glitch(b: Control, strength: float) -> void:
+	if strength <= 0.0:
+		if b.material:
+			b.material = null
+		return
+	if not _glitch_mats.has(b):
+		_glitch_mats[b] = _glitch_mat(strength)
+	b.material = _glitch_mats[b]
+	(b.material as ShaderMaterial).set_shader_parameter("strength", strength)
+
+
+const _GLYPHS := "#%&@§¥ÆØ?!░▒▓"
+
+
+## Il nome di chi è morto: lettere che saltano, segni che si accavallano.
+func _corrupt(n: String) -> String:
+	var out := ""
+	for i in n.length():
+		var ch := n[i]
+		var r := randf()
+		if r < 0.18:
+			ch = _GLYPHS[randi() % _GLYPHS.length()]
+		elif r < 0.3:
+			ch = ch.to_upper() if ch == ch.to_lower() else ch.to_lower()
+		out += ch
+		if randf() < 0.25:
+			out += char(0x0300 + randi() % 0x30)    # segni diacritici accavallati
+	return out
+
+
+func _on_ghost_note(text: String) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UiTheme.box(Color(0.08, 0.0, 0.0, 0.95), Color("#5a0f0f"), 10, 1, 8))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := Label.new()
+	l.text = Lang.t(text)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_color", Color("#d8c8c8"))
+	p.add_child(l)
+	_notes.add_child(p)
+	_notes.move_child(p, 0)
+	var tw := p.create_tween()
+	tw.tween_interval(randf_range(0.35, 0.7))
+	tw.tween_callback(p.queue_free)     # sparisce di colpo, senza dissolvenza
+
+
 func _set_bar(b: ProgressBar, v: float) -> void:
 	b.value = v
 	var fill: StyleBoxFlat = b.get_theme_stylebox("fill")
@@ -774,7 +904,10 @@ func _show_category(c: String) -> void:
 	_item_btns.clear()
 	for id in Catalog.defs_in_category(c):
 		var d: Dictionary = Catalog.DEFS[id]
-		var b := _button("%s\n%s" % [d.name, Game.format_money(d.price)], func(): buy_chosen.emit(id))
+		var label := "%s\n%s" % [d.name, Game.format_money(d.price)]
+		if d.get("unbuyable", false):
+			label = "%s\n%s — %s" % [d.name, Game.format_money(0), Lang.t("già pagata")]
+		var b := _button(label, func(): buy_chosen.emit(id))
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(130, 92)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -801,6 +934,14 @@ func _choose_tool(t: String) -> void:
 				_swatches.add_child(_swatch(f.a, "%s %s" % [f.name, Game.format_money(f.price)], func(): tool_chosen.emit("floor", i)))
 			_swatches.add_child(_button("Togli pavimento", func(): tool_chosen.emit("floor", -1)))
 			tool_chosen.emit("floor", 0)
+		"plant":
+			for i in Giardino.IDS.size():
+				var d: Dictionary = Catalog.DEFS[Giardino.IDS[i]]
+				var b := _button("%s %s" % [d.name, Game.format_money(d.price)], func(): tool_chosen.emit("plant", i))
+				b.custom_minimum_size = Vector2(150, 38)
+				b.add_theme_font_size_override("font_size", 13)
+				_swatches.add_child(b)
+			tool_chosen.emit("plant", -1)
 		"wall", "paint":
 			for i in Catalog.WALL_COLORS.size():
 				_swatches.add_child(_swatch(Catalog.WALL_COLORS[i], "", func(): tool_chosen.emit(t, i)))

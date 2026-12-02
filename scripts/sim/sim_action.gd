@@ -28,6 +28,9 @@ var owner = null                  # Sim che sta eseguendo l'azione
 var on_object: bool = false
 var extra: Furniture = null      # oggetto in più (la TV guardata dal divano)
 var plate: Node3D = null         # piatto da lavare
+var chain_id: int = 0
+var extra_cell: Vector2i = Vector2i.ZERO
+var sleepwalk: bool = false        # il Sim sta camminando nel sonno            # azioni collegate (cucinare): se una fallisce cadono tutte
 var stage: int = 0
 
 

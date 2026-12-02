@@ -787,6 +787,45 @@ def buildbuy_music():
     ], True, seed_shift=7)
 
 
+def creepy_sfx():
+    """Inquietudini della 0.8.2: passi in casa, telefono che squilla, radio."""
+    rng = np.random.default_rng(8200)
+    d = os.path.join(OUT, "sfx")
+    sr = SSR
+    # passi lenti sul pavimento di legno (4 passi, tonfo sordo + scricchiolio)
+    out = np.zeros(int(3.2 * sr))
+    for k in range(4):
+        st = int((0.15 + k * 0.72 + rng.uniform(-0.04, 0.04)) * sr)
+        n = int(0.35 * sr)
+        tt = np.arange(n) / sr
+        thud = np.sin(2 * np.pi * (70 + rng.uniform(-6, 6)) * tt) * np.exp(-tt * 28)
+        knock = lowpass(rng.standard_normal(n), 600, sr) * np.exp(-tt * 40) * 0.8
+        creak = bandpass(rng.standard_normal(n), 900, 1600, sr) * np.exp(-((tt - 0.12) / 0.06) ** 2) * (0.25 if k % 2 else 0.5)
+        out[st:st + n] += (thud + knock + creak) * (0.9 if k % 2 == 0 else 0.75)
+    write_wav(os.path.join(d, "passi.wav"), reverb(out * 0.8, sr, 0.25, 0.6), sr)
+    # vecchio telefono a campanello: due squilli
+    t = t_axis(4.2)
+    gate = ((t % 3.0) < 1.6).astype(float) * (np.sin(2 * np.pi * 20 * t) > 0)
+    ring = (np.sin(2 * np.pi * 1180 * t) + 0.6 * np.sin(2 * np.pi * 1520 * t) + 0.3 * np.sin(2 * np.pi * 2400 * t)) * gate
+    write_wav(os.path.join(d, "squillo.wav"), lowpass(ring, 4200, sr) * 0.45, sr)
+    # voce al telefono: sussurro filtrato come una cornetta
+    v = ghost_voice(2.4, [180, 150, 165, 120], ["o", "e", "a", "o"], sr, breath=0.5, wobble=0.04, rate=6)
+    write_wav(os.path.join(d, "voce_telefono.wav"), bandpass(np.tanh(v * 1.5), 350, 2800, sr) * 0.8, sr)
+    # radio: fruscio tra le stazioni (loop)
+    t = t_axis(3.0)
+    hiss = bandpass(rng.standard_normal(len(t)), 600, 5000, sr) * (0.55 + 0.45 * np.sin(2 * np.pi * 0.7 * t) ** 2)
+    whine = np.sin(2 * np.pi * (1200 + 300 * np.sin(2 * np.pi * 0.33 * t)) * t) * 0.05
+    write_wav(os.path.join(d, "radio_fruscio.wav"), (hiss + whine) * 0.35, sr)
+    # segnale di emergenza (tre toni lunghi e gelidi)
+    t = t_axis(5.5)
+    tone = np.zeros(len(t))
+    for k, f0 in enumerate([853, 960, 853]):
+        m = (t >= k * 1.7) & (t < k * 1.7 + 1.4)
+        tone += (np.sin(2 * np.pi * f0 * t) + 0.5 * np.sin(2 * np.pi * f0 * 1.5 * t)) * m
+    write_wav(os.path.join(d, "allerta.wav"), lowpass(tone, 3500, sr) * 0.4, sr)
+    print("inquietudini: 5")
+
+
 if __name__ == "__main__":
     build_voice()
     sfx()
@@ -795,3 +834,4 @@ if __name__ == "__main__":
     clock_sfx()
     decline_sfx()
     buildbuy_music()
+    creepy_sfx()

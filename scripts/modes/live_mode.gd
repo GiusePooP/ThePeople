@@ -104,7 +104,14 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 		if ad.has("requires_event") and (Game.director == null or Game.director.active_id() != ad.requires_event):
 			continue
 		acts.append(ad)
-	var labels: Array = acts.map(func(a): return a.label)
+	if f.def.has("garden"):
+		acts = Giardino.menu(f)
+	if f.def_id == "frigorifero" and not Cucina.has_spoiled():
+		acts = acts.filter(func(a): return a.id != "butta_cibo")
+	if f.def_id == "cestino":
+		var fill := int(f.get_meta("fill", 0))
+		acts = acts.map(func(a): return a.merged({"label": "Svuota il cestino (%d/%d)" % [fill, Cucina.BIN_SIZE]}, true))
+	var labels: Array = acts.map(func(a): return Cucina.shop_label() if a.get("expand", "") == "shop" else a.label)
 	var makers: Array = acts.map(func(ad): return func(): return SimAction.use(f, ad))
 	# la TV si può guardare anche seduti, se nella stessa stanza c'è un divano o una sedia
 	if f.has_screen() and f.def_id == "tv" and sim:
@@ -112,6 +119,10 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 		if seated:
 			labels.append(seated.label)
 			makers.append(func(): return Interazioni.tv_seat_action(lot, f, sim))
+	if f.def_id == "telefono" and Game.inquietudini and Game.inquietudini.is_ringing():
+		labels.push_front("Rispondi al telefono")
+		var ans := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "answer_ghost"}
+		makers.push_front(func(): return SimAction.use(f, ans))
 	if f.def_id == "telefono":
 		# si chiamano solo gli amici (vicini conosciuti), e solo se rispondono
 		var base: Dictionary = f.def.actions[0]

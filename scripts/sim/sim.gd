@@ -16,6 +16,7 @@ var current: SimAction = null
 var cell: Vector2i = Vector2i.ZERO
 var job: Dictionary = {}          # {"career": int, "level": int, "good": int, "bad": int}
 var at_work: bool = false
+var away_until: float = -1.0       # fuori casa a fare la spesa fino a questo minuto
 var leave_mood: float = 0.0
 var lot: Lot
 var is_fake: bool = false         # il sosia dell'evento "Il Sim sbagliato"
@@ -71,6 +72,9 @@ func setup(n: String, appearance: Dictionary, the_lot: Lot, start: Vector2i) -> 
 	add_child(body)
 	body.build(look)
 	_build_overlay()
+	# i Sim veri non compaiono nello specchio: lì c'è il loro riflesso (MirrorView)
+	body.set_layers(MirrorView.SIM_LAYER)
+	SimBody.apply_layers(self, MirrorView.SIM_LAYER)
 	_pitch = Lingua.voice_pitch(look, n)
 	teleport(start)
 
@@ -139,6 +143,21 @@ func enqueue(a: SimAction) -> bool:
 	if at_work:
 		Game.notify("%s è al lavoro fino alle 17:00." % sim_name)
 		return false
+	if a.kind == "use" and a.adef.has("expand"):
+		var list := _expand(a)
+		if list.is_empty():
+			return false
+		if not a.autonomous:
+			_drop_autonomous()
+		if queue.size() >= MAX_QUEUE:
+			if not a.autonomous:
+				Game.notify("La coda di %s è piena." % sim_name)
+			return false
+		for x in list:
+			x.autonomous = a.autonomous
+			queue.append(x)
+		queue_changed.emit()
+		return true
 	if not a.autonomous:
 		_drop_autonomous()
 	if queue.size() >= MAX_QUEUE:
@@ -148,6 +167,33 @@ func enqueue(a: SimAction) -> bool:
 	queue.append(a)
 	queue_changed.emit()
 	return true
+
+
+## Azioni composte: cucinare, buttare la spazzatura, uscire a fare la spesa.
+func _expand(a: SimAction) -> Array:
+	match str(a.adef.expand):
+		"meal":
+			return Cucina.meal_chain(self, a)
+		"trash_food":
+			return Cucina.trash_chain(self, a.furniture)
+		"empty_bin":
+			if int(a.furniture.get_meta("fill", 0)) <= 0:
+				Game.notify("Il cestino è già vuoto.")
+				return []
+			return Cucina.empty_bin_chain(self, a.furniture)
+		"shop":
+			return [Cucina.shop_action()]
+	return []
+
+
+## Toglie dalla coda le azioni collegate a quella che è saltata.
+func _drop_chain(a: SimAction) -> void:
+	if a == null or a.chain_id == 0:
+		return
+	var before := queue.size()
+	queue.assign(queue.filter(func(q): return q.chain_id != a.chain_id))
+	if before != queue.size():
+		queue_changed.emit()
 
 
 ## Gli ordini del giocatore hanno sempre la precedenza: le azioni scelte dal
@@ -176,6 +222,7 @@ func cancel(i: int) -> void:
 			if current.kind == "work":
 				Game.notify("%s ha rinunciato ad andare al lavoro." % sim_name)
 				register_missed_work()
+			_drop_chain(current)
 			_end()
 			return
 		i -= 1
@@ -215,6 +262,10 @@ func tick(dm: float) -> void:
 		return
 	_decay(dm)
 	if at_work:
+		if away_until >= 0.0 and Game.minutes >= away_until:
+			away_until = -1.0
+			at_work = false
+			Cucina.shop_return(self)
 		return
 	_update_action(dm)
 	_check_critical()
@@ -259,6 +310,9 @@ func _life(dm: float) -> void:
 	_life_t += dm
 	if _life_t >= 30.0 and not npc:
 		_life_t = 0.0
+		var hh := Game.hour_f()
+		if is_sleeping() and sanity < 40.0 and (hh >= 23.5 or hh < 4.5) and not is_fake and randf() < 0.08:
+			sleepwalk()
 		if wishes.size() < 3:
 			SimLife.refresh(self)
 		SimLife.check(self)
@@ -319,7 +373,7 @@ func _begin(a: SimAction) -> void:
 				_fail("%s adesso non può." % (t.sim_name if is_instance_valid(t) else "L'altro Sim"), a)
 				return
 			goals = lot.free_neighbors(t.cell)
-		"work":
+		"work", "shopping":
 			goals = [Lot.STOP_CELL]
 		"flee":
 			goals = [a.target_cell]
@@ -330,6 +384,8 @@ func _begin(a: SimAction) -> void:
 				return
 			goals = lot.free_neighbors(t.cell)
 			goals.append(t.cell)
+		"stare":
+			goals = [a.target_cell]
 		"collapse", "talk", "stunned", "eat_here":
 			_enter_do(a)
 			return
@@ -341,6 +397,8 @@ func _begin(a: SimAction) -> void:
 		return
 	a.state = "walk"
 	body.set_pose("walk")
+	if a.adef.has("carry"):
+		body.set_prop(str(a.adef.carry))   # porta qualcosa in mano mentre cammina
 
 
 ## Preferisce celle dove non c'è già un altro Sim (se possibile).
@@ -358,6 +416,7 @@ func _prefer_free(goals: Array) -> Array:
 func _fail(msg: String, a: SimAction) -> void:
 	if not a.autonomous:
 		Game.notify(msg)
+	_drop_chain(a)
 	_end()
 
 
@@ -382,7 +441,7 @@ func _walk(dm: float) -> void:
 		if _goals.is_empty() or not _plan(_goals):
 			_fail("%s non riesce più ad arrivarci." % sim_name, current)
 			return
-	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else 1.0)
+	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else (0.55 if current.sleepwalk else 1.0))
 	while dist > 0.0 and not _path.is_empty():
 		var tgt: Vector3 = _path[0]
 		var to := tgt - position
@@ -424,6 +483,12 @@ func _arrive() -> void:
 						Game.director.active.try_kill(self)
 				else:
 					Game.director.on_banish(self, target)
+		"shopping":
+			_end()
+			leave_for_shopping()
+		"stare":
+			_face(Lot.cell_center(a.extra_cell))
+			_enter_do(a)
 		"work":
 			a.state = "wait"
 			body.set_pose("stand")
@@ -469,6 +534,12 @@ func _arrive() -> void:
 func _enter_do(a: SimAction) -> void:
 	# telefonate: prima bisogna che qualcuno risponda
 	var sp: String = a.adef.get("special", "")
+	var cost := int(a.adef.get("food_cost", 0))
+	if cost > 0:
+		if Cucina.fresh_units() < cost:
+			_fail("Nel frigo non c'è più niente da mangiare." if not Cucina.has_spoiled() else "Nel frigo c'è solo roba andata a male.", a)
+			return
+		Cucina.take(cost)
 	if sp == "call_friend" or sp == "invite_friend":
 		if not _phone_call(a):
 			_end()
@@ -478,6 +549,10 @@ func _enter_do(a: SimAction) -> void:
 	a.elapsed = 0.0
 	body.set_pose(a.pose, float(a.adef.get("seat", 0.45)), float(a.adef.get("lie_h", 0.0)))
 	body.set_prop(str(a.adef.get("prop", "")))
+	if a.adef.has("table_plate"):
+		a.plate = lot.add_plate(a.adef.table_plate, true)
+	if a.adef.get("radio", false) and is_instance_valid(a.furniture):
+		Audio.sfx_at(a.furniture, a.furniture.global_position + Vector3(0, 0.6, 0), "radio_fruscio", -6.0)
 	if a.furniture and is_instance_valid(a.furniture):
 		a.furniture.set_active(true)
 		if a.pose == "lie" and a.furniture.has_blanket():
@@ -562,6 +637,13 @@ func _do(dm: float) -> void:
 			_painting_finished(f)
 			_finish()
 			return
+	if a.adef.get("radio", false) and a.elapsed >= float(a.stage) * 15.0:
+		a.stage += 1
+		var line: String = Inquietudini.radio_line()
+		if line == "":
+			Game.notify("Radio: solo fruscio, e sotto il fruscio qualcuno che respira.")
+		else:
+			Game.notify("Radio: «%s»" % Lang.t(line))
 	if a.adef.get("mirror_talk", false):
 		mirror_talk += dm
 		lose_sanity(0.06 * dm, "è impazzito parlando per ore con il proprio riflesso.")
@@ -598,6 +680,9 @@ func _finish() -> void:
 	if special == "job":
 		find_job()
 	elif special == "meal":
+		if a.adef.get("no_counter", false):
+			Game.notify("Senza un piano di lavoro %s ha cucinato alla meglio: il pasto sazia meno." % sim_name)
+		Cucina.bin_add(lot, self, 1)
 		_end()
 		queue.push_front(Interazioni.eat_action(lot, self, float(a.adef.get("meal", 1.5))))
 		queue_changed.emit()
@@ -619,6 +704,58 @@ func _finish() -> void:
 			Game.director.active.stop_clock(self)
 	elif special == "medicine":
 		_take_medicine()
+	elif special in ["water", "replant", "harvest", "harvest_sell"] and is_instance_valid(a.furniture):
+		var n := Giardino.on_special(self, a.furniture, special)
+		if n > 0:
+			var kind: String = Giardino.info(a.furniture).produce
+			var fridge: Furniture = null
+			for f in lot.furniture:
+				if f.def_id == "frigorifero" and not lot.access_cells_for(f).is_empty():
+					fridge = f
+			if fridge == null:
+				Cucina.add(kind, n)
+				Game.notify("%s ha raccolto %d porzioni (senza frigo, le tiene in dispensa)." % [sim_name, n])
+			else:
+				var store := {"id": "riponi", "label": "Metti il raccolto in frigo", "dur": 4.0, "fx": {}, "use": "near", "pose": "use",
+					"prop": "cesto", "carry": "cesto", "special": "store_harvest", "units": n, "produce": kind}
+				_end()
+				queue.push_front(SimAction.use(fridge, store, a.autonomous))
+				queue_changed.emit()
+				return
+	elif special == "store_harvest":
+		Cucina.add(str(a.adef.produce), int(a.adef.units))
+		Game.notify("%s ha messo in frigo %d porzioni dell'orto." % [sim_name, int(a.adef.units)])
+	elif special == "family_photo":
+		var gone := Game.family.filter(func(m): return Game.departed.has(m.name))
+		if gone.is_empty():
+			add_mood(6.0, 240.0)
+		else:
+			var m: Dictionary = gone.pick_random()
+			Game.notify("Nella foto, la faccia di %s è graffiata via. Nessuno in casa ricorda di averlo fatto." % m.name)
+			lose_sanity(3.0, "")
+	elif special == "answer_ghost":
+		if Game.inquietudini:
+			Game.inquietudini.answer(self)
+	elif special == "pantry":
+		Game.pantry_requested.emit()
+	elif special == "take_rotten":
+		var n := Cucina.throw_spoiled()
+		if n > 0:
+			SimLife.deed(self, "use", "spazzatura")
+		Cucina.refresh_stink(lot)
+		_end()
+		if not queue.is_empty() and queue[0].chain_id == a.chain_id and a.chain_id != 0:
+			body.set_prop("sacchetto")
+		return
+	elif special == "bin_out":
+		if is_instance_valid(a.furniture):
+			a.furniture.set_meta("fill", 0)
+		Cucina.refresh_stink(lot)
+	elif special == "drop_trash":
+		if is_instance_valid(a.furniture) and a.furniture.def_id == "cestino":
+			Cucina.bin_add(lot, self, 1, a.furniture)
+	elif special == "order_food":
+		Cucina.order(self)
 	elif special == "pay_bills":
 		Interazioni.pay_bills(self)
 	elif special == "newspaper":
@@ -645,7 +782,12 @@ func _end() -> void:
 	if a == null:
 		return
 	current = null
-	if a.adef.get("leave_plate", false) and a.state == "do" and a.elapsed > 2.0:
+	if a.adef.has("table_plate") and is_instance_valid(a.plate):
+		if a.elapsed > 2.0:
+			lot.set_plate_food(a.plate, false)   # resta il piatto sporco sul tavolo
+		else:
+			lot.remove_plate(a.plate)
+	elif a.adef.get("leave_plate", false) and a.state == "do" and a.elapsed > 2.0:
 		lot.add_plate(lot.plate_spot(global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.5))
 	if a.furniture and is_instance_valid(a.furniture) and a.furniture.occupants().has(self):
 		a.furniture.release(self)
@@ -738,6 +880,18 @@ func board_car() -> void:
 	queue.clear()
 	at_work = true
 	visible = false
+	queue_changed.emit()
+
+
+## Esce a piedi a fare la spesa: sparisce per circa un'ora.
+func leave_for_shopping() -> void:
+	if Game.society() >= 0.5 and not Game.spend(Cucina.SHOP_PRICE):
+		return
+	speak("shop", 6.0)
+	queue.clear()
+	at_work = true
+	visible = false
+	away_until = Game.minutes + Cucina.SHOP_TIME * randf_range(0.85, 1.3)
 	queue_changed.emit()
 
 
@@ -966,6 +1120,7 @@ func die(cause: String) -> void:
 	queue.clear()
 	dead = true
 	Game.sims.erase(self)
+	_mark_departed()
 	Game.notify("%s %s" % [sim_name, cause])
 	Game.sim_died.emit(sim_name, cause)
 	lot.place_gravestone(cell, sim_name)
@@ -991,12 +1146,58 @@ func vanish(with_grave: bool = false) -> void:
 	queue.clear()
 	dead = true
 	Game.sims.erase(self)
+	_mark_departed()
 	if with_grave:
 		lot.place_gravestone(cell, sim_name)
 	var tw := create_tween()
 	tw.tween_property(self, "scale", Vector3(0.05, 1.6, 0.05), 0.6)
 	tw.tween_callback(queue_free)
 	Game.sim_removed.emit(self)
+
+
+## Sonnambulo (mente fragile, di notte): vaga per casa, a volte si ferma a
+## fissare la porta d'ingresso, poi torna a letto come se niente fosse.
+func sleepwalk() -> void:
+	if current == null or not is_instance_valid(current.furniture):
+		return
+	var bed: Furniture = current.furniture
+	var bed_ad: Dictionary = current.adef
+	_end()
+	queue.clear()
+	var cells: Array = lot.floors.keys().filter(func(c): return lot.is_walkable(c))
+	var cid := randi()
+	var plan: Array = []
+	for i in randi_range(2, 4):
+		if cells.is_empty():
+			break
+		var g := SimAction.goto(cells.pick_random())
+		g.label = "Cammina nel sonno"
+		plan.append(g)
+	if randf() < 0.55:
+		var door: Array = lot.front_door()
+		var st := SimAction.new()
+		st.kind = "stare"
+		st.label = "Fissa la porta d'ingresso"
+		st.target_cell = door[1]
+		st.extra_cell = door[0]
+		st.dur = randf_range(15.0, 30.0)
+		st.pose = "stand"
+		plan.append(st)
+	plan.append(SimAction.use(bed, bed_ad))
+	for a in plan:
+		a.chain_id = cid
+		a.sleepwalk = true
+		queue.append(a)
+	speak("sleepwalk", 8.0)
+	queue_changed.emit()
+	SimLife.remember(self, "Si è svegliato con i piedi sporchi. Non ricorda di essersi alzato.", false)
+
+
+func _mark_departed() -> void:
+	if npc or is_fake or Game.departed.has(sim_name):
+		return
+	Game.departed.append(sim_name)
+	Game.family_changed.emit()
 
 
 func make_fake() -> void:
@@ -1155,7 +1356,7 @@ func _chatter(delta: float) -> void:
 
 func serialize() -> Dictionary:
 	return {"name": sim_name, "look": SimLook.to_save(look), "needs": needs.duplicate(), "cell": [cell.x, cell.y],
-		"job": job.duplicate(), "at_work": at_work, "leave_mood": leave_mood, "is_fake": is_fake,
+		"job": job.duplicate(), "at_work": at_work, "away_until": away_until, "leave_mood": leave_mood, "is_fake": is_fake,
 		"sanity": sanity, "skills": skills.duplicate(), "wishes": wishes.duplicate(true), "fears": fears.duplicate(true),
 		"memories": memories.duplicate(true), "stats": stats.duplicate(), "mood_mods": mood_mods.duplicate(true),
 		"med_log": med_log.duplicate()}
@@ -1172,6 +1373,7 @@ func apply_saved(d: Dictionary) -> void:
 	if not j.is_empty():
 		job = {"career": int(j.career), "level": int(j.level), "good": int(j.good), "bad": int(j.bad)}
 	at_work = d.get("at_work", false)
+	away_until = float(d.get("away_until", -1.0))
 	sanity = float(d.get("sanity", 100.0))
 	for k in d.get("skills", {}):
 		skills[k] = float(d.skills[k])

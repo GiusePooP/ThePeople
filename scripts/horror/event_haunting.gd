@@ -42,6 +42,8 @@ func start(resume_until: float = -1.0) -> void:
 	id = "haunting"
 	title = "Casa infestata"
 	ends_at = resume_until if resume_until > 0.0 else Game.minutes + DURATION
+	if resume_until <= 0.0:
+		Cucina.spoil(0.5, false)    # il fantasma fa andare a male il cibo prima del tempo
 	# mai oltre l'alba
 	var dawn := floorf(Game.minutes / 1440.0) * 1440.0 + DAWN
 	if dawn <= Game.minutes:

@@ -21,6 +21,43 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.8.2: cibo vero, orto e inquietudini
+
+**Cibo, spesa e rifiuti**
+- Il **frigo è una dispensa vera**: ogni scorta ha quantità e scadenza e marcisce per conto suo (la spesa dura circa 5 giorni, frutta e verdura dell'orto un po' meno). "Controlla le provviste" mostra cosa c'è, quanto manca alla scadenza e cosa è andato a male (in rosso). Si usa sempre prima quello che scade prima.
+- Mangiare consuma le provviste: spuntino 1 porzione, pasto veloce 2, pasto completo 3. Col frigo vuoto non si mangia.
+- **Cucinare come in The Sims**: si prendono gli ingredienti dal frigo, si tagliano sul tagliere del piano di lavoro, si cuociono in padella sul fornello (mestolo che gira nella padella), si impiatta e si mangia. Il fornello non funziona più "da solo". Senza piano di lavoro si salta il tagliere, ma il pasto sazia meno (con un avviso).
+- **Dove si mangia**: prima le sedie al tavolo da pranzo (il piatto va sul tavolo), poi le sedie a una scrivania o la sedia del computer, poi qualsiasi posto a sedere, infine in piedi.
+- **Spesa**: al telefono o al computer (arriva dopo un paio d'ore) oppure a piedi, "Comprare provviste": il Sim esce per circa un'ora. Durante l'apocalisse diventa "Cercare provviste": è gratis, ma si torna con poco o niente, e c'è una piccola probabilità (meno dell'1% all'inizio, fino al 5%, di più con la mente fragile) di non tornare. Alla fine telefono e computer non servono più.
+- Il cibo marcio fa **puzzare il frigo** (fili verdastri e mosche) e abbassa l'ambiente: "Butta il cibo andato a male" lo porta nella nuova **pattumiera da cucina** o nel **cassonetto** in strada (c'è sempre, come in The Sims). La pattumiera si riempie a ogni pasto e va svuotata nel cassonetto; piena, puzza.
+- Fantasma e Signor Mezzanotte fanno andare a male il cibo; lo skinwalker apre il frigo e mangia con le mani.
+- Piatti e pozzanghere non sfarfallano più col pavimento.
+
+**Orto e giardino** (Costruisci → Giardino)
+- Alberi da frutto (melo, ciliegio) e decorativi (quercia, abete): solo all'aperto, non si annaffiano e non muoiono.
+- Ortaggi (pomodori, zucchine, lattuga), piante (cespuglio, felce) e fiori (rose, girasoli, tulipani): vanno annaffiati spesso, altrimenti seccano; una pianta secca si sostituisce pagando.
+- Dopo circa una settimana alberi da frutto e ortaggi danno il primo raccolto, poi a intervalli. Il raccolto si porta in frigo (il Sim lo porta nel cesto) oppure si vende.
+- Piante e fiori trascinati su un pavimento diventano **piante in vaso**; sul prato tornano normali (tenendo premuto Shift restano in vaso anche fuori).
+- Nuova abilità **Giardinaggio**: raccolti più abbondanti.
+
+**Inquietudini**
+- Con la mente a pezzi, passando sui pulsanti della pausa il Sim parla: «Salvami, ti prego.» «Non spegnere. Fa buio.»
+- Alle 3 di notte (quelle vere) i Sim se ne accorgono, e il fantasma è più probabile.
+- Lasciando il gioco in pausa troppo a lungo, i Sim si girano lentamente verso di te. Quando riprendi, tornano come se niente fosse.
+- Per un solo fotogramma: figure nere, o il mostro dell'ultimo evento.
+- Le barre dei bisogni mentono, quando la mente cede (e si vede che qualcosa non va).
+- Nella lista della famiglia il nome di chi è morto si sfalda.
+- Notifiche di nessuno, che spariscono subito.
+- Nel catalogo c'è una **bara**: §0, già pagata. Alla fine dell'apocalisse non si compra più niente.
+- La **foto di famiglia** ritrae proprio la tua famiglia; quando qualcuno muore, la sua faccia viene graffiata via.
+- Sonnambulismo, passi in casa quando tutti sono fermi, il telefono che squilla da solo con la voce di un vicino che non risponde più da giorni.
+- Lo **specchio riflette davvero**; con la mente fragile, a volte il riflesso resta fermo e gira solo la testa per seguirti.
+- La musica di Compra e Costruisci si guasta col declino: rallenta, si stona, salta.
+- La **radio** dello stereo: chiacchiere, poi notizie sempre più strane, poi il segnale d'emergenza. Dopo, i **lampioni** della strada si spengono per sempre.
+- Ricaricando dopo una morte, a volte c'è un dettaglio in più che prima non c'era.
+
+**Altro**: mestolo orientato bene, scarpe più arrotondate.
+
 ## Novità della versione 0.8.1: il mondo che crolla, skinwalker, quadri e Signor Mezzanotte
 
 - **Casa infestata** più breve: arriva solo di notte (se capita di giorno aspetta la mezzanotte), dura al massimo 3 ore e se ne va prima dell'alba; la donna pallida logora meno chi le sta vicino.
@@ -239,6 +276,11 @@ scripts/modes/*.gd          input delle modalità Vivi, Compra, Costruisci
 scripts/ui/*.gd             interfaccia, tema, icone del catalogo
 scripts/camera/camera_rig.gd telecamera orbitale
 scripts/horror/horror_director.gd  regista dell'orrore: tensione, piccoli eventi, programmazione
+scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
+scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
+scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi
+scripts/world/mirror_view.gd       specchi che riflettono (e riflessi che smettono di imitare)
+scripts/world/foto_famiglia.gd     la foto di famiglia disegnata a pixel
 scripts/horror/event_*.gd    i quattro eventi maggiori
 scripts/horror/entities.gd   modelli di figure nere, alieni, fantasma, astronave
 scripts/horror/horror_entity.gd  movimento delle presenze

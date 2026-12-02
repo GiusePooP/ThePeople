@@ -12,6 +12,8 @@ var _tweens: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _cache: Dictionary = {}
 var _last_hover := 0
+var _mode_track := false               # sta suonando la musica di Compra/Costruisci
+var _decay_t := 0.0
 
 
 func _ready() -> void:
@@ -41,6 +43,29 @@ func _ready() -> void:
 		p.bus = "Effetti"
 		add_child(p)
 		_pool.append(p)
+
+
+## Col declino del mondo la musica di Compra e Costruisci si guasta: rallenta,
+## si stona, salta come un nastro rovinato.
+func _process(delta: float) -> void:
+	if not _mode_track or not _music.playing:
+		return
+	var k := 1.0 - Game.society()
+	if k <= 0.0:
+		_music.pitch_scale = 1.0
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	_music.pitch_scale = maxf(0.5, 1.0 - k * 0.2 + sin(t * 0.9) * k * 0.03 + sin(t * 5.3) * k * k * 0.012)
+	_decay_t += delta
+	if _decay_t < 0.5:
+		return
+	_decay_t = 0.0
+	if randf() < k * k * 0.12:
+		var pos := _music.get_playback_position()
+		if randf() < 0.7:
+			_music.seek(maxf(0.0, pos - randf_range(0.08, 0.35)))   # il nastro salta indietro
+		else:
+			_music.seek(pos + randf_range(0.2, 0.8))                # o in avanti
 
 
 ## Volume di un bus da 0 a 1 (1 = livello di mixaggio previsto).
@@ -124,6 +149,10 @@ func hook(b: BaseButton, press_sound: String = "ui_click") -> void:
 ## Cambia brano con una dissolvenza incrociata: il vecchio sfuma mentre il
 ## nuovo entra. Mai due brani a volume pieno insieme, mai stacchi netti.
 func play_music(path: String, fade: float = 2.0) -> void:
+	if not path.contains("compra") and not path.contains("costruisci"):
+		_mode_track = false
+		_music.pitch_scale = 1.0
+		_music_b.pitch_scale = 1.0
 	var s = load(path)
 	if s == null:
 		return
@@ -147,6 +176,7 @@ func play_music(path: String, fade: float = 2.0) -> void:
 ## Musica della modalità di gioco: Compra e Costruisci hanno la loro, in Vivi
 ## c'è solo il suono del mondo (le musiche sfumano l'una nell'altra).
 func mode_music(mode: String, fade: float = 2.0) -> void:
+	_mode_track = mode in ["buy", "build"]
 	match mode:
 		"buy":
 			play_music("res://assets/audio/musica/compra.ogg", fade)

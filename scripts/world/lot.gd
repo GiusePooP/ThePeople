@@ -26,6 +26,7 @@ var puddles: Dictionary = {}     # Vector2i -> MeshInstance3D
 var plates: Array[Node3D] = []   # piatti sporchi lasciati in giro
 var papers: Array[Node3D] = []   # giornali sul prato
 const MAILBOX_CELL := Vector2i(10, 19)
+const DUMPSTER_CELL := Vector2i(17, 19)
 var _room_cache: Dictionary = {}
 var _room_version := -1
 var wall_mode: String = "cut"   # "up" alti, "cut" tagliati verso la telecamera, "down" bassi
@@ -269,6 +270,10 @@ func placement_error(id: String, a: Vector2i, r: int, ignore: Furniture = null) 
 			var n: Vector2i = c + d
 			if cells.has(n) and walls.has(edge_between(c, n)):
 				return "Attraversa un muro"
+	if Giardino.is_tree(id):
+		for c in cells:
+			if floors.has(c) or room_of(c) != room_of(STOP_CELL):
+				return "Gli alberi si piantano solo all'aperto"
 	return ""
 
 
@@ -335,6 +340,9 @@ func ambience_score() -> float:
 	s -= puddles.size() * 25.0
 	s -= plates.size() * 6.0
 	s -= maxf(0.0, papers.size() - 1.0) * 4.0
+	for f in furniture:
+		if f.has_stink():
+			s -= 22.0
 	return clampf(s, 0.0, 100.0)
 
 
@@ -425,20 +433,35 @@ func room_of(c: Vector2i) -> int:
 
 # --- piatti sporchi ---------------------------------------------------------
 
-func add_plate(pos: Vector3) -> Node3D:
+func add_plate(pos: Vector3, full: bool = false) -> Node3D:
 	var n := Node3D.new()
 	n.position = pos
 	var plate := MeshInstance3D.new()
 	plate.mesh = HorrorEntity.cyl(0.13, 0.11, 0.025, 12)
-	plate.material_override = Ps1.mat(Color("#e8e4dc"))
+	plate.material_override = pulled_mat(Color("#e8e4dc"))
 	n.add_child(plate)
+	var crumbs := Node3D.new()
+	crumbs.name = "Briciole"
+	n.add_child(crumbs)
 	for i in 3:
 		var crumb := MeshInstance3D.new()
 		crumb.mesh = HorrorEntity.sphere(0.02)
-		crumb.material_override = Ps1.mat(Color("#6b5a3a"))
+		crumb.material_override = pulled_mat(Color("#6b5a3a"))
 		crumb.position = Vector3(randf_range(-0.06, 0.06), 0.02, randf_range(-0.06, 0.06))
 		crumb.scale = Vector3(1, 0.5, 1)
-		n.add_child(crumb)
+		crumbs.add_child(crumb)
+	var food := Node3D.new()
+	food.name = "Cibo"
+	n.add_child(food)
+	for i in 4:
+		var bit := MeshInstance3D.new()
+		bit.mesh = HorrorEntity.sphere(0.045)
+		bit.material_override = pulled_mat([Color("#c9472d"), Color("#e8c84a"), Color("#5aa84a"), Color("#b07a45")][i])
+		bit.position = Vector3(randf_range(-0.05, 0.05), 0.03, randf_range(-0.05, 0.05))
+		bit.scale = Vector3(1, 0.55, 1)
+		food.add_child(bit)
+	crumbs.visible = not full
+	food.visible = full
 	var body := StaticBody3D.new()
 	body.collision_layer = Furniture.LAYER_FURNITURE
 	body.collision_mask = 0
@@ -450,8 +473,39 @@ func add_plate(pos: Vector3) -> Node3D:
 	body.add_child(cs)
 	n.add_child(body)
 	_puddle_root.add_child(n)
-	plates.append(n)
+	if not full:
+		plates.append(n)
+	else:
+		body.collision_layer = 0   # mentre si mangia non si può "lavare"
 	return n
+
+
+## Il piatto pieno diventa sporco: briciole, e va lavato.
+func set_plate_food(n: Node3D, full: bool) -> void:
+	if not is_instance_valid(n):
+		return
+	n.get_node("Cibo").visible = full
+	n.get_node("Briciole").visible = not full
+	for c in n.get_children():
+		if c is StaticBody3D:
+			c.collision_layer = 0 if full else Furniture.LAYER_FURNITURE
+	if not full and not plates.has(n):
+		plates.append(n)
+		_mark_changed()
+
+
+## Materiale PS1 "tirato" verso la telecamera: piatti e pozzanghere non
+## sfarfallano più col pavimento.
+var _pulled: Dictionary = {}
+
+
+func pulled_mat(c: Color) -> ShaderMaterial:
+	var k := c.to_html()
+	if not _pulled.has(k):
+		var m: ShaderMaterial = Ps1.mat(c).duplicate()
+		m.set_shader_parameter("depth_pull", 0.008)
+		_pulled[k] = m
+	return _pulled[k]
 
 
 ## Giornale arrotolato lanciato dal ragazzo dei giornali.
@@ -499,7 +553,7 @@ func remove_plate(n: Node3D) -> void:
 
 ## Dove si appoggia un piatto: sul tavolo o piano più vicino, altrimenti per terra.
 func plate_spot(near: Vector3) -> Vector3:
-	var best := Vector3(near.x, 0.03, near.z)
+	var best := Vector3(near.x, 0.038, near.z)
 	var bd := 1.8
 	for f in furniture:
 		if f.def_id in ["tavolo", "piano_cucina", "computer"]:
@@ -531,6 +585,17 @@ func ensure_mailbox() -> void:
 	place_furniture("cassetta_posta", MAILBOX_CELL, 2)
 
 
+## Il cassonetto in strada c'è sempre, come in The Sims.
+func ensure_dumpster() -> void:
+	for f in furniture:
+		if f.def_id == "cassonetto":
+			return
+	for c in [DUMPSTER_CELL, DUMPSTER_CELL + Vector2i(1, 0), DUMPSTER_CELL + Vector2i(2, 0)]:
+		if not occupied.has(c):
+			place_furniture("cassonetto", c, 2)
+			return
+
+
 # --- pozzanghere -------------------------------------------------------------
 
 func add_puddle(c: Vector2i) -> void:
@@ -542,10 +607,9 @@ func add_puddle(c: Vector2i) -> void:
 	m.bottom_radius = 0.42
 	m.height = 0.01
 	mi.mesh = m
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.93, 0.82, 0.25, 0.8)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.05
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/puddle.gdshader")
+	mat.set_shader_parameter("albedo", Color(0.93, 0.82, 0.25, 0.8))
 	mi.material_override = mat
 	mi.position = cell_center(c) + Vector3(0, 0.035, 0)
 	mi.scale = Vector3(1.0, 1.0, 0.7)
@@ -846,11 +910,14 @@ func deserialize(d: Dictionary) -> void:
 				fu.set_label(str(f[4]))
 			if f.size() > 5 and f[5] is Dictionary and not f[5].is_empty():
 				fu.set_painting(f[5])
+			if f.size() > 6 and f[6] is Dictionary:
+				fu.apply_state(f[6])
 	for p in d.get("puddles", []):
 		add_puddle(Vector2i(int(p[0]), int(p[1])))
 	for p in d.get("plates", []):
 		add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])))
 	ensure_mailbox()
+	ensure_dumpster()
 	_mark_changed()
 
 
@@ -895,5 +962,7 @@ func build_starter_house() -> void:
 	place_furniture("telefono", Vector2i(15, 11), 2)
 	place_furniture("lampada", Vector2i(6, 11), 0)
 	place_furniture("pianta", Vector2i(11, 11), 0)
+	place_furniture("foto_famiglia", Vector2i(14, 11), 2)
 	ensure_mailbox()
+	ensure_dumpster()
 	_mark_changed()

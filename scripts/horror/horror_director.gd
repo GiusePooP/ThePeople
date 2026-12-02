@@ -107,6 +107,8 @@ func on_hour(day: int, hour: int) -> void:
 	# piccole stranezze: più frequenti con la tensione e di notte
 	var night := hour >= 21 or hour < 6
 	var p := (0.02 + dread / 100.0 * 0.22) * (1.6 if night else 1.0)
+	if Inquietudini.late_night():
+		p *= 1.8      # alle tre di notte vere succede di più
 	if dread >= 8.0 and Game.minutes >= quiet_until and randf() < p:
 		minor_event()
 	# programmazione di un evento maggiore (mai prima della fine della pausa)
@@ -126,6 +128,8 @@ func _pick_major() -> String:
 	if left.is_empty():
 		used.clear()
 		left = MAJOR.filter(func(m): return m != last_event)   # mai lo stesso due volte di fila
+	if Inquietudini.late_night() and left.has("haunting") and randf() < 0.6:
+		return "haunting"
 	return left.pick_random()
 
 

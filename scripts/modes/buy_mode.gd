@@ -54,6 +54,12 @@ func exit() -> void:
 
 
 func hold(id: String) -> void:
+	if Catalog.DEFS[id].get("unbuyable", false):
+		Game.notify("È già stata pagata. Arriverà da sola, quando servirà.")
+		return
+	if not Giardino.IDS.has(id) and stores_closed():
+		Game.notify("Non consegna più nessuno. I negozi sono vuoti, i telefoni squillano a vuoto.")
+		return
 	_cancel_move()
 	_select(null)
 	holding_id = id
@@ -71,6 +77,9 @@ func cancel() -> void:
 
 func sell_selected() -> void:
 	if selected == null:
+		return
+	if selected.def_id in ["cassonetto", "cassetta_posta"]:
+		Game.notify("%s è del comune: non si può vendere." % selected.def.name)
 		return
 	var snap := history.snapshot()
 	var refund := int(selected.price() * SELL_RATE)
@@ -99,7 +108,7 @@ func undo() -> void:
 
 func _pick_up(f: Furniture, snap: Dictionary) -> void:
 	_select(null)
-	moving = {"id": f.def_id, "anchor": f.anchor, "rot": f.rot, "snap": snap}
+	moving = {"id": f.def_id, "anchor": f.anchor, "rot": f.rot, "snap": snap, "state": f.state_data()}
 	holding_id = f.def_id
 	rot = f.rot
 	lot.remove_furniture(f)
@@ -108,6 +117,8 @@ func _pick_up(f: Furniture, snap: Dictionary) -> void:
 
 
 func handle_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.keycode == KEY_SHIFT and _ghost and _ghost.def.has("garden"):
+		_update_ghost(_anchor, true)
 	if event.is_action_pressed("undo"):
 		undo()
 		return true
@@ -214,7 +225,8 @@ func _on_release(ev: InputEventMouseButton) -> void:
 		"place":
 			if not _dragging:
 				_track(ev.position)
-			_try_place(ev.shift_pressed)
+			# in Costruisci > Giardino si continua a piantare; Shift serve per il vaso
+			_try_place(ev.shift_pressed or Game.mode == "build")
 		"drag":
 			_track(ev.position)
 			if lot.placement_error(holding_id, _anchor, rot) == "":
@@ -283,6 +295,9 @@ func _update_ghost(a: Vector2i, force: bool = false) -> void:
 	_anchor = a
 	_ghost.set_placement(a, rot)
 	_ghost.visible = true
+	if _ghost.def.has("garden"):
+		_ghost.potted = pot_for(holding_id, a)
+		_ghost.update_plant()
 	var err := lot.placement_error(holding_id, a, rot)
 	var price := 0 if not moving.is_empty() else int(Catalog.DEFS[holding_id].price)
 	_ghost.set_ghost_valid(err == "" and Game.money >= price)
@@ -300,6 +315,12 @@ func _try_place(keep_holding: bool) -> void:
 			return
 	var f := lot.place_furniture(holding_id, _anchor, rot)
 	var was_move := not moving.is_empty()
+	if was_move:
+		f.apply_state(moving.get("state", {}))
+	if f.def.has("garden"):
+		Giardino.ensure(f)
+		f.potted = pot_for(f.def_id, _anchor)
+		f.update_plant()
 	moving = {}
 	history.push(snap)
 	if not keep_holding:
@@ -312,15 +333,29 @@ func _try_place(keep_holding: bool) -> void:
 	_refresh_hud()
 
 
+## Ultime fasi del declino: non si compra più niente.
+static func stores_closed() -> bool:
+	return Game.society() < 0.15
+
+
+## Piante e fiori: sul pavimento vanno in vaso, sul prato in terra
+## (con Shift premuto restano in vaso anche fuori). Gli alberi mai.
+func pot_for(id: String, a: Vector2i) -> bool:
+	if Giardino.is_tree(id):
+		return false
+	return lot.floors.has(a) or Input.is_key_pressed(KEY_SHIFT)
+
+
 func _cancel_move() -> void:
 	if moving.is_empty():
 		return
 	var id: String = moving.id
 	var a: Vector2i = moving.anchor
 	var r: int = moving.rot
+	var st: Dictionary = moving.get("state", {})
 	moving = {}
 	if lot.placement_error(id, a, r) == "":
-		lot.place_furniture(id, a, r)
+		lot.place_furniture(id, a, r).apply_state(st)
 	else:
 		# il posto originale non è più libero: rimborso pieno
 		Game.earn(int(Catalog.DEFS[id].price))

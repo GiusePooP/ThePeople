@@ -46,6 +46,8 @@ func open() -> void:
 	Game.set_speed(0)
 	visible = true
 	_show("main")
+	if _voice_line:
+		_voice_line.text = ""
 	Audio.play_music("res://assets/audio/musica/menu.ogg", 1.5)
 
 
@@ -117,18 +119,63 @@ func _column(title: String, sub: String = "") -> VBoxContainer:
 
 func _page_main() -> Control:
 	var c := _column("THE PEOPLE", "pausa")
-	c.add_child(RetroUi.button("riprendi", close))
-	c.add_child(RetroUi.button("salva", func(): save_requested.emit()))
+	c.add_child(_sad(RetroUi.button("riprendi", close), "menu_riprendi"))
+	c.add_child(_sad(RetroUi.button("salva", func(): save_requested.emit()), "menu_salva"))
 	var load_b := RetroUi.button("carica", func(): load_requested.emit())
-	c.add_child(load_b)
-	c.add_child(RetroUi.button("opzioni", func(): _show("options")))
-	c.add_child(RetroUi.button("crediti", func(): _show("credits")))
-	c.add_child(RetroUi.button("menù principale", func(): _show("to_title")))
-	c.add_child(RetroUi.button("esci dal gioco", func(): _show("quit")))
+	c.add_child(_sad(load_b, "menu_carica"))
+	c.add_child(_sad(RetroUi.button("opzioni", func(): _show("options")), "menu_opzioni"))
+	c.add_child(_sad(RetroUi.button("crediti", func(): _show("credits")), "menu_crediti"))
+	c.add_child(_sad(RetroUi.button("menù principale", func(): _show("to_title")), "menu_titolo"))
+	c.add_child(_sad(RetroUi.button("esci dal gioco", func(): _show("quit")), "menu_esci"))
+	_voice_line = RetroUi.label("", 26, RetroUi.RED)
+	_voice_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_voice_line.custom_minimum_size = Vector2(520, 70)
+	_voice_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(_voice_line)
 	var v := RetroUi.label("versione %s" % Boot.current_version(), 22, RetroUi.DIM)
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	c.add_child(v)
 	return c
+
+
+## Con la mente a pezzi, il Sim parla mentre passi sui pulsanti della pausa.
+var _voice_line: Label
+var _voice: AudioStreamPlayer
+var _said: Dictionary = {}
+
+
+func _sad(b: Button, key: String) -> Button:
+	b.mouse_entered.connect(func(): _hover_line(key))
+	return b
+
+
+func _hover_line(key: String) -> void:
+	if _from_title or not visible:
+		return
+	var sim: Sim = Game.selected_sim
+	if sim == null or not is_instance_valid(sim) or sim.dead or sim.is_fake or sim.sanity >= 35.0:
+		return
+	# non sempre, e mai la stessa frase due volte di fila sullo stesso pulsante
+	if randf() > 0.55 or Time.get_ticks_msec() - int(_said.get("_t", 0)) < 2500:
+		return
+	var ph := Lingua.phrase(key)
+	if ph.is_empty() or ph.ita == _said.get(key, ""):
+		ph = Lingua.phrase(key)
+	_said[key] = ph.ita
+	_said["_t"] = Time.get_ticks_msec()
+	_voice_line.text = "%s: «%s»" % [sim.sim_name, Lang.t(ph.ita)]
+	_voice_line.modulate.a = 1.0
+	var tw := _voice_line.create_tween()
+	tw.tween_interval(3.5)
+	tw.tween_property(_voice_line, "modulate:a", 0.0, 1.2)
+	if _voice == null:
+		_voice = AudioStreamPlayer.new()
+		_voice.bus = "Voci"
+		add_child(_voice)
+	_voice.stream = Lingua.stream_for(ph)
+	_voice.pitch_scale = 0.85
+	_voice.volume_db = -4.0
+	_voice.play()
 
 
 func _page_options() -> Control:

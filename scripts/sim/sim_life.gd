@@ -11,12 +11,14 @@ const SKILLS := [
 	{"id": "logica", "label": "Logica"},
 	{"id": "creativita", "label": "Creatività"},
 	{"id": "pulizia", "label": "Pulizia"},
+	{"id": "giardinaggio", "label": "Giardinaggio"},
 ]
 const MAX_SKILL := 10.0
 const MAX_MEMORIES := 40
 const STAT_LABELS := {
 	"pasti": "Pasti cucinati", "giornali": "Giornali letti", "lavoro": "Giornate di lavoro",
 	"spaventi": "Spaventi presi", "eventi": "Eventi sopravvissuti", "desideri": "Desideri realizzati",
+	"raccolti": "Raccolti dell'orto",
 }
 
 ## Desideri possibili: [id, testo, condizione (Callable sim -> bool) facoltativa].
@@ -27,6 +29,7 @@ const USE_WISHES := {
 	"chiama": "Sentire un amico al telefono", "dipingi": "Dipingere un quadro", "scacchi": "Fare una partita a scacchi",
 	"pesi": "Allenarsi coi pesi", "suona": "Suonare il pianoforte", "ripara": "Aggiustare qualcosa al banco da lavoro",
 	"leggi": "Leggere un libro", "guarda": "Guardare la TV",
+	"annaffia": "Curare l'orto", "raccogli": "Raccogliere i frutti dell'orto",
 }
 const FEARS := {
 	"ghost": "Vedere un fantasma", "shadow": "Restare al buio con qualcuno là fuori", "alien": "Essere rapito dagli alieni",

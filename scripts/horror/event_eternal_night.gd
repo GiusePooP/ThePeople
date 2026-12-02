@@ -20,6 +20,8 @@ func start(resume_until: float = -1.0) -> void:
 	id = "eternal_night"
 	title = "Notte eterna"
 	ends_at = resume_until if resume_until > 0.0 else Game.minutes + DURATION
+	if resume_until <= 0.0:
+		Giardino.wither(lot, 0.3)   # senza sole le piante non durano
 	director.forced_night = true
 	Game.clock_glitch = true
 	_blackout_at = Game.minutes + randf_range(240.0, 420.0)

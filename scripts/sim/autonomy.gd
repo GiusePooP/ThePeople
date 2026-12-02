@@ -18,6 +18,12 @@ static func choose(sim: Sim) -> void:
 				continue
 			if ad.get("special", "") not in ["", "meal"]:
 				continue
+			if ad.has("food_cost") and Cucina.fresh_units() < int(ad.food_cost):
+				continue
+			if ad.get("expand", "") == "meal" and Cucina.fresh_units() < int(Cucina.COST.get(ad.get("chain", ""), 1)):
+				continue
+			if ad.has("expand") and ad.expand != "meal":
+				continue
 			var s := _score(sim, ad.get("score_fx", ad.fx))
 			if s <= 0.0:
 				continue
@@ -50,6 +56,21 @@ static func choose(sim: Sim) -> void:
 		best = SimAction.clean(c, true)
 	if best == null and not sim.lot.plates.is_empty() and randf() < 0.6:
 		best = SimAction.wash(sim.lot.plates[0], true)
+	# cibo marcio nel frigo, pattumiera piena: se ne occupa chi è libero
+	if best == null and randf() < 0.35:
+		for f in sim.lot.furniture:
+			if f.def_id == "frigorifero" and Cucina.has_spoiled():
+				for x in Cucina.trash_chain(sim, f):
+					x.autonomous = true
+					sim.queue.append(x)
+				sim.queue_changed.emit()
+				return
+			if f.def_id == "cestino" and int(f.get_meta("fill", 0)) >= Cucina.BIN_SIZE:
+				for x in Cucina.empty_bin_chain(sim, f):
+					x.autonomous = true
+					sim.queue.append(x)
+				sim.queue_changed.emit()
+				return
 
 	if best:
 		sim.enqueue(best)

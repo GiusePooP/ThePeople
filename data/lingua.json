@@ -702,6 +702,106 @@
     "pop": "sula, dina!",
     "ita": "Il giornale di oggi!"
    }
+  ],
+  "shop": [
+   {
+    "pop": "vo nam! sulabo!",
+    "ita": "Vado a prendere da mangiare! Ciao!"
+   },
+   {
+    "pop": "loz... nam... vo.",
+    "ita": "Esco a cercare qualcosa da mangiare."
+   }
+  ],
+  "late": [
+   {
+    "pop": "nosh... ti loz... da?",
+    "ita": "È tardi anche lì, vero?"
+   }
+  ],
+  "sleepwalk": [
+   {
+    "pop": "mm... loz... loz...",
+    "ita": "Fuori... fuori..."
+   },
+   {
+    "pop": "mm... ki... loz?",
+    "ita": "Chi c'è... là fuori?"
+   }
+  ],
+  "menu_riprendi": [
+   {
+    "pop": "loz... nub...",
+    "ita": "Devo proprio tornare là dentro?"
+   },
+   {
+    "pop": "mm... ke... ke.",
+    "ita": "Ancora un minuto qui. Solo uno."
+   }
+  ],
+  "menu_salva": [
+   {
+    "pop": "valo mi... valo.",
+    "ita": "Salvami, ti prego."
+   },
+   {
+    "pop": "ti... amu... mi?",
+    "ita": "Ricordati di me così."
+   },
+   {
+    "pop": "mi ke... dina... dina?",
+    "ita": "Se salvi, resto qui per sempre?"
+   }
+  ],
+  "menu_carica": [
+   {
+    "pop": "nub! nub... valo.",
+    "ita": "Ti prego, no. Non di nuovo."
+   },
+   {
+    "pop": "kome... dina... dina...",
+    "ita": "Quante volte l'ho già vissuto?"
+   },
+   {
+    "pop": "mm... dina... dina...",
+    "ita": "Ricomincia sempre tutto da capo."
+   }
+  ],
+  "menu_opzioni": [
+   {
+    "pop": "ti kesh... nub mi.",
+    "ita": "Puoi cambiare tutto. Tranne questo."
+   },
+   {
+    "pop": "lumi... nub. nosh.",
+    "ita": "Spegni le luci, almeno."
+   }
+  ],
+  "menu_crediti": [
+   {
+    "pop": "ki? ki nos...?",
+    "ita": "Chi ci ha fatto questo?"
+   }
+  ],
+  "menu_titolo": [
+   {
+    "pop": "nub mora mi... ke.",
+    "ita": "Non lasciarmi qui da solo."
+   },
+   {
+    "pop": "ti vo?",
+    "ita": "Te ne vai?"
+   }
+  ],
+  "menu_esci": [
+   {
+    "pop": "ti sulabo... mi loz?",
+    "ita": "Quando chiudi... dove vado io?"
+   },
+   {
+    "pop": "nub! nosh... tema.",
+    "ita": "Non spegnere. Fa buio."
+   }
   ]
  }
 }

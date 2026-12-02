@@ -34,7 +34,7 @@ func morning() -> void:
 
 
 func evening() -> void:
-	_passengers = Game.sims.filter(func(s): return s.at_work)
+	_passengers = Game.sims.filter(func(s): return s.at_work and s.away_until < 0.0)
 	if _passengers.is_empty():
 		return
 	position = Vector3(START_X, 0, ROAD_Z)

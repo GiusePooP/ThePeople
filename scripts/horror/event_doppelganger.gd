@@ -199,6 +199,11 @@ func _make_mess(angry: bool) -> void:
 			lot.add_puddle(c)
 	if randf() < 0.5:
 		lot.add_plate(lot.plate_spot(fake.position))
+	# mangia dal frigo: ha sempre fame, ma non ingrassa mai
+	if Cucina.fresh_units() > 0 and randf() < 0.6:
+		var eaten := Cucina.take(randi_range(2, 5) * (2 if angry else 1))
+		if eaten > 0:
+			Game.notify("Il frigo è aperto. %s ha mangiato %d porzioni con le mani, in piedi, al buio." % [copied, eaten])
 	Game.notify("%s ha rovesciato qualcosa per terra e ha lasciato il piatto sporco in giro. Sorride." % copied if not angry else "%s sta mettendo a soqquadro la casa." % copied)
 
 

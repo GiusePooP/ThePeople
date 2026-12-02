@@ -164,7 +164,29 @@ func price() -> int:
 
 
 func serialize() -> Array:
-	return [def_id, anchor.x, anchor.y, rot, label_text, painting.duplicate()]
+	return [def_id, anchor.x, anchor.y, rot, label_text, painting.duplicate(), state_data()]
+
+
+## Stato extra salvato con l'oggetto (pattumiera, piante dell'orto...).
+func state_data() -> Dictionary:
+	var d := {}
+	if has_meta("fill"):
+		d.fill = int(get_meta("fill"))
+	if not plant.is_empty():
+		d.plant = plant.duplicate()
+	if potted:
+		d.pot = true
+	return d
+
+
+func apply_state(d: Dictionary) -> void:
+	if d.has("fill"):
+		set_meta("fill", int(d.fill))
+	if d.has("plant"):
+		plant = d.plant.duplicate()
+	potted = bool(d.get("pot", false))
+	if def.has("garden"):
+		update_plant()
 
 
 # --- quadro sul cavalletto -----------------------------------------------------
@@ -330,7 +352,84 @@ func show_front(on: bool) -> void:
 var _swing: Array = []
 
 
+## Orto e giardino: stato della pianta (vedi Giardino) e vaso.
+var plant: Dictionary = {}
+var _photo_mat: StandardMaterial3D
+var potted: bool = false
+
+
+func get_meshes() -> Array[MeshInstance3D]:
+	return _meshes
+
+
+func update_plant() -> void:
+	Giardino.refresh_visual(self)
+
+
+## Puzza (frigo con cibo marcio, pattumiera piena): fili verdastri che salgono.
+var _stink: Node3D = null
+
+
+func set_stink(on: bool) -> void:
+	if on == (_stink != null):
+		return
+	if not on:
+		_stink.queue_free()
+		_stink = null
+		return
+	_stink = Node3D.new()
+	add_child(_stink)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.62, 0.78, 0.18, 0.6)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in 7:
+		var w := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.09, 0.42)
+		w.mesh = q
+		w.material_override = mat
+		w.position = Vector3(randf_range(-0.3, 0.3), def.height * 0.6, randf_range(0.1, 0.45))
+		w.set_meta("ph", randf() * TAU)
+		w.set_meta("x", w.position.x)
+		_stink.add_child(w)
+	# mosche che ronzano intorno
+	var fly := StandardMaterial3D.new()
+	fly.albedo_color = Color(0.05, 0.05, 0.05)
+	fly.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 4:
+		var m := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.025
+		sm.height = 0.05
+		sm.radial_segments = 4
+		sm.rings = 2
+		m.mesh = sm
+		m.material_override = fly
+		m.set_meta("fly", randf() * TAU)
+		_stink.add_child(m)
+
+
+func has_stink() -> bool:
+	return _stink != null
+
+
 func _process(delta: float) -> void:
+	if _stink:
+		var t := Time.get_ticks_msec() / 1000.0
+		for w in _stink.get_children():
+			if w.has_meta("fly"):
+				var fp: float = w.get_meta("fly")
+				w.position = Vector3(cos(t * 3.1 + fp) * 0.45, def.height * 0.75 + sin(t * 4.3 + fp * 2.0) * 0.25, 0.3 + sin(t * 2.7 + fp) * 0.35)
+				continue
+			var ph: float = w.get_meta("ph")
+			var k := fmod(t * 0.3 + ph / TAU, 1.0)
+			w.position.y = def.height * 0.5 + k * (def.height * 0.6 + 0.4)
+			w.position.x = float(w.get_meta("x")) + sin(t * 2.0 + ph) * 0.06
+			w.rotation.z = sin(t * 3.0 + ph) * 0.45
+			w.scale = Vector3.ONE * maxf(0.05, 1.0 - absf(k - 0.5) * 1.8)
 	if not _swing.is_empty():
 		var a := sin(Time.get_ticks_msec() / 1000.0 * PI * (0.5 if Game.speed == 0 else 1.0)) * 0.22
 		for pv in _swing:
@@ -373,6 +472,16 @@ func _build() -> void:
 			gm.emission_energy_multiplier = 2.5
 			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mi.material_override = gm
+		elif p.get("photo", false) and not ghost:
+			var q := QuadMesh.new()
+			q.size = Vector2(p.size.x, p.size.y)
+			mi.mesh = q
+			_photo_mat = StandardMaterial3D.new()
+			_photo_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			_photo_mat.albedo_texture = FotoFamiglia.texture()
+			_photo_mat.roughness = 0.4
+			mi.material_override = _photo_mat
+			Game.family_changed.connect(func(): _photo_mat.albedo_texture = FotoFamiglia.texture())
 		elif p.get("canvas", false):
 			_canvas_mat = ShaderMaterial.new()
 			_canvas_mat.shader = load("res://shaders/canvas_paint.gdshader")
@@ -390,6 +499,12 @@ func _build() -> void:
 			mi.material_override = _mat_for(p)
 		add_child(mi)
 		_meshes.append(mi)
+		if p.get("mirror", false) and not ghost:
+			var mv := MirrorView.new()
+			add_child(mv)
+			mv.setup(self, mi, Vector2(p.size.x, p.size.y))
+		if p.has("g"):
+			mi.set_meta("g", p.g)
 		if p.get("active_only", false) and not ghost:
 			mi.visible = false
 			_active_parts.append(mi)
@@ -406,6 +521,8 @@ func _build() -> void:
 			mi.position = p.pos - p.swing
 			_swing.append(pivot)
 
+	if def.has("garden"):
+		Giardino.refresh_visual(self)
 	if ghost:
 		return
 	var body := StaticBody3D.new()

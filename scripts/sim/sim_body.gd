@@ -20,6 +20,7 @@ var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
 var _height: float = 1.0
 var _prop: Node3D
+var render_mask: int = 1               # livelli di rendering (i Sim veri non si vedono negli specchi)
 var prop_name: String = ""
 
 
@@ -134,10 +135,14 @@ func build(appearance: Dictionary) -> void:
 		thigh.add_child(shin)
 		var sp := [Vector2(0.0, -0.42), Vector2(0.04 * lb, -0.41), Vector2(0.048 * lb, -0.3), Vector2(0.058 * lb, -0.12), Vector2(0.055 * lb, -0.01), Vector2(0.0, 0.02)]
 		_part(shin, MeshUtil.lathe(sp, 8, 1.0, 1.0), Vector3.ZERO, shin_tex)
-		_part(shin, MeshUtil.box(Vector3(0.1, 0.075, 0.25)), Vector3(0, -0.445, 0.045), shoe_mat)
+		# scarpa arrotondata: una cupola schiacciata e allungata, punta tonda
+		var shoe_pf := [Vector2(0.0, -0.04), Vector2(0.05, -0.039), Vector2(0.062, -0.025), Vector2(0.058, 0.0), Vector2(0.042, 0.022), Vector2(0.0, 0.034)]
+		_part(shin, MeshUtil.lathe(shoe_pf, 10, 0.86, 2.05), Vector3(0, -0.442, 0.05), shoe_mat)
 		_thighs.append(thigh)
 		_shins.append(shin)
 	animate(0.0)
+	if render_mask != 1:
+		apply_layers(self, render_mask)
 
 
 func _build_hair(hp: Array, hsz: float, mat: Material) -> void:
@@ -260,6 +265,22 @@ func animate(dt: float) -> void:
 			arms_z = [-0.05, 0.05 + sin(_t * 4.0) * 0.12]
 			elbows = [-0.6, -0.75]
 			_head.rotation.x = 0.35
+		"chop":
+			# taglia sul tagliere: il coltello va su e giù
+			var k := absf(sin(_t * 9.0))
+			arms = [-0.75, -0.8 + k * 0.18]
+			arms_z = [0.12, -0.05]
+			elbows = [-0.75, -0.6 - k * 0.25]
+			_head.rotation.x = 0.45
+		"water":
+			arms = [-0.3, -0.9]
+			elbows = [-0.3, -0.5]
+			_head.rotation.x = 0.4
+		"harvest":
+			var k2 := absf(sin(_t * 3.0))
+			arms = [-0.9 - k2 * 0.2, -0.9 + k2 * 0.2]
+			elbows = [-0.4, -0.4]
+			_head.rotation.x = 0.35 + k2 * 0.1
 		"eat":
 			var k := absf(sin(_t * 2.2))
 			arms = [-0.55, -0.35 - 0.5 * k]
@@ -356,9 +377,13 @@ func set_prop(name: String) -> void:
 	if name == "" or _forearms.size() < 2:
 		return
 	_prop = Node3D.new()
-	var hand: Node3D = _forearms[1] if name == "mestolo" else _forearms[0]
+	var right := name in ["mestolo", "coltello", "forchetta"]
+	var hand: Node3D = _forearms[1] if right else _forearms[0]
 	hand.add_child(_prop)
 	_prop.position = Vector3(0, -0.33, 0.02)
+	if name == "mestolo":
+		# il mestolo scende dritto nella padella, non prosegue il braccio
+		_prop.rotation.x = 1.55
 	match name:
 		"mestolo":
 			_part(_prop, MeshUtil.box(Vector3(0.02, 0.34, 0.02)), Vector3(0, -0.12, 0.04), Ps1.mat(Color("#8a5a35")))
@@ -375,9 +400,49 @@ func set_prop(name: String) -> void:
 			sheet.rotation.x = -0.5
 			for i in 4:
 				_part(sheet, MeshUtil.box(Vector3(0.16, 0.012, 0.002)), Vector3(-0.1 + (i % 2) * 0.19, 0.09 - int(i / 2.0) * 0.08, 0.006), Ps1.mat(Color("#55524a")))
+		"coltello":
+			_prop.rotation.x = 1.2
+			_part(_prop, MeshUtil.box(Vector3(0.025, 0.09, 0.03)), Vector3(0, -0.02, 0.04), Ps1.mat(Color("#2b2b2b")))
+			_part(_prop, MeshUtil.box(Vector3(0.008, 0.14, 0.04)), Vector3(0, -0.13, 0.045), Ps1.mat(Color("#d9dde2")))
+		"forchetta":
+			_prop.rotation.x = 1.3
+			_part(_prop, MeshUtil.box(Vector3(0.012, 0.16, 0.012)), Vector3(0, -0.07, 0.04), Ps1.mat(Color("#c9c9cf")))
+			_part(_prop, MeshUtil.box(Vector3(0.03, 0.04, 0.006)), Vector3(0, -0.16, 0.04), Ps1.mat(Color("#c9c9cf")))
+		"sacchetto":
+			var bag := _part(_prop, HorrorEntity.sphere(0.13, 0.16), Vector3(0, -0.16, 0.04), Ps1.mat(Color("#2a2a2e")))
+			bag.scale = Vector3(1.0, 1.25, 0.9)
+			_part(_prop, MeshUtil.box(Vector3(0.05, 0.06, 0.03)), Vector3(0, -0.02, 0.04), Ps1.mat(Color("#2a2a2e")))
+		"cesto":
+			_part(_prop, MeshUtil.box(Vector3(0.3, 0.14, 0.22)), Vector3(0.0, -0.06, 0.12), Ps1.mat(Color("#a8783f")))
+			for i in 4:
+				_part(_prop, HorrorEntity.sphere(0.05, 0.05), Vector3(-0.08 + (i % 2) * 0.12, 0.02, 0.08 + int(i / 2.0) * 0.08), Ps1.mat([Color("#d63b2a"), Color("#e8c84a"), Color("#5aa84a"), Color("#d6702a")][i]))
+		"annaffiatoio":
+			_prop.rotation.x = 1.0
+			_part(_prop, HorrorEntity.cyl(0.08, 0.08, 0.16, 8), Vector3(0, -0.08, 0.08), Ps1.mat(Color("#3f7fbf")))
+			var spout := _part(_prop, MeshUtil.box(Vector3(0.02, 0.18, 0.02)), Vector3(0, -0.12, 0.2), Ps1.mat(Color("#3f7fbf")))
+			spout.rotation.x = -0.9
 		"patatine":
 			_part(_prop, MeshUtil.box(Vector3(0.13, 0.2, 0.05)), Vector3(0, -0.06, 0.05), Ps1.mat(Color("#e8c22a")))
 			_part(_prop, MeshUtil.box(Vector3(0.135, 0.05, 0.052)), Vector3(0, -0.04, 0.05), Ps1.mat(Color("#c9302c")))
+	if render_mask != 1:
+		apply_layers(_prop, render_mask)
+
+
+## Livelli di rendering di tutte le parti (anche degli oggetti in mano).
+func set_layers(mask: int) -> void:
+	render_mask = mask
+	apply_layers(self, mask)
+
+
+static func apply_layers(n: Node, mask: int) -> void:
+	if n is VisualInstance3D:
+		n.layers = mask
+	for c in n.get_children():
+		apply_layers(c, mask)
+
+
+func prop_node() -> Node3D:
+	return _prop
 
 
 func set_shadows(on: bool) -> void:

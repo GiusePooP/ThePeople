@@ -23,6 +23,8 @@ var console: GameConsole
 var updater: Updater
 var title: TitleScreen
 var quartiere: Quartiere
+var _food_t: float = 0.0
+var inquietudini: Inquietudini
 var newspaper: NewspaperUi
 var _picker: SlotPicker
 
@@ -48,6 +50,11 @@ func _ready() -> void:
 	director.name = "Regista"
 	add_child(director)
 	director.setup(lot, camera, _spawn_sim)
+	inquietudini = Inquietudini.new()
+	inquietudini.name = "Inquietudini"
+	add_child(inquietudini)
+	inquietudini.setup(self)
+	Game.inquietudini = inquietudini
 	quartiere = Quartiere.new()
 	quartiere.name = "Quartiere"
 	add_child(quartiere)
@@ -89,6 +96,7 @@ func _ready() -> void:
 	live.setup(camera, lot, hud)
 	buy.setup(camera, lot, hud, history)
 	build.setup(camera, lot, hud, history)
+	build.buy = buy
 	modes = {"live": live, "buy": buy, "build": build}
 
 	hud.mode_requested.connect(Game.set_mode)
@@ -101,6 +109,7 @@ func _ready() -> void:
 	hud.title_requested.connect(show_title)
 	hud.ps1_toggled.connect(_set_ps1)
 	hud.menu_requested.connect(func(): pause_menu.open())
+	Game.pantry_requested.connect(hud.show_pantry)
 	hud.buy_chosen.connect(buy.hold)
 	hud.sell_pressed.connect(buy.sell_selected)
 	hud.move_pressed.connect(buy.move_selected)
@@ -112,6 +121,7 @@ func _ready() -> void:
 	Game.hour_passed.connect(_on_hour)
 	Game.hour_passed.connect(func(d, h): director.on_hour(d, h))
 	Game.hour_passed.connect(func(d, h): quartiere.on_hour(d, h))
+	Game.hour_passed.connect(func(d, h): inquietudini.on_hour(d, h))
 	newspaper = NewspaperUi.new()
 	add_child(newspaper)
 	Game.newspaper_read.connect(func(s): newspaper.open_for(s, director))
@@ -253,15 +263,20 @@ func new_game(family: Array = []) -> void:
 		# lotto vuoto: solo la cassetta della posta, e più soldi per costruire
 		lot.clear_all()
 		lot.ensure_mailbox()
+		lot.ensure_dumpster()
 		Game.money = Game.EMPTY_LOT_MONEY
 		Game.money_changed.emit(Game.money)
 	else:
 		lot.build_starter_house()
+	Cucina.add("spesa", Cucina.START_UNITS)
 	for i in mini(family.size(), STARTS.size()):
 		var c: Vector2i = STARTS[i] if lot.is_walkable(STARTS[i]) else Lot.STOP_CELL + Vector2i(i, -1)
 		var s := _spawn_sim(str(family[i].name), family[i].look, c)
 		SimLife.remember(s, "Si è trasferito nella nuova casa." if Game.start_kind == "casa" else "Ha comprato un terreno vuoto: tutto da costruire.", true)
 		s.call_deferred("_life", 30.0)
+	Game.family = Game.sims.map(func(x): return {"name": x.sim_name, "look": SimLook.to_save(x.look)})
+	Game.family_changed.emit()
+	inquietudini.refresh_street()
 	Game.select_sim(Game.sims[0])
 	_force_mode("live")
 	if Game.start_kind == "vuoto":
@@ -277,6 +292,8 @@ func save_game(slot: int = -1) -> void:
 		"selected": Game.sims.find(Game.selected_sim),
 		"horror": director.serialize(),
 		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true), "neighbors": Game.neighbors.duplicate(true),
+		"pantry": Game.pantry.duplicate(true), "deliveries": Game.deliveries.duplicate(),
+		"family": Game.family.duplicate(true), "departed": Game.departed.duplicate(), "emergency": Game.emergency_done,
 	}
 	if Game.write_save(data, slot):
 		Game.notify("Partita salvata nello slot %d." % Game.current_slot)
@@ -299,6 +316,11 @@ func load_game(slot: int = -1) -> void:
 	Game.mail_waiting = bool(d.get("mail", false))
 	Game.bills = d.get("bills", [])
 	Game.neighbors = d.get("neighbors", [])
+	Game.pantry = d.get("pantry", [])
+	Game.deliveries = d.get("deliveries", [])
+	Game.family = d.get("family", [])
+	Game.departed = d.get("departed", [])
+	Game.emergency_done = bool(d.get("emergency", false))
 	if Game.neighbors.is_empty():
 		Game.init_neighbors()
 	Game.money_changed.emit(Game.money)
@@ -312,7 +334,12 @@ func load_game(slot: int = -1) -> void:
 	director.deserialize(d.get("horror", {}))
 	var sel := int(d.get("selected", 0))
 	Game.select_sim(Game.sims[clampi(sel, 0, Game.sims.size() - 1)])
-	if Game.sims.any(func(s): return s.at_work):
+	if Game.family.is_empty():
+		Game.family = Game.sims.filter(func(x): return not x.npc and not x.is_fake).map(func(x): return {"name": x.sim_name, "look": SimLook.to_save(x.look)})
+	Game.family_changed.emit()
+	inquietudini.refresh_street()
+	inquietudini.on_load()
+	if Game.sims.any(func(s): return s.at_work and s.away_until < 0.0):
 		var h := Game.hour_f()
 		if h >= 17.0 or h < 8.0:
 			car.evening()
@@ -369,7 +396,7 @@ func _process(delta: float) -> void:
 	var dm := Game.game_delta(delta)
 	if dm > 0.0:
 		_simulate(dm)
-	if Game.mode == "buy":
+	if Game.mode == "buy" or (Game.mode == "build" and modes.build.tool == "plant"):
 		modes.buy.process_hold(delta)
 	_update_daylight()
 	var cd := camera.cam.global_position - camera.target
@@ -409,6 +436,14 @@ func _simulate(dm: float) -> void:
 		car.tick(step)
 		director.tick(step)
 		quartiere.tick(step)
+		_food_t += step
+		if _food_t >= 10.0:
+			_food_t = 0.0
+			if Cucina.age():
+				Game.notify("Qualcosa nel frigo è andato a male. Si sente l'odore da qui.")
+			Cucina.refresh_stink(lot)
+			Cucina.tick_deliveries()
+			Giardino.tick(lot, 10.0)
 		for s in Game.sims.duplicate():
 			s.tick(step)
 		left -= step
