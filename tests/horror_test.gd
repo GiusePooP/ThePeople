@@ -111,9 +111,14 @@ func _run() -> void:
 	victim.teleport(Vector2i(2, 17))
 	var fig: HorrorEntity = d.active.figures[0]
 	fig.position = victim.position + Vector3(0.5, 0, 0)
+	victim.sanity = 100.0
 	sim_minutes(1.0)
-	check(victim.dead, "una figura che raggiunge un Sim al buio lo porta via")
-	check(graves() == 1, "lapide nel giardino")
+	check(victim.dead or victim.sanity <= 75.0, "una figura che raggiunge un Sim al buio gli toglie la ragione (sanità %d)" % int(victim.sanity))
+	victim.sanity = 1.0
+	d.active._touched.erase(victim)
+	fig.position = victim.position + Vector3(0.3, 0, 0)
+	sim_minutes(1.0)
+	check(victim.dead and graves() == 1, "a sanità zero muore, con lapide in giardino")
 	var lamp: Furniture = main.lot.place_furniture("lampada", Vector2i(20, 3), 0)
 	lamp.set_lamp(true)
 	check(main.lot.is_lit(Vector2i(21, 3)) and not main.lot.is_lit(Vector2i(2, 2)), "la luce delle lampade protegge le celle vicine")
@@ -122,16 +127,17 @@ func _run() -> void:
 
 	print("== Casa infestata")
 	await fresh()
+	Game.minutes = Game.day() * 1440.0 + 1440.0
 	d.start_event("haunting")
 	var sleeper: Sim = Game.sims[1]
 	sleeper.needs.energia = 5.0
 	sleeper.enqueue(SimAction.use(by_def("letto"), by_def("letto").def.actions[0]))
-	Game.minutes = Game.day() * 1440.0 + 1440.0 + 2.0 * 60.0
+	Game.minutes += 2.0 * 60.0
 	d.active._scared[sleeper] = 1e9   # il fantasma di passaggio non la sveglia
 	sim_minutes(60.0)
 	check(sleeper.current != null and sleeper.current.pose == "lie", "Lucia dorme alle 3")
 	sim_minutes(70.0)
-	check(sleeper.dead, "il fantasma trova chi dorme alle 3")
+	check(sleeper.dead or sleeper.sanity < 60.0, "il fantasma trova chi dorme alle 3 (sanità %d)" % int(sleeper.sanity))
 	await fresh()
 	d.start_event("haunting")
 	var priest: Sim = Game.sims[0]
@@ -142,33 +148,46 @@ func _run() -> void:
 
 	print("== Il Sim sbagliato")
 	await fresh()
-	Game.minutes = Game.day() * 1440.0 + 7.0 * 60.0
+	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("doppelganger")
-	var fakes := Game.sims.filter(func(s): return s.is_fake)
-	check(Game.sims.size() == 3 and fakes.size() == 1, "è comparso un sosia")
-	var fake: Sim = fakes[0]
-	var orig: Sim = d.active.original
-	check(fake.sim_name == orig.sim_name, "stesso nome dell'originale")
-	var fake_fame: float = fake.needs.fame
-	sim_minutes(120.0)
-	check(is_equal_approx(fake.needs.fame, fake_fame), "i bisogni del sosia non cambiano")
-	var other: Sim = Game.sims.filter(func(s): return not s.is_fake and s != orig)[0]
-	d.on_banish(other, fake)
+	var dop: EventDoppelganger = d.active
+	check(dop != null and dop.fake != null and dop.fake.npc and dop.fake.is_fake and not Game.sims.has(dop.fake), "di notte bussa una copia di un familiare, che non si controlla")
+	check(Game.sims.any(func(s): return s.sim_name == dop.copied), "ha la faccia e il nome di un familiare")
+	check(dop.phase == "outside", "aspetta fuori dalla porta")
+	dop.let_in(Game.sims[0])
+	check(dop.phase == "inside", "aprendo la porta la cosa entra")
+	var before_n := Game.sims.size()
+	d.on_banish(Game.sims[1], dop.fake)
 	sim_minutes(1.0)
-	check(d.active == null and fake.dead and not orig.dead, "cacciare il sosia salva l'originale")
+	check(d.active == null and Game.sims.size() == before_n, "cacciarla chiude l'evento senza vittime")
 	await fresh()
-	Game.minutes = Game.day() * 1440.0 + 7.0 * 60.0
+	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("doppelganger")
-	orig = d.active.original
-	sim_minutes(17.5 * 60.0)
-	check(orig.dead, "a mezzanotte l'originale muore se il sosia resta")
-	check(Game.sims.any(func(s): return s.is_fake), "il sosia resta in famiglia")
+	dop = d.active
+	dop.let_in(Game.sims[0])
+	var sleeper2: Sim = Game.sims[1]
+	sleeper2.needs.energia = 3.0
+	sleeper2.enqueue(SimAction.use(by_def("letto"), by_def("letto").def.actions[0]))
+	sim_minutes(5.0 * 60.0)
+	check(sleeper2.dead or sleeper2.sanity < 70.0, "di notte si china su chi dorme (morto: %s, sanità %d)" % [sleeper2.dead, int(sleeper2.sanity)])
+	sim_minutes(3.0 * 60.0)
+	check(d.active == null, "poi se ne va")
+	await fresh()
+	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
+	d.start_event("doppelganger")
+	sim_minutes(8.0 * 60.0)
+	check(d.active == null and Game.sims.size() == 2, "se nessuno apre, all'alba se ne va")
+	await fresh()
+	d.followup_data = {"name": "Tizio", "look": SimLook.random()}
+	d.start_event("doppelganger", -1.0, true)
+	check(d.active.mode == "ritorno" and d.active.fake.sim_name == "Tizio", "dopo gli alieni può tornare «il rapito»")
+	d.reset()
 
 	print("== Invasione aliena")
 	await fresh()
 	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("alien_invasion")
-	sim_minutes(100.0)
+	sim_minutes(55.0)
 	sim_minutes(10.0)
 	check(d.active.aliens.size() == 3, "sbarcano 3 alieni")
 	var tgt: Sim = Game.sims[0]
@@ -184,6 +203,28 @@ func _run() -> void:
 	sim_minutes(6.5 * 60.0)
 	check(d.active == null, "all'alba l'astronave se ne va")
 	check(Game.sims.size() + graves() >= n_before, "rapiti tornati o ricordati con una lapide")
+
+	print("== Durata e pausa tra eventi")
+	await fresh()
+	Game.minutes = Game.day() * 1440.0 + 12.0 * 60.0
+	d.start_event("haunting", -1.0, true)
+	var started := Game.minutes
+	sim_minutes(8.0 * 60.0)
+	check(d.active == null, "la casa infestata finisce da sola (%.0f ore)" % ((Game.minutes - started) / 60.0))
+	check(d.cooldown_until >= Game.minutes + 1.9 * 1440.0, "dopo un evento c'è una pausa di almeno due giorni")
+	d.dread = 100.0
+	for h in 24:
+		d.on_hour(Game.day(), 12)
+	check(d.pending == "", "nessun nuovo evento programmato durante la pausa")
+	d.active = null
+	d.start_event("alien_invasion", -1.0, true)
+	d.active.ends_at = Game.minutes + 99999.0   # un evento "rotto" che non finirebbe mai
+	sim_minutes(19.0 * 60.0)
+	check(d.active == null, "la rete di sicurezza chiude anche un evento che non finisce")
+	d.start_event("eternal_night", -1.0, true)
+	d.start_event("haunting", -1.0, true)
+	check(d.active_id() == "eternal_night", "due eventi non si sovrappongono mai")
+	d.reset()
 
 	print("== Fine partita")
 	await fresh()
@@ -201,8 +242,9 @@ func _run() -> void:
 	check(d.active_id() == "eternal_night", "l'evento riprende dopo il caricamento")
 	await fresh()
 	Game.minutes = Game.day() * 1440.0 + 7.0 * 60.0
+	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("doppelganger")
 	main.save_game()
 	main.load_game()
 	await get_tree().process_frame
-	check(Game.sims.filter(func(s): return s.is_fake).size() == 1 and d.active_id() == "doppelganger", "il sosia sopravvive al salvataggio")
+	check(d.active_id() == "doppelganger" and d.active.fake != null, "il sosia sopravvive al salvataggio")

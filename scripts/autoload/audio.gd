@@ -68,6 +68,31 @@ func sfx(name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	player.play()
 
 
+## Suono posizionale da attaccare a un oggetto 3D (il chiamante lo aggiunge alla scena).
+## Si sente più forte quando la telecamera è vicina.
+func player_3d(name: String, volume_db: float = 0.0, unit_size: float = 14.0) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = _stream(SFX_DIR % name)
+	p.bus = "Effetti"
+	p.volume_db = volume_db
+	p.unit_size = unit_size
+	p.max_distance = 80.0
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	return p
+
+
+## Suona una volta un effetto nel punto indicato del mondo.
+func sfx_at(parent: Node, pos: Vector3, name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var p := player_3d(name, volume_db)
+	p.pitch_scale = pitch
+	parent.add_child(p)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
 ## Suoni dell'interfaccia, con una leggera variazione di intonazione.
 func ui(name: String) -> void:
 	if name == "ui_hover":

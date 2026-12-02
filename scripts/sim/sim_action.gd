@@ -44,6 +44,20 @@ static func use(f: Furniture, ad: Dictionary, auto: bool = false) -> SimAction:
 	return a
 
 
+## Raccogli il giornale dal prato e: "newspaper" (leggilo), "job" (cerca lavoro), "trash" (buttalo).
+static func paper(n: Node3D, what: String) -> SimAction:
+	var a := SimAction.new()
+	a.kind = "paper"
+	a.plate = n
+	var labels := {"newspaper": "Leggi il giornale", "job": "Cerca lavoro sul giornale", "trash": "Butta il giornale"}
+	a.label = labels.get(what, "Giornale")
+	a.adef = {"id": "giornale", "special": what, "prop": "giornale", "skill": "logica", "skill_rate": 0.004}
+	a.dur = 20.0 if what == "newspaper" else 12.0
+	a.fx = {"divertimento": 0.6} if what == "newspaper" else {}
+	a.pose = "read"
+	return a
+
+
 static func goto(c: Vector2i) -> SimAction:
 	var a := SimAction.new()
 	a.kind = "goto"

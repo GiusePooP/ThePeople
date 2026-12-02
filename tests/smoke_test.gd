@@ -260,10 +260,17 @@ func _run() -> void:
 	var count_n := func(_t): got[0] += 1
 	Game.notified.connect(count_n)
 	Game.mail_day = -1
+	Game.mail_waiting = true
+	Game.bills = [{"amount": 120, "day": Game.day()}]
 	viewer.enqueue(SimAction.use(mb, mb.def.actions[0]))
 	sim_minutes(40.0)
-	check(Game.mail_day == Game.day() and got[0] >= 1, "la posta si controlla alla cassetta")
+	check(not Game.mail_waiting and got[0] >= 1, "la posta si controlla alla cassetta")
 	Game.notified.disconnect(count_n)
+	var mm0 := Game.money
+	var pay := {"id": "paga", "label": "Paga", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "pay_bills"}
+	viewer.enqueue(SimAction.use(mb, pay))
+	sim_minutes(40.0)
+	check(Game.bills.is_empty() and Game.money == mm0 - 120, "le bollette si pagano alla cassetta")
 
 	print("== Slot di salvataggio")
 	main.save_game(3)
@@ -339,6 +346,131 @@ func _run() -> void:
 	check(con.run("traduci sula").contains("ciao"), "console: traduci")
 	check(con.run("svela").begins_with("Nessun sosia"), "console: svela")
 	Game.set_speed(1)
+
+	print("== Priorità agli ordini del giocatore")
+	var g2: Sim = Game.sims[0]
+	Game.minutes = (Game.day() - Game.day() % 7 + 5) * 1440.0 + 10.0 * 60.0   # sabato: niente lavoro
+	g2.interrupt()
+	var fridge2: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "frigorifero")[0]
+	var auto := SimAction.use(fridge2, fridge2.def.actions[0], true)
+	g2.enqueue(auto)
+	g2.enqueue(SimAction.use(fridge2, fridge2.def.actions[0], true))
+	sim_minutes(1.0)
+	check(g2.current == auto, "il Sim sta facendo un'azione scelta da solo")
+	g2.enqueue(SimAction.goto(Vector2i(15, 15)))
+	check(g2.current == null or not g2.current.autonomous, "l'ordine del giocatore annulla l'azione autonoma in corso")
+	check(g2.queue.all(func(q): return not q.autonomous), "e anche quelle autonome in coda")
+	g2.interrupt()
+
+	print("== Telefono: chiamata interrotta")
+	var phone: Furniture = main.lot.place_furniture("telefono", Vector2i(20, 17), 0)
+	g2.enqueue(SimAction.use(phone, phone.def.actions[0]))
+	for i in 40:
+		if g2.current and g2.current.state == "do":
+			break
+		sim_minutes(2.0)
+	g2._chat_t = 0.0
+	g2._chatter(0.1)
+	check(g2._shout_until > Game.minutes, "al telefono il Sim parla")
+	g2.interrupt()
+	check(g2._shout_until <= Game.minutes, "chiamata interrotta: smette subito di parlare")
+	main.lot.remove_furniture(phone)
+
+	print("== Abilità, desideri, ricordi")
+	g2.skills.cucina = 0.95
+	SimLife.train(g2, "cucina", 0.2)
+	check(int(g2.skills.cucina) == 1 and g2.memories.any(func(m): return str(m.t).contains("Cucina")), "un livello di Cucina finisce nei ricordi")
+	g2.wishes.clear()
+	g2.fears.clear()
+	SimLife.refresh(g2)
+	check(g2.wishes.size() == 3 and g2.fears.size() >= 2, "3 desideri e almeno 2 paure (%d/%d)" % [g2.wishes.size(), g2.fears.size()])
+	var m_before := g2.mood()
+	g2.wishes[0] = {"id": "use:balla", "t": "Ballare"}
+	SimLife.deed(g2, "use", "balla")
+	check(g2.mood() > m_before and g2.wishes.size() == 3, "un desiderio realizzato alza l'umore e ne arriva un altro")
+	g2.job = {"career": 0, "level": 0, "good": 3, "bad": 0}
+	g2.skills.cucina = 0.0
+	g2.leave_mood = 50.0
+	g2.at_work = true
+	g2.come_home()
+	check(g2.job.level == 0, "senza abilità niente promozione")
+	g2.skills.cucina = 1.5
+	g2.at_work = true
+	g2.come_home()
+	check(g2.job.level == 1, "con Cucina 1 arriva la promozione")
+	g2.job = {}
+	var mods := ["scacchiera", "panca_pesi", "cavalletto", "banco_lavoro", "pianoforte", "barbecue", "acquario", "pendolo"]
+	check(mods.all(func(id): return Catalog.DEFS.has(id)), "nuovi oggetti nel catalogo")
+
+	print("== Sanità mentale")
+	var d: HorrorDirector = Game.director
+	d.start_event("haunting", -1.0, true)
+	var victim: Sim = Game.sims[1]
+	victim.sanity = 100.0
+	victim.lose_sanity(40.0, "test.")
+	check(victim.sanity < 100.0 and not victim.dead, "durante un evento la sanità mentale scende")
+	main.hud.event_title = d.active.title
+	Game.select_sim(victim)
+	main.hud.refresh()
+	check(main.hud._sanity_box.visible, "la barra della sanità compare durante l'evento")
+	Game.set_mode("buy")
+	check(Game.mode == "live", "durante un evento non si entra in Compra")
+	var died := [""]
+	var on_die := func(n, c): died[0] = n
+	Game.sim_died.connect(on_die)
+	victim.lose_sanity(999.0, "è impazzito (test).")
+	check(victim.dead and died[0] == victim.sim_name, "a sanità zero il Sim muore, con la causa ben chiara")
+	Game.sim_died.disconnect(on_die)
+	check(main.hud._death.visible, "riquadro della morte a schermo")
+	d.end_event()
+	main.hud.event_title = ""
+	main.hud.refresh()
+	check(not main.hud._sanity_box.visible, "fuori dagli eventi la barra non c'è")
+
+	print("== Quartiere: postino, giornale, vicini, auto")
+	var q: Quartiere = main.quartiere
+	var mon := (Game.day() + (7 - Game.day() % 7) % 7) * 1440.0
+	Game.minutes = mon + 9.0 * 60.0 + 59.0
+	Game.bills.clear()
+	Game.mail_waiting = false
+	main._simulate(90.0)
+	check(Game.mail_waiting and Game.bills.size() == 1, "il lunedì il postino lascia posta e bollette")
+	Game.minutes = mon + 1440.0 + 6.0 * 60.0 + 59.0
+	var papers0: int = main.lot.papers.size()
+	main._simulate(60.0)
+	check(main.lot.papers.size() == papers0 + 1, "il ragazzo dei giornali lancia il giornale sul prato")
+	var reader: Sim = Game.sims[0]
+	reader.interrupt()
+	var opened := [false]
+	var on_paper := func(_s): opened[0] = true
+	Game.newspaper_read.connect(on_paper)
+	reader.enqueue(SimAction.paper(main.lot.papers[-1], "newspaper"))
+	main._simulate(60.0)
+	check(opened[0] and int(reader.stats.get("giornali", 0)) == 1, "leggere il giornale apre la pagina")
+	Game.newspaper_read.disconnect(on_paper)
+	check(main.newspaper.is_open(), "pagina del giornale aperta")
+	main.newspaper.close()
+	Game.set_speed(1)
+	q._neighbor()
+	main._simulate(30.0)
+	check(q._walkers.any(func(w): return w.role == "vicino"), "un vicino passa a trovare la famiglia")
+	main._simulate(200.0)
+	check(not q._walkers.any(func(w): return w.role == "vicino"), "dopo un po' il vicino se ne va")
+	q._spawn_car()
+	check(q._cars.size() >= 1, "le macchine passano sulla strada")
+
+	print("== Lotto vuoto")
+	Game.start_kind = "vuoto"
+	main.new_game()
+	check(main.lot.walls.is_empty() and Game.money == Game.EMPTY_LOT_MONEY, "lotto vuoto con più soldi")
+	check(main.lot.furniture.size() == 1, "solo la cassetta della posta")
+	Game.start_kind = "casa"
+	main.new_game()
+
+	print("== Velocità")
+	check(Game.SPEEDS[3] >= 18.0, "ultra a %.0f minuti al secondo" % Game.SPEEDS[3])
+	Game.sims[0].current = null
+	check(not main._everyone_resting(), "con qualcuno sveglio niente ultra automatica")
 
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true

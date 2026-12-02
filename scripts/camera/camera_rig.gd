@@ -18,6 +18,9 @@ var _dist_t := dist
 var _target_t := target
 var _dragging := false
 var post: CanvasLayer
+var _shake := 0.0
+var _shake_time := 0.0
+var _shake_len := 1.0
 
 const MIN_DIST := 5.0
 const MAX_DIST := 42.0
@@ -78,6 +81,7 @@ func _process(delta: float) -> void:
 	elev = lerpf(elev, _elev_t, k)
 	dist = lerpf(dist, _dist_t, k)
 	target = target.lerp(_target_t, k)
+	_shake_time = maxf(0.0, _shake_time - delta)
 	_apply()
 	CameraRig.update_post(post, get_viewport().get_visible_rect().size)
 
@@ -86,6 +90,17 @@ func _apply() -> void:
 	var off := Vector3(sin(yaw) * cos(elev), sin(elev), cos(yaw) * cos(elev)) * dist
 	cam.position = target + off
 	cam.look_at(target, Vector3.UP)
+	if _shake_time > 0.0:
+		var a := _shake * (_shake_time / _shake_len)
+		cam.position += Vector3(randf_range(-a, a), randf_range(-a, a), randf_range(-a, a))
+		cam.rotation.z += randf_range(-a, a) * 0.05
+
+
+## Fa tremare l'inquadratura (forza in metri, durata in secondi reali).
+func shake(strength: float, seconds: float) -> void:
+	_shake = maxf(strength, _shake if _shake_time > 0.0 else 0.0)
+	_shake_time = seconds
+	_shake_len = seconds
 
 
 func _unhandled_input(event: InputEvent) -> void:

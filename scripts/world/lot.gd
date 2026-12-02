@@ -24,6 +24,7 @@ var furniture: Array[Furniture] = []
 var occupied: Dictionary = {}    # Vector2i -> Furniture
 var puddles: Dictionary = {}     # Vector2i -> MeshInstance3D
 var plates: Array[Node3D] = []   # piatti sporchi lasciati in giro
+var papers: Array[Node3D] = []   # giornali sul prato
 const MAILBOX_CELL := Vector2i(10, 19)
 var _room_cache: Dictionary = {}
 var _room_version := -1
@@ -48,6 +49,7 @@ func _ready() -> void:
 	_build_ground()
 	_floor_mi = MeshInstance3D.new()
 	_floor_mat = Ps1.vertex_colored()
+	_floor_mat.set_shader_parameter("depth_pull", 0.004)
 	add_child(_floor_mi)
 	_walls_root = Node3D.new()
 	_walls_root.name = "Muri"
@@ -332,6 +334,7 @@ func ambience_score() -> float:
 			s += 2.0
 	s -= puddles.size() * 25.0
 	s -= plates.size() * 6.0
+	s -= maxf(0.0, papers.size() - 1.0) * 4.0
 	return clampf(s, 0.0, 100.0)
 
 
@@ -344,6 +347,31 @@ func is_lit(c: Vector2i) -> bool:
 		if f.has_screen() and f.is_active() and f.position.distance_to(p) < 2.3:
 			return true
 	return false
+
+
+## Porta d'ingresso: [cella fuori, cella dentro] della porta più vicina alla
+## strada. Senza porte: una cella del prato vicino alla casa (o alla fermata).
+func front_door() -> Array:
+	var best: Array = []
+	var bd := INF
+	for e in walls:
+		if walls[e].type != "door":
+			continue
+		var cs := Lot.edge_cells(e)
+		if cs.size() < 2 or not in_bounds(cs[0]) or not in_bounds(cs[1]):
+			continue
+		var out: Vector2i = cs[0] if not is_indoor(cs[0]) else cs[1]
+		var inn: Vector2i = cs[1] if out == cs[0] else cs[0]
+		if is_indoor(out) or not is_indoor(inn):
+			continue
+		var d := Vector2(out).distance_to(Vector2(STOP_CELL))
+		if d < bd:
+			bd = d
+			best = [out, inn]
+	if best.is_empty():
+		var c := STOP_CELL + Vector2i(0, -2)
+		best = [c, c]
+	return best
 
 
 func is_indoor(c: Vector2i) -> bool:
@@ -424,6 +452,43 @@ func add_plate(pos: Vector3) -> Node3D:
 	_puddle_root.add_child(n)
 	plates.append(n)
 	return n
+
+
+## Giornale arrotolato lanciato dal ragazzo dei giornali.
+func add_paper(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	var roll := MeshInstance3D.new()
+	roll.mesh = HorrorEntity.cyl(0.05, 0.05, 0.32, 8)
+	roll.material_override = Ps1.mat(Color("#e9e2cf"))
+	roll.rotation = Vector3(0, randf() * TAU, PI * 0.5)
+	roll.position.y = 0.05
+	n.add_child(roll)
+	var band := MeshInstance3D.new()
+	band.mesh = HorrorEntity.cyl(0.053, 0.053, 0.05, 8)
+	band.material_override = Ps1.mat(Color("#b8312a"))
+	band.rotation = roll.rotation
+	band.position.y = 0.05
+	n.add_child(band)
+	var body := StaticBody3D.new()
+	body.collision_layer = Furniture.LAYER_FURNITURE
+	body.collision_mask = 0
+	body.set_meta("newspaper", n)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.45, 0.25, 0.45)
+	cs.shape = shape
+	body.add_child(cs)
+	n.add_child(body)
+	_puddle_root.add_child(n)
+	papers.append(n)
+	return n
+
+
+func remove_paper(n: Node3D) -> void:
+	papers.erase(n)
+	if is_instance_valid(n):
+		n.queue_free()
 
 
 func remove_plate(n: Node3D) -> void:
@@ -746,6 +811,9 @@ func clear_all() -> void:
 	for n in plates:
 		n.queue_free()
 	plates.clear()
+	for n in papers:
+		n.queue_free()
+	papers.clear()
 	walls.clear()
 	floors.clear()
 	_rebuild_walls()

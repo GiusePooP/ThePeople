@@ -265,6 +265,10 @@ func animate(dt: float) -> void:
 			arms = [-0.55, -0.35 - 0.5 * k]
 			elbows = [-1.3, -0.7 - 1.3 * k]
 			_head.rotation.x = 0.2 - 0.15 * k
+		"read":
+			arms = [-0.7, -0.7]
+			elbows = [-1.25, -1.25]
+			_head.rotation.x = 0.4 + sin(_t * 0.7) * 0.05
 		"wash":
 			arms = [-0.75 + sin(_t * 9.0) * 0.08, -0.75 - sin(_t * 9.0) * 0.08]
 			elbows = [-0.8, -0.8]
@@ -366,6 +370,11 @@ func set_prop(name: String) -> void:
 			for i in (3 if name == "piatto" else 2):
 				var f := _part(_prop, HorrorEntity.sphere(0.035 if name == "piatto" else 0.02), Vector3(-0.04 + i * 0.04, -0.03, 0.08), Ps1.mat(food.lightened(i * 0.15)))
 				f.scale = Vector3(1, 1, 0.6)
+		"giornale":
+			var sheet := _part(_prop, MeshUtil.box(Vector3(0.42, 0.3, 0.008)), Vector3(0.17, -0.06, 0.1), Ps1.mat(Color("#ebe5d2")))
+			sheet.rotation.x = -0.5
+			for i in 4:
+				_part(sheet, MeshUtil.box(Vector3(0.16, 0.012, 0.002)), Vector3(-0.1 + (i % 2) * 0.19, 0.09 - int(i / 2.0) * 0.08, 0.006), Ps1.mat(Color("#55524a")))
 		"patatine":
 			_part(_prop, MeshUtil.box(Vector3(0.13, 0.2, 0.05)), Vector3(0, -0.06, 0.05), Ps1.mat(Color("#e8c22a")))
 			_part(_prop, MeshUtil.box(Vector3(0.135, 0.05, 0.052)), Vector3(0, -0.04, 0.05), Ps1.mat(Color("#c9302c")))

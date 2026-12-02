@@ -21,6 +21,17 @@ var lot: Lot
 var is_fake: bool = false         # il sosia dell'evento "Il Sim sbagliato"
 var dead: bool = false
 var abduct: float = 0.0           # avanzamento del rapimento alieno (0..1)
+var npc: bool = false             # vicino di passaggio / sosia: non fa parte della famiglia
+## Sanità mentale: la "vita" durante gli eventi paranormali (a 0 il Sim muore).
+var sanity: float = 100.0
+var skills: Dictionary = {}
+var wishes: Array = []            # [{"id", "t"}]
+var fears: Array = []
+var memories: Array = []          # [{"d": giorno, "t": testo, "g": bello?}]
+var stats: Dictionary = {}
+var mood_mods: Array = []         # [[valore, fino_a_minuto]]
+var _sanity_warn := 100.0
+var _life_t := 0.0
 
 var body: SimBody
 var _plumbob: MeshInstance3D
@@ -53,6 +64,7 @@ func setup(n: String, appearance: Dictionary, the_lot: Lot, start: Vector2i) -> 
 	for nd in Catalog.NEEDS:
 		needs[nd.id] = 75.0
 	needs.ambiente = 45.0
+	skills = SimLife.new_skills()
 	body = SimBody.new()
 	add_child(body)
 	body.build(look)
@@ -70,7 +82,31 @@ func mood() -> float:
 	var s := 0.0
 	for nd in Catalog.NEEDS:
 		s += needs[nd.id]
-	return (s / Catalog.NEEDS.size() - 50.0) * 2.0
+	var m := (s / Catalog.NEEDS.size() - 50.0) * 2.0
+	for mm in mood_mods:
+		m += float(mm[0])
+	return clampf(m, -100.0, 100.0)
+
+
+## Umore extra temporaneo (desideri realizzati, paure avverate...).
+func add_mood(v: float, minutes: float) -> void:
+	mood_mods.append([v, Game.minutes + minutes])
+
+
+## Toglie sanità mentale. A zero il Sim muore: cause descrive come.
+func lose_sanity(amount: float, cause: String) -> void:
+	if dead or is_fake or npc or amount <= 0.0:
+		return
+	amount *= SimLook.trait_fear(look)
+	sanity = maxf(0.0, sanity - amount)
+	if sanity <= 0.0:
+		die(cause if cause != "" else "ha perso la ragione: il cuore non ha retto al terrore.")
+		return
+	for th in [50.0, 25.0, 10.0]:
+		if sanity <= th and _sanity_warn > th:
+			_sanity_warn = th
+			Game.notify("%s sta perdendo la ragione (sanità mentale %d). Tienilo lontano da ciò che lo spaventa." % [sim_name, int(sanity)])
+			break
 
 
 func lowest_need() -> Array:
@@ -101,6 +137,8 @@ func enqueue(a: SimAction) -> bool:
 	if at_work:
 		Game.notify("%s è al lavoro fino alle 17:00." % sim_name)
 		return false
+	if not a.autonomous:
+		_drop_autonomous()
 	if queue.size() >= MAX_QUEUE:
 		if not a.autonomous:
 			Game.notify("La coda di %s è piena." % sim_name)
@@ -108,6 +146,17 @@ func enqueue(a: SimAction) -> bool:
 	queue.append(a)
 	queue_changed.emit()
 	return true
+
+
+## Gli ordini del giocatore hanno sempre la precedenza: le azioni scelte dal
+## Sim per conto suo vengono annullate (anche quella in corso).
+func _drop_autonomous() -> void:
+	var before := queue.size()
+	queue.assign(queue.filter(func(q): return not q.autonomous))
+	if current and current.autonomous and not current.kind in ["collapse", "stunned", "flee", "work", "talk"]:
+		_end()
+	elif before != queue.size():
+		queue_changed.emit()
 
 
 func all_actions() -> Array[SimAction]:
@@ -159,6 +208,9 @@ func available_for_social() -> bool:
 func tick(dm: float) -> void:
 	if dm <= 0.0 or dead:
 		return
+	if npc:
+		_update_action(dm)   # vicini e sosia: niente bisogni, niente libero arbitrio
+		return
 	_decay(dm)
 	if at_work:
 		return
@@ -169,6 +221,7 @@ func tick(dm: float) -> void:
 func _decay(dm: float) -> void:
 	if is_fake:
 		return   # i bisogni del sosia non si muovono mai: è un indizio
+	_life(dm)
 	var doing := current != null and current.state == "do"
 	var sleeping := doing and current.fx.has("energia") and current.pose in ["lie", "doze"]
 	var seated := doing and current.pose in ["sit", "lie", "doze"]
@@ -187,11 +240,30 @@ func _decay(dm: float) -> void:
 		needs.ambiente = move_toward(needs.ambiente, lot.ambience_score(), 0.4 * dm)
 
 
+## Sanità mentale, umore temporaneo, desideri: aggiornati col passare del tempo.
+func _life(dm: float) -> void:
+	var event_on: bool = Game.director != null and Game.director.active != null
+	if not event_on:
+		sanity = move_toward(sanity, 100.0, 0.1 * dm)   # fuori dagli eventi torna piano piano
+		if sanity > 60.0:
+			_sanity_warn = 100.0
+	elif current and current.state == "do" and current.kind in ["social", "talk"]:
+		sanity = minf(100.0, sanity + 0.25 * dm)        # stare vicini aiuta a non impazzire
+	if not mood_mods.is_empty():
+		mood_mods = mood_mods.filter(func(mm): return Game.minutes < float(mm[1]))
+	_life_t += dm
+	if _life_t >= 30.0 and not npc:
+		_life_t = 0.0
+		if wishes.size() < 3:
+			SimLife.refresh(self)
+		SimLife.check(self)
+
+
 func _update_action(dm: float) -> void:
 	if current == null:
 		if queue.is_empty():
 			_idle += dm
-			if Game.free_will and _idle > 12.0:
+			if Game.free_will and _idle > 12.0 and not npc:
 				_idle = 0.0
 				Autonomy.choose(self)
 			return
@@ -225,6 +297,11 @@ func _begin(a: SimAction) -> void:
 				_end()
 				return
 			goals = lot.plate_goals(a.plate)
+		"paper":
+			if a.plate == null or not is_instance_valid(a.plate) or not lot.papers.has(a.plate):
+				_fail("Il giornale non c'è più.", a)
+				return
+			goals = lot.plate_goals(a.plate)
 		"clean":
 			if not lot.puddles.has(a.target_cell):
 				_end()
@@ -241,7 +318,7 @@ func _begin(a: SimAction) -> void:
 			goals = [Lot.STOP_CELL]
 		"flee":
 			goals = [a.target_cell]
-		"rescue", "banish":
+		"rescue", "banish", "let_in":
 			var t: Sim = a.target_sim
 			if not is_instance_valid(t) or t.dead:
 				_end()
@@ -328,12 +405,15 @@ func _arrive() -> void:
 	match a.kind:
 		"goto", "flee":
 			_end()
-		"rescue", "banish":
+		"rescue", "banish", "let_in":
 			var target: Sim = a.target_sim
 			_end()
 			if is_instance_valid(target) and Game.director:
 				if a.kind == "rescue":
 					Game.director.on_rescue(self, target)
+				elif a.kind == "let_in":
+					if Game.director.active is EventDoppelganger:
+						Game.director.active.let_in(self)
 				else:
 					Game.director.on_banish(self, target)
 		"work":
@@ -362,6 +442,12 @@ func _arrive() -> void:
 			_enter_do(a)
 		"wash":
 			_wash_step(a)
+		"paper":
+			lot.remove_paper(a.plate)
+			if a.adef.get("special", "") == "trash":
+				_end()
+				return
+			_enter_do(a)
 		"social":
 			var t: Sim = a.target_sim
 			if not is_instance_valid(t) or not t.available_for_social():
@@ -454,6 +540,13 @@ func _do(dm: float) -> void:
 	a.elapsed += dm
 	for k in a.fx:
 		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm, 0.0, 100.0)
+	var sk: String = a.adef.get("skill", "")
+	if sk != "":
+		SimLife.train(self, sk, float(a.adef.get("skill_rate", 0.01)) * dm)
+	elif a.kind in ["social", "talk"]:
+		SimLife.train(self, "carisma", 0.003 * dm)
+	elif a.kind in ["wash", "clean"] or a.adef.get("id", "") == "lava":
+		SimLife.train(self, "pulizia", 0.012 * dm)
 	var full := false
 	var stop_need: String = a.adef.get("stop_when", "")
 	if stop_need != "":
@@ -479,10 +572,32 @@ func _finish() -> void:
 		return
 	elif special == "mail":
 		Interazioni.check_mail(self)
+	elif special == "paint":
+		var gain := 15 + int(skills.get("creativita", 0.0) * 30.0)
+		Game.earn(gain)
+		Game.notify("%s ha venduto il suo quadro per %s." % [sim_name, Game.format_money(gain)])
+	elif special == "repair":
+		var gain := 10 + int(skills.get("manualita", 0.0) * 20.0)
+		Game.earn(gain)
+		Game.notify("%s ha aggiustato una vecchia radio e l'ha rivenduta: %s." % [sim_name, Game.format_money(gain)])
+	elif special == "pay_bills":
+		Interazioni.pay_bills(self)
+	elif special == "newspaper":
+		SimLife.bump(self, "giornali")
+		SimLife.deed(self, "use", "giornale")
+		speak("news", 5.0)
+		if not a.autonomous:
+			Game.newspaper_read.emit(self)
 	elif special != "" and Game.director:
 		Game.director.on_special(self, special)
 	if a.kind == "clean":
 		lot.remove_puddle(a.target_cell)
+	if a.kind == "use":
+		SimLife.deed(self, "use", a.adef.get("id", ""))
+		if a.adef.get("id", "") == "cucina":
+			SimLife.bump(self, "pasti")
+	elif a.kind == "social" and is_instance_valid(a.target_sim):
+		SimLife.deed(self, "social", "vicino" if a.target_sim.npc else a.target_sim.sim_name)
 	_end()
 
 
@@ -503,6 +618,11 @@ func _end() -> void:
 		if others.is_empty() and a.extra.user == null:
 			a.extra.set_active(false)
 	body.set_prop("")
+	if a.adef.has("voice") or a.kind in ["social", "talk"]:
+		# chiamata o chiacchierata interrotta: smette subito di parlare
+		if _voice:
+			_voice.stop()
+		_shout_until = 0.0
 	if a.on_object:
 		teleport(_stand_cell)
 	if a.partner:
@@ -554,6 +674,8 @@ func find_job() -> void:
 	var c := randi() % Catalog.JOBS.size()
 	job = {"career": c, "level": 0, "good": 0, "bad": 0}
 	Game.notify("%s è stato assunto come %s: %s al giorno. Il pulmino passa alle 8:00, dal lunedì al venerdì." % [sim_name, job_title(), Game.format_money(job_pay())])
+	SimLife.remember(self, "Assunto come %s." % job_title(), true)
+	SimLife.deed(self, "job")
 
 
 func go_to_work() -> void:
@@ -585,14 +707,23 @@ func come_home() -> void:
 	speak("home", 8.0)
 	var pay := job_pay()
 	var title := job_title()
+	SimLife.bump(self, "lavoro")
 	if leave_mood >= -20.0:
 		Game.earn(pay)
 		job.good += 1
 		Game.notify("%s è tornato dal lavoro: %s guadagnati." % [sim_name, Game.format_money(pay)])
 		if job.good >= 4 and job.level < Catalog.JOBS[job.career].levels.size() - 1:
-			job.level += 1
-			job.good = 0
-			Game.notify("Promozione! %s ora è %s (%s al giorno)." % [sim_name, job_title(), Game.format_money(job_pay())])
+			var need := promotion_skill_needed()
+			var sk: String = Catalog.JOBS[job.career].skill
+			if skills.get(sk, 0.0) < need:
+				if job.good == 4:
+					Game.notify("%s merita una promozione, ma prima deve arrivare al livello %d di %s." % [sim_name, need, SimLife.skill_label(sk)])
+			else:
+				job.level += 1
+				job.good = 0
+				Game.notify("Promozione! %s ora è %s (%s al giorno)." % [sim_name, job_title(), Game.format_money(job_pay())])
+				SimLife.remember(self, "Promosso a %s." % job_title(), true)
+				SimLife.deed(self, "promotion")
 	else:
 		@warning_ignore("integer_division")
 		var half := pay / 2
@@ -601,6 +732,13 @@ func come_home() -> void:
 		Game.notify("%s è andato al lavoro di cattivo umore come %s: solo %s." % [sim_name, title, Game.format_money(half)])
 		_check_fired()
 	queue_changed.emit()
+
+
+## Livello di abilità necessario per la prossima promozione (come in The Sims).
+func promotion_skill_needed() -> int:
+	if job.is_empty():
+		return 0
+	return [1, 3, 5, 7][mini(int(job.level), 3)]
 
 
 func register_missed_work() -> void:
@@ -613,7 +751,9 @@ func register_missed_work() -> void:
 
 func _check_fired() -> void:
 	if job.bad >= 3:
-		Game.notify("%s è stato licenziato. Può cercare un nuovo lavoro al computer." % sim_name)
+		Game.notify("%s è stato licenziato. Può cercare un nuovo lavoro al computer o sul giornale." % sim_name)
+		SimLife.remember(self, "Licenziato.", false)
+		SimLife.deed(self, "fired")
 		job = {}
 
 
@@ -621,15 +761,16 @@ func _check_fired() -> void:
 
 ## Parla in Popolese: fumetto con la frase (e la traduzione) e voce.
 ## Il sosia parla al contrario.
-func speak(key: String, minutes: float = 6.0) -> void:
+func speak(key: String, minutes: float = 6.0, imitate: bool = false) -> void:
 	var ph := Lingua.phrase(key)
 	if ph.is_empty():
 		return
-	_shout_text = Lingua.display(ph, is_fake)
-	_shout_sub = "" if is_fake else "(%s)" % ph.get("ita", "")
+	var rev := is_fake and not imitate     # quando imita una voce, il sosia parla "giusto"
+	_shout_text = Lingua.display(ph, rev)
+	_shout_sub = "" if rev else "(%s)" % ph.get("ita", "")
 	_shout_until = Game.minutes + minutes
 	if _voice and visible:
-		_voice.stream = Lingua.stream_for(ph, is_fake)
+		_voice.stream = Lingua.stream_for(ph, rev)
 		_voice.pitch_scale = _pitch * randf_range(0.97, 1.03)
 		_voice.volume_db = 3.0 if str(ph.pop).contains("!") else 0.0
 		_voice.play()
@@ -648,9 +789,12 @@ func scare(src: Vector3, strength: float = 1.0, shout: String = "scream") -> voi
 	needs.vescica = maxf(0.0, needs.vescica - 25.0 * strength)
 	needs.divertimento = maxf(0.0, needs.divertimento - 10.0 * strength)
 	needs.energia = maxf(0.0, needs.energia - 5.0 * strength)
-	var limit := -30.0 if look.get("trait", "") == "fifone" else -45.0
-	if mood() < limit and randf() < 0.2 * strength:
-		die("è morto di paura.")
+	SimLife.bump(self, "spaventi")
+	if shout in ["ghost", "shadow"]:
+		SimLife.deed(self, shout)
+	# lo spavento costa sanità mentale (di più se l'umore è già a pezzi)
+	lose_sanity((10.0 + maxf(0.0, -mood()) * 0.08) * strength / SimLook.trait_fear(look), "è morto di paura: il cuore non ha retto.")
+	if dead:
 		return
 	interrupt()
 	speak(shout if randf() < 0.75 else "scream", 8.0)
@@ -693,6 +837,10 @@ func stun(minutes: float) -> void:
 	queue_changed.emit()
 
 
+func is_sleeping() -> bool:
+	return current != null and current.state == "do" and current.fx.has("energia") and current.pose in ["lie", "doze"]
+
+
 func is_stunned() -> bool:
 	return current != null and current.kind == "stunned"
 
@@ -706,7 +854,13 @@ func die(cause: String) -> void:
 	dead = true
 	Game.sims.erase(self)
 	Game.notify("%s %s" % [sim_name, cause])
+	Game.sim_died.emit(sim_name, cause)
 	lot.place_gravestone(cell, sim_name)
+	for o in Game.sims:
+		if o != self and not o.is_fake and not o.npc:
+			SimLife.remember(o, "%s %s" % [sim_name, cause], false)
+			SimLife.deed(o, "death")
+			o.lose_sanity(15.0, "")
 	body.set_pose("lie")
 	var tw := create_tween()
 	tw.tween_interval(1.5)
@@ -888,7 +1042,9 @@ func _chatter(delta: float) -> void:
 
 func serialize() -> Dictionary:
 	return {"name": sim_name, "look": SimLook.to_save(look), "needs": needs.duplicate(), "cell": [cell.x, cell.y],
-		"job": job.duplicate(), "at_work": at_work, "leave_mood": leave_mood, "is_fake": is_fake}
+		"job": job.duplicate(), "at_work": at_work, "leave_mood": leave_mood, "is_fake": is_fake,
+		"sanity": sanity, "skills": skills.duplicate(), "wishes": wishes.duplicate(true), "fears": fears.duplicate(true),
+		"memories": memories.duplicate(true), "stats": stats.duplicate(), "mood_mods": mood_mods.duplicate(true)}
 
 
 static func decode_look(d: Dictionary) -> Dictionary:
@@ -902,6 +1058,14 @@ func apply_saved(d: Dictionary) -> void:
 	if not j.is_empty():
 		job = {"career": int(j.career), "level": int(j.level), "good": int(j.good), "bad": int(j.bad)}
 	at_work = d.get("at_work", false)
+	sanity = float(d.get("sanity", 100.0))
+	for k in d.get("skills", {}):
+		skills[k] = float(d.skills[k])
+	wishes = d.get("wishes", [])
+	fears = d.get("fears", [])
+	memories = d.get("memories", [])
+	stats = d.get("stats", {})
+	mood_mods = d.get("mood_mods", [])
 	leave_mood = float(d.get("leave_mood", 0.0))
 	if d.get("is_fake", false):
 		make_fake()

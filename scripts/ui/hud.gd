@@ -22,6 +22,7 @@ var _root: Control
 var _layout: VBoxContainer
 var _clock: Label
 var _day: Label
+var event_title := ""          # evento paranormale in corso (vuoto se nessuno)
 var _money: Label
 var _mode_btns: Dictionary = {}
 var _speed_btns: Array[Button] = []
@@ -37,6 +38,20 @@ var _build_box: Control
 
 # Vivi
 var _family: VBoxContainer
+var _sanity_box: HBoxContainer
+var _sanity_bar: ProgressBar
+var _tab := "bisogni"
+var _tab_btns: Dictionary = {}
+var _pages: Dictionary = {}
+var _skill_bars: Dictionary = {}
+var _skill_vals: Dictionary = {}
+var _stats_label: Label
+var _wish_box: VBoxContainer
+var _mem_box: VBoxContainer
+var _life_sig := ""
+var _death: PanelContainer
+var _death_title: Label
+var _death_sub: Label
 var _name: Label
 var _mood_bar: ProgressBar
 var _need_bars: Dictionary = {}
@@ -142,7 +157,7 @@ func _build_top() -> void:
 		var b := _button(Game.SPEED_LABELS[i], func(): speed_requested.emit(i))
 		b.toggle_mode = true
 		b.button_group = sgroup
-		b.tooltip_text = ["Spazio", "1", "2", "3"][i]
+		b.tooltip_text = Game.SPEED_TIPS[i]
 		row.add_child(b)
 		_speed_btns.append(b)
 
@@ -223,10 +238,35 @@ func _build_live() -> Control:
 	ml.text = "Umore"
 	ml.add_theme_color_override("font_color", UiTheme.DIM)
 	head.add_child(ml)
-	_mood_bar = _bar(220)
+	_mood_bar = _bar(180)
 	_mood_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_mood_bar)
+	# sanità mentale: compare solo durante gli eventi, è la "vita" del Sim
+	_sanity_box = HBoxContainer.new()
+	_sanity_box.add_theme_constant_override("separation", 8)
+	var sl := Label.new()
+	sl.text = "Sanità mentale"
+	sl.add_theme_color_override("font_color", Color("#d48cff"))
+	_sanity_box.add_child(sl)
+	_sanity_bar = _bar(160)
+	_sanity_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sanity_bar.tooltip_text = "Durante gli eventi è la vita del Sim: se arriva a zero, muore.\nScende con gli spaventi e stando vicino alle presenze; sale stando insieme agli altri."
+	_sanity_box.add_child(_sanity_bar)
+	_sanity_box.visible = false
+	head.add_child(_sanity_box)
 	mid.add_child(head)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	var tg := ButtonGroup.new()
+	for t in [["bisogni", "Bisogni"], ["abilita", "Abilità"], ["desideri", "Desideri e paure"], ["ricordi", "Ricordi"]]:
+		var tb := _button(t[1], func(): _show_tab(t[0]))
+		tb.toggle_mode = true
+		tb.button_group = tg
+		tb.add_theme_font_size_override("font_size", 12)
+		tb.button_pressed = t[0] == _tab
+		tabs.add_child(tb)
+		_tab_btns[t[0]] = tb
+	mid.add_child(tabs)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 16)
@@ -244,6 +284,14 @@ func _build_live() -> Control:
 		grid.add_child(cell)
 		_need_bars[n.id] = b
 	mid.add_child(grid)
+	_pages["bisogni"] = grid
+	_pages["abilita"] = _build_skills_page()
+	mid.add_child(_pages["abilita"])
+	_pages["desideri"] = _build_scroll_page(true)
+	mid.add_child(_pages["desideri"])
+	_pages["ricordi"] = _build_scroll_page(false)
+	mid.add_child(_pages["ricordi"])
+	_show_tab(_tab)
 	row.add_child(mid)
 	row.add_child(VSeparator.new())
 
@@ -270,6 +318,120 @@ func _build_live() -> Control:
 	right.add_child(_free)
 	row.add_child(right)
 	return row
+
+
+func _build_skills_page() -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 2)
+	for sk in SimLife.SKILLS:
+		var l := Label.new()
+		l.text = sk.label
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", UiTheme.DIM)
+		grid.add_child(l)
+		var b := _bar(150)
+		b.max_value = 10.0
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		grid.add_child(b)
+		_skill_bars[sk.id] = b
+		var n := Label.new()
+		n.add_theme_font_size_override("font_size", 13)
+		n.add_theme_color_override("font_color", UiTheme.GOLD)
+		grid.add_child(n)
+		_skill_vals[sk.id] = n
+	box.add_child(grid)
+	_stats_label = Label.new()
+	_stats_label.add_theme_font_size_override("font_size", 13)
+	_stats_label.custom_minimum_size.x = 210
+	box.add_child(_stats_label)
+	return box
+
+
+func _build_scroll_page(wishes: bool) -> Control:
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(560, 92)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	if wishes:
+		_wish_box = v
+	else:
+		_mem_box = v
+	return sc
+
+
+func _show_tab(t: String) -> void:
+	_tab = t
+	for k in _pages:
+		_pages[k].visible = k == t
+	_life_sig = ""
+
+
+func _small(text: String, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _refresh_life(sim: Sim) -> void:
+	match _tab:
+		"abilita":
+			for id in _skill_bars:
+				var v: float = sim.skills.get(id, 0.0)
+				_skill_bars[id].value = v
+				_skill_vals[id].text = "%d" % int(v)
+			var st := ""
+			for k in SimLife.STAT_LABELS:
+				st += "%s: %d\n" % [SimLife.STAT_LABELS[k], int(sim.stats.get(k, 0))]
+			if not sim.job.is_empty():
+				var sk: String = Catalog.JOBS[sim.job.career].skill
+				st += "Promozione: serve %s %d" % [SimLife.skill_label(sk), sim.promotion_skill_needed()]
+			_stats_label.text = st
+		"desideri":
+			var sig: String = str(sim.get_instance_id()) + str(sim.wishes) + str(sim.fears)
+			if sig == _life_sig:
+				return
+			_life_sig = sig
+			for c in _wish_box.get_children():
+				c.queue_free()
+			_wish_box.add_child(_small("Desideri (realizzarli rende felici e calmi)", UiTheme.DIM))
+			for w in sim.wishes:
+				_wish_box.add_child(_small("  + " + w.t, Color("#9be27a")))
+			_wish_box.add_child(_small("Paure (se si avverano: umore a terra)", UiTheme.DIM))
+			for f in sim.fears:
+				_wish_box.add_child(_small("  - " + f.t, Color("#ff8a7a")))
+		"ricordi":
+			var sig: String = str(sim.get_instance_id()) + str(sim.memories.size()) + (sim.memories[0].t if not sim.memories.is_empty() else "")
+			if sig == _life_sig:
+				return
+			_life_sig = sig
+			for c in _mem_box.get_children():
+				c.queue_free()
+			if sim.memories.is_empty():
+				_mem_box.add_child(_small("Ancora nessun ricordo importante.", UiTheme.DIM))
+			for m in sim.memories:
+				_mem_box.add_child(_small("Giorno %d · %s" % [int(m.d), m.t], Color("#cfe8c0") if m.g else Color("#f0b0a8")))
+
+
+## Riquadro grande quando muore un Sim: chi, e perché.
+func show_death(sim_name: String, cause: String) -> void:
+	_death_title.text = "%s è morto" % sim_name
+	_death_sub.text = cause[0].to_upper() + cause.substr(1)
+	_death.visible = true
+	_death.modulate.a = 1.0
+	var tw := _death.create_tween()
+	tw.tween_interval(6.0)
+	tw.tween_property(_death, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(func(): _death.visible = false)
 
 
 func _build_buy() -> Control:
@@ -374,6 +536,28 @@ func _build_overlays() -> void:
 	to_title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	oc.add_child(to_title)
 
+	_death = PanelContainer.new()
+	_death.add_theme_stylebox_override("panel", UiTheme.box(Color(0.12, 0.0, 0.02, 0.92), Color("#b3261e"), 10, 2, 18))
+	_death.set_anchors_preset(Control.PRESET_CENTER)
+	_death.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_death.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_death.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death.custom_minimum_size = Vector2(560, 0)
+	_death.visible = false
+	var dv := VBoxContainer.new()
+	_death.add_child(dv)
+	_death_title = Label.new()
+	_death_title.add_theme_font_size_override("font_size", 34)
+	_death_title.add_theme_color_override("font_color", Color("#ff6a5a"))
+	_death_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dv.add_child(_death_title)
+	_death_sub = Label.new()
+	_death_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_death_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_death_sub.custom_minimum_size.x = 520
+	dv.add_child(_death_sub)
+	_root.add_child(_death)
+
 	_pie = Control.new()
 	_pie.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pie.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -471,13 +655,22 @@ func set_walls_button(mode: String) -> void:
 
 func refresh() -> void:
 	_clock.text = Game.clock_text()
-	_day.text = "Giorno %d · %s" % [Game.day() + 1, Game.DAY_NAMES[Game.day() % 7]]
+	if event_title != "":
+		_day.text = "● " + event_title
+		_day.add_theme_color_override("font_color", Color("#ff5a4a") if Time.get_ticks_msec() % 1400 < 900 else Color("#a33a30"))
+	else:
+		_day.text = "Giorno %d · %s" % [Game.day() + 1, Game.DAY_NAMES[Game.day() % 7]]
+		if Game.auto_ultra and Game.speed > 0:
+			_day.text = "Ultra automatica >>>>"
+		_day.add_theme_color_override("font_color", UiTheme.DIM)
 	_money.text = Game.format_money(Game.money)
 	_money.add_theme_color_override("font_color", UiTheme.GOLD if Game.money >= 0 else Color("#ff8a7a"))
 	for i in _speed_btns.size():
 		_speed_btns[i].set_pressed_no_signal(i == Game.speed)
 	for m in _mode_btns:
 		_mode_btns[m].set_pressed_no_signal(m == Game.mode)
+		# durante un evento paranormale niente Compra e Costruisci
+		_mode_btns[m].disabled = m != "live" and event_title != ""
 	_free.set_pressed_no_signal(Game.free_will)
 	if Game.mode == "live":
 		_refresh_live()
@@ -511,8 +704,14 @@ func _refresh_live() -> void:
 	_name.text = sim.sim_name
 	_trait.text = SimLook.TRAITS.get(sim.look.get("trait", "normale"), "")
 	_set_bar(_mood_bar, (sim.mood() + 100.0) * 0.5)
-	for id in _need_bars:
-		_set_bar(_need_bars[id], sim.needs[id])
+	_sanity_box.visible = event_title != ""
+	if _sanity_box.visible:
+		_set_bar(_sanity_bar, sim.sanity)
+	if _tab == "bisogni":
+		for id in _need_bars:
+			_set_bar(_need_bars[id], sim.needs[id])
+	else:
+		_refresh_life(sim)
 
 	var acts := sim.all_actions()
 	var qsig := str(sim.get_instance_id())

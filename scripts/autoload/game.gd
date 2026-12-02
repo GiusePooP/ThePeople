@@ -9,12 +9,19 @@ signal notified(text: String)
 signal selected_sim_changed(sim)
 signal hour_passed(day: int, hour: int)
 signal sim_removed(sim)
+signal sim_died(sim_name: String, cause: String)
+signal newspaper_read(sim)
 
-const SPEEDS: Array[float] = [0.0, 1.5, 4.5, 9.0]   # minuti di gioco per secondo reale (x1, x3, x6)
-const SPEED_LABELS: Array[String] = ["Pausa", "x1", "x3", "x6"]
+## Minuti di gioco per secondo reale. Come in The Sims: normale, veloce, ultra
+## (+ ultra automatica quando tutti dormono o sono fuori casa).
+const SPEEDS: Array[float] = [0.0, 1.5, 6.0, 18.0]
+const SPEED_LABELS: Array[String] = ["Pausa", ">", ">>", ">>>"]
+const SPEED_TIPS: Array[String] = ["Pausa (Spazio)", "Normale (1)", "Veloce (2)", "Ultra (3)"]
+const AUTO_ULTRA := 45.0
 const DAY_NAMES: Array[String] = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
 const SAVE_VERSION := 1
 const START_MONEY := 6000
+const EMPTY_LOT_MONEY := 20000
 const START_MINUTES := 7.0 * 60.0 + 30.0
 
 var money: int = START_MONEY
@@ -27,6 +34,10 @@ var selected_sim = null
 var director = null                 # HorrorDirector
 var clock_glitch: bool = false
 var mail_day: int = -1
+var mail_waiting: bool = false      # il postino ha lasciato posta nella cassetta
+var bills: Array = []               # [{"amount": int, "day": int}] bollette da pagare
+var auto_ultra: bool = false        # impostata da main: tutti dormono o sono fuori
+var start_kind: String = "casa"     # "casa" (arredata) o "vuoto" (lotto vuoto, più soldi)
 
 
 const SETTINGS_PATH := "user://impostazioni.cfg"
@@ -37,6 +48,7 @@ const BUILD_NOTE := "base"
 var subtitles: bool = true
 var volumes: Dictionary = {"Musica": 0.8, "Effetti": 0.8, "Voci": 0.9}
 var fullscreen: bool = false
+var jumpscares: bool = true
 
 
 func _ready() -> void:
@@ -46,6 +58,7 @@ func _ready() -> void:
 		Ps1.enabled = bool(cfg.get_value("grafica", "ps1", true))
 		subtitles = bool(cfg.get_value("gioco", "sottotitoli", true))
 		fullscreen = bool(cfg.get_value("grafica", "schermo_intero", false))
+		jumpscares = bool(cfg.get_value("gioco", "jumpscare", true))
 		for b in volumes:
 			volumes[b] = float(cfg.get_value("audio", b, volumes[b]))
 	if fullscreen:
@@ -75,6 +88,8 @@ func reset() -> void:
 	sims.clear()
 	selected_sim = null
 	clock_glitch = false
+	mail_waiting = false
+	bills.clear()
 	money_changed.emit(money)
 
 
@@ -102,6 +117,8 @@ func clock_text() -> String:
 func game_delta(real_delta: float) -> float:
 	if mode != "live":
 		return 0.0   # come nel gioco originale, Compra e Costruisci fermano il tempo
+	if speed > 0 and auto_ultra:
+		return real_delta * AUTO_ULTRA
 	return real_delta * SPEEDS[speed]
 
 
@@ -121,6 +138,10 @@ func set_speed(s: int) -> void:
 
 func set_mode(m: String) -> void:
 	if m == mode:
+		return
+	if m != "live" and director and director.active:
+		notify("Non è il momento di mettersi a costruire. Qualcosa è in casa con voi.")
+		mode_changed.emit(mode)
 		return
 	mode = m
 	mode_changed.emit(mode)

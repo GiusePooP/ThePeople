@@ -151,6 +151,9 @@ func _page_options() -> Control:
 	c.add_child(_toggle("traduzione nei fumetti", Game.subtitles, func(on):
 		Game.subtitles = on
 		Game.save_setting("gioco", "sottotitoli", on)))
+	c.add_child(_toggle("jumpscare (spaventi improvvisi)", Game.jumpscares, func(on):
+		Game.jumpscares = on
+		Game.save_setting("gioco", "jumpscare", on)))
 	c.add_child(_toggle("cerca aggiornamenti all'avvio", Updater.enabled_at_startup(), func(on):
 		Game.save_setting("gioco", "aggiornamenti", on)))
 	c.add_child(RetroUi.button("cerca aggiornamenti adesso", func():

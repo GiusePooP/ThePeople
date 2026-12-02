@@ -1,113 +1,707 @@
 {
-	"nome": "Popolese",
-	"descrizione": "La lingua dei Sim di The People. Ogni parola ha un significato fisso; le frasi si costruiscono come in italiano, senza articoli né coniugazioni.",
-	"parole": {
-		"sula": {"sillabe": ["su", "la"], "significato": "ciao"},
-		"sulabo": {"sillabe": ["su", "la", "bo"], "significato": "arrivederci"},
-		"da": {"sillabe": ["da"], "significato": "sì"},
-		"nub": {"sillabe": ["nub"], "significato": "no / non"},
-		"mi": {"sillabe": ["mi"], "significato": "io / me"},
-		"ti": {"sillabe": ["ti"], "significato": "tu / te"},
-		"nos": {"sillabe": ["nos"], "significato": "noi"},
-		"vo": {"sillabe": ["vo"], "significato": "andiamo / vai"},
-		"namo": {"sillabe": ["na", "mo"], "significato": "fame"},
-		"nam": {"sillabe": ["nam"], "significato": "cibo"},
-		"bonu": {"sillabe": ["bo", "nu"], "significato": "buono (da mangiare)"},
-		"zozo": {"sillabe": ["zo", "zo"], "significato": "sonno"},
-		"pisu": {"sillabe": ["pi", "su"], "significato": "bagno / pipì"},
-		"fush": {"sillabe": ["fush"], "significato": "puzza"},
-		"bume": {"sillabe": ["bu", "me"], "significato": "noia"},
-		"mora": {"sillabe": ["mo", "ra"], "significato": "solo / triste"},
-		"bela": {"sillabe": ["be", "la"], "significato": "bello / bene"},
-		"grok": {"sillabe": ["grok"], "significato": "brutto / male"},
-		"uf": {"sillabe": ["uf"], "significato": "uffa"},
-		"tema": {"sillabe": ["te", "ma"], "significato": "paura"},
-		"valo": {"sillabe": ["va", "lo"], "significato": "aiuto"},
-		"fuga": {"sillabe": ["fu", "ga"], "significato": "scappa"},
-		"ki": {"sillabe": ["ki"], "significato": "chi"},
-		"ke": {"sillabe": ["ke"], "significato": "qui"},
-		"loz": {"sillabe": ["loz"], "significato": "là / fuori"},
-		"kesh": {"sillabe": ["kesh"], "significato": "che cosa"},
-		"kome": {"sillabe": ["ko", "me"], "significato": "come"},
-		"duma": {"sillabe": ["du", "ma"], "significato": "casa"},
-		"lavoka": {"sillabe": ["la", "vo", "ka"], "significato": "lavoro"},
-		"simo": {"sillabe": ["si", "mo"], "significato": "soldi"},
-		"kami": {"sillabe": ["ka", "mi"], "significato": "amico"},
-		"amu": {"sillabe": ["a", "mu"], "significato": "amore / ti voglio bene"},
-		"joku": {"sillabe": ["jo", "ku"], "significato": "scherzo"},
-		"haha": {"sillabe": ["ha", "ha"], "significato": "(risata)"},
-		"pron": {"sillabe": ["pron"], "significato": "pronto (al telefono)"},
-		"bradun": {"sillabe": ["bra", "dun"], "significato": "coraggio / forte"},
-		"nisha": {"sillabe": ["ni", "sha"], "significato": "niente / nessuno"},
-		"speko": {"sillabe": ["spe", "ko"], "significato": "fantasma"},
-		"zirgo": {"sillabe": ["zir", "go"], "significato": "alieno"},
-		"nebu": {"sillabe": ["ne", "bu"], "significato": "ombra / figura"},
-		"lumi": {"sillabe": ["lu", "mi"], "significato": "luce"},
-		"nosh": {"sillabe": ["nosh"], "significato": "buio / notte"},
-		"gradi": {"sillabe": ["gra", "di"], "significato": "grazie"},
-		"vidi": {"sillabe": ["vi", "di"], "significato": "guarda"},
-		"stila": {"sillabe": ["sti", "la"], "significato": "stelle"},
-		"dina": {"sillabe": ["di", "na"], "significato": "oggi"},
-		"lala": {"sillabe": ["la", "la"], "significato": "(canticchiare)"},
-		"mm": {"sillabe": ["mm"], "significato": "(mugugno)"},
-		"aa": {"sillabe": ["a", "a", "a"], "significato": "(urlo)"}
-	},
-	"frasi": {
-		"intro_coraggioso": [
-			{"pop": "mi bradun! nub tema!", "ita": "Sono forte! Niente paura!"},
-			{"pop": "vo! nisha tema!", "ita": "Andiamo! Nessuna paura!"}
-		],
-		"intro_normale": [
-			{"pop": "sula! kome ti?", "ita": "Ciao! Come stai?"},
-			{"pop": "sula! mi bela.", "ita": "Ciao! Sto bene."}
-		],
-		"intro_fifone": [
-			{"pop": "ki... ki loz?", "ita": "Chi... chi c'è là?"},
-			{"pop": "valo... nosh...", "ita": "Aiuto... è buio..."}
-		],
-		"greet": [{"pop": "sula!", "ita": "Ciao!"}],
-		"fame": [{"pop": "namo...", "ita": "Ho fame..."}, {"pop": "nam? nam?", "ita": "Cibo? Cibo?"}],
-		"energia": [{"pop": "zozo...", "ita": "Che sonno..."}],
-		"vescica": [{"pop": "pisu! pisu!", "ita": "Bagno! Bagno!"}],
-		"igiene": [{"pop": "mi fush...", "ita": "Puzzo..."}],
-		"divertimento": [{"pop": "bume... uf.", "ita": "Che noia... uffa."}],
-		"sociale": [{"pop": "mi mora...", "ita": "Mi sento solo..."}],
-		"comfort": [{"pop": "grok... uf.", "ita": "Che scomodità... uffa."}],
-		"ambiente": [{"pop": "duma grok...", "ita": "Che casa brutta..."}],
-		"chat": [
-			{"pop": "kome ti?", "ita": "Come stai?"},
-			{"pop": "mi bela, gradi!", "ita": "Bene, grazie!"},
-			{"pop": "lavoka grok!", "ita": "Il lavoro va male!"},
-			{"pop": "duma bela.", "ita": "Bella casa."},
-			{"pop": "nam bonu!", "ita": "Il cibo era buono!"},
-			{"pop": "kami!", "ita": "Amico mio!"},
-			{"pop": "simo... nisha simo.", "ita": "Soldi... niente soldi."},
-			{"pop": "dina bela.", "ita": "Bella giornata."},
-			{"pop": "da, da!", "ita": "Sì, sì!"},
-			{"pop": "nub!", "ita": "No!"},
-			{"pop": "kesh?", "ita": "Cosa?"},
-			{"pop": "vidi stila!", "ita": "Guarda le stelle!"}
-		],
-		"joke": [{"pop": "joku! haha!", "ita": "Uno scherzo! Ah ah!"}, {"pop": "kesh? haha!", "ita": "Cosa? Ah ah!"}],
-		"hug": [{"pop": "amu...", "ita": "Ti voglio bene..."}, {"pop": "kami bela.", "ita": "Caro amico."}],
-		"phone": [{"pop": "pron? sula! kome ti?", "ita": "Pronto? Ciao! Come stai?"}, {"pop": "da... da... sulabo!", "ita": "Sì... sì... ciao ciao!"}],
-		"phone_unknown": [{"pop": "pron? ...ki?", "ita": "Pronto? ...chi parla?"}, {"pop": "pron...? ki ke?", "ita": "Pronto...? Chi c'è?"}],
-		"dance": [{"pop": "lala! lala!", "ita": "La la! La la!"}],
-		"tv": [{"pop": "haha!", "ita": "Ah ah!"}, {"pop": "vidi!", "ita": "Guarda!"}],
-		"scream": [{"pop": "aa!", "ita": "AAAH!"}],
-		"who_there": [{"pop": "ki loz?!", "ita": "Chi c'è là fuori?!"}],
-		"what_is": [{"pop": "kesh?!", "ita": "Cos'è quello?!"}],
-		"ghost": [{"pop": "speko!", "ita": "Un fantasma!"}],
-		"alien": [{"pop": "zirgo!", "ita": "Un alieno!"}],
-		"shadow": [{"pop": "nebu! nebu!", "ita": "Le ombre! Le ombre!"}],
-		"no": [{"pop": "nub! nub!", "ita": "No! No!"}],
-		"help": [{"pop": "valo!", "ita": "Aiuto!"}],
-		"flee": [{"pop": "fuga!", "ita": "Scappa!"}],
-		"thanks": [{"pop": "gradi...", "ita": "Grazie..."}],
-		"hold": [{"pop": "mi ke! valo!", "ita": "Sono qui! Ti aiuto!"}],
-		"stunned": [{"pop": "mm... mm...", "ita": "Mmh... mmh..."}],
-		"work_leave": [{"pop": "lavoka... sulabo!", "ita": "Al lavoro... arrivederci!"}],
-		"home": [{"pop": "duma!", "ita": "A casa!"}],
-		"fake": [{"pop": "mi... ti.", "ita": "Io... sono te."}]
-	}
+ "nome": "Popolese",
+ "descrizione": "La lingua dei Sim di The People. Ogni parola ha un significato fisso; le frasi si costruiscono come in italiano, senza articoli né coniugazioni.",
+ "parole": {
+  "sula": {
+   "sillabe": [
+    "su",
+    "la"
+   ],
+   "significato": "ciao"
+  },
+  "sulabo": {
+   "sillabe": [
+    "su",
+    "la",
+    "bo"
+   ],
+   "significato": "arrivederci"
+  },
+  "da": {
+   "sillabe": [
+    "da"
+   ],
+   "significato": "sì"
+  },
+  "nub": {
+   "sillabe": [
+    "nub"
+   ],
+   "significato": "no / non"
+  },
+  "mi": {
+   "sillabe": [
+    "mi"
+   ],
+   "significato": "io / me"
+  },
+  "ti": {
+   "sillabe": [
+    "ti"
+   ],
+   "significato": "tu / te"
+  },
+  "nos": {
+   "sillabe": [
+    "nos"
+   ],
+   "significato": "noi"
+  },
+  "vo": {
+   "sillabe": [
+    "vo"
+   ],
+   "significato": "andiamo / vai"
+  },
+  "namo": {
+   "sillabe": [
+    "na",
+    "mo"
+   ],
+   "significato": "fame"
+  },
+  "nam": {
+   "sillabe": [
+    "nam"
+   ],
+   "significato": "cibo"
+  },
+  "bonu": {
+   "sillabe": [
+    "bo",
+    "nu"
+   ],
+   "significato": "buono (da mangiare)"
+  },
+  "zozo": {
+   "sillabe": [
+    "zo",
+    "zo"
+   ],
+   "significato": "sonno"
+  },
+  "pisu": {
+   "sillabe": [
+    "pi",
+    "su"
+   ],
+   "significato": "bagno / pipì"
+  },
+  "fush": {
+   "sillabe": [
+    "fush"
+   ],
+   "significato": "puzza"
+  },
+  "bume": {
+   "sillabe": [
+    "bu",
+    "me"
+   ],
+   "significato": "noia"
+  },
+  "mora": {
+   "sillabe": [
+    "mo",
+    "ra"
+   ],
+   "significato": "solo / triste"
+  },
+  "bela": {
+   "sillabe": [
+    "be",
+    "la"
+   ],
+   "significato": "bello / bene"
+  },
+  "grok": {
+   "sillabe": [
+    "grok"
+   ],
+   "significato": "brutto / male"
+  },
+  "uf": {
+   "sillabe": [
+    "uf"
+   ],
+   "significato": "uffa"
+  },
+  "tema": {
+   "sillabe": [
+    "te",
+    "ma"
+   ],
+   "significato": "paura"
+  },
+  "valo": {
+   "sillabe": [
+    "va",
+    "lo"
+   ],
+   "significato": "aiuto"
+  },
+  "fuga": {
+   "sillabe": [
+    "fu",
+    "ga"
+   ],
+   "significato": "scappa"
+  },
+  "ki": {
+   "sillabe": [
+    "ki"
+   ],
+   "significato": "chi"
+  },
+  "ke": {
+   "sillabe": [
+    "ke"
+   ],
+   "significato": "qui"
+  },
+  "loz": {
+   "sillabe": [
+    "loz"
+   ],
+   "significato": "là / fuori"
+  },
+  "kesh": {
+   "sillabe": [
+    "kesh"
+   ],
+   "significato": "che cosa"
+  },
+  "kome": {
+   "sillabe": [
+    "ko",
+    "me"
+   ],
+   "significato": "come"
+  },
+  "duma": {
+   "sillabe": [
+    "du",
+    "ma"
+   ],
+   "significato": "casa"
+  },
+  "lavoka": {
+   "sillabe": [
+    "la",
+    "vo",
+    "ka"
+   ],
+   "significato": "lavoro"
+  },
+  "simo": {
+   "sillabe": [
+    "si",
+    "mo"
+   ],
+   "significato": "soldi"
+  },
+  "kami": {
+   "sillabe": [
+    "ka",
+    "mi"
+   ],
+   "significato": "amico"
+  },
+  "amu": {
+   "sillabe": [
+    "a",
+    "mu"
+   ],
+   "significato": "amore / ti voglio bene"
+  },
+  "joku": {
+   "sillabe": [
+    "jo",
+    "ku"
+   ],
+   "significato": "scherzo"
+  },
+  "haha": {
+   "sillabe": [
+    "ha",
+    "ha"
+   ],
+   "significato": "(risata)"
+  },
+  "pron": {
+   "sillabe": [
+    "pron"
+   ],
+   "significato": "pronto (al telefono)"
+  },
+  "bradun": {
+   "sillabe": [
+    "bra",
+    "dun"
+   ],
+   "significato": "coraggio / forte"
+  },
+  "nisha": {
+   "sillabe": [
+    "ni",
+    "sha"
+   ],
+   "significato": "niente / nessuno"
+  },
+  "speko": {
+   "sillabe": [
+    "spe",
+    "ko"
+   ],
+   "significato": "fantasma"
+  },
+  "zirgo": {
+   "sillabe": [
+    "zir",
+    "go"
+   ],
+   "significato": "alieno"
+  },
+  "nebu": {
+   "sillabe": [
+    "ne",
+    "bu"
+   ],
+   "significato": "ombra / figura"
+  },
+  "lumi": {
+   "sillabe": [
+    "lu",
+    "mi"
+   ],
+   "significato": "luce"
+  },
+  "nosh": {
+   "sillabe": [
+    "nosh"
+   ],
+   "significato": "buio / notte"
+  },
+  "gradi": {
+   "sillabe": [
+    "gra",
+    "di"
+   ],
+   "significato": "grazie"
+  },
+  "vidi": {
+   "sillabe": [
+    "vi",
+    "di"
+   ],
+   "significato": "guarda"
+  },
+  "stila": {
+   "sillabe": [
+    "sti",
+    "la"
+   ],
+   "significato": "stelle"
+  },
+  "dina": {
+   "sillabe": [
+    "di",
+    "na"
+   ],
+   "significato": "oggi"
+  },
+  "lala": {
+   "sillabe": [
+    "la",
+    "la"
+   ],
+   "significato": "(canticchiare)"
+  },
+  "mm": {
+   "sillabe": [
+    "mm"
+   ],
+   "significato": "(mugugno)"
+  },
+  "aa": {
+   "sillabe": [
+    "a",
+    "a",
+    "a"
+   ],
+   "significato": "(urlo)"
+  }
+ },
+ "frasi": {
+  "intro_coraggioso": [
+   {
+    "pop": "mi bradun! nub tema!",
+    "ita": "Sono forte! Niente paura!"
+   },
+   {
+    "pop": "vo! nisha tema!",
+    "ita": "Andiamo! Nessuna paura!"
+   }
+  ],
+  "intro_normale": [
+   {
+    "pop": "sula! kome ti?",
+    "ita": "Ciao! Come stai?"
+   },
+   {
+    "pop": "sula! mi bela.",
+    "ita": "Ciao! Sto bene."
+   }
+  ],
+  "intro_fifone": [
+   {
+    "pop": "ki... ki loz?",
+    "ita": "Chi... chi c'è là?"
+   },
+   {
+    "pop": "valo... nosh...",
+    "ita": "Aiuto... è buio..."
+   }
+  ],
+  "greet": [
+   {
+    "pop": "sula!",
+    "ita": "Ciao!"
+   }
+  ],
+  "fame": [
+   {
+    "pop": "namo...",
+    "ita": "Ho fame..."
+   },
+   {
+    "pop": "nam? nam?",
+    "ita": "Cibo? Cibo?"
+   }
+  ],
+  "energia": [
+   {
+    "pop": "zozo...",
+    "ita": "Che sonno..."
+   }
+  ],
+  "vescica": [
+   {
+    "pop": "pisu! pisu!",
+    "ita": "Bagno! Bagno!"
+   }
+  ],
+  "igiene": [
+   {
+    "pop": "mi fush...",
+    "ita": "Puzzo..."
+   }
+  ],
+  "divertimento": [
+   {
+    "pop": "bume... uf.",
+    "ita": "Che noia... uffa."
+   }
+  ],
+  "sociale": [
+   {
+    "pop": "mi mora...",
+    "ita": "Mi sento solo..."
+   }
+  ],
+  "comfort": [
+   {
+    "pop": "grok... uf.",
+    "ita": "Che scomodità... uffa."
+   }
+  ],
+  "ambiente": [
+   {
+    "pop": "duma grok...",
+    "ita": "Che casa brutta..."
+   }
+  ],
+  "chat": [
+   {
+    "pop": "kome ti?",
+    "ita": "Come stai?"
+   },
+   {
+    "pop": "mi bela, gradi!",
+    "ita": "Bene, grazie!"
+   },
+   {
+    "pop": "lavoka grok!",
+    "ita": "Il lavoro va male!"
+   },
+   {
+    "pop": "duma bela.",
+    "ita": "Bella casa."
+   },
+   {
+    "pop": "nam bonu!",
+    "ita": "Il cibo era buono!"
+   },
+   {
+    "pop": "kami!",
+    "ita": "Amico mio!"
+   },
+   {
+    "pop": "simo... nisha simo.",
+    "ita": "Soldi... niente soldi."
+   },
+   {
+    "pop": "dina bela.",
+    "ita": "Bella giornata."
+   },
+   {
+    "pop": "da, da!",
+    "ita": "Sì, sì!"
+   },
+   {
+    "pop": "nub!",
+    "ita": "No!"
+   },
+   {
+    "pop": "kesh?",
+    "ita": "Cosa?"
+   },
+   {
+    "pop": "vidi stila!",
+    "ita": "Guarda le stelle!"
+   }
+  ],
+  "joke": [
+   {
+    "pop": "joku! haha!",
+    "ita": "Uno scherzo! Ah ah!"
+   },
+   {
+    "pop": "kesh? haha!",
+    "ita": "Cosa? Ah ah!"
+   }
+  ],
+  "hug": [
+   {
+    "pop": "amu...",
+    "ita": "Ti voglio bene..."
+   },
+   {
+    "pop": "kami bela.",
+    "ita": "Caro amico."
+   }
+  ],
+  "phone": [
+   {
+    "pop": "pron? sula! kome ti?",
+    "ita": "Pronto? Ciao! Come stai?"
+   },
+   {
+    "pop": "da... da... sulabo!",
+    "ita": "Sì... sì... ciao ciao!"
+   }
+  ],
+  "phone_unknown": [
+   {
+    "pop": "pron? ...ki?",
+    "ita": "Pronto? ...chi parla?"
+   },
+   {
+    "pop": "pron...? ki ke?",
+    "ita": "Pronto...? Chi c'è?"
+   }
+  ],
+  "dance": [
+   {
+    "pop": "lala! lala!",
+    "ita": "La la! La la!"
+   }
+  ],
+  "tv": [
+   {
+    "pop": "haha!",
+    "ita": "Ah ah!"
+   },
+   {
+    "pop": "vidi!",
+    "ita": "Guarda!"
+   }
+  ],
+  "scream": [
+   {
+    "pop": "aa!",
+    "ita": "AAAH!"
+   }
+  ],
+  "who_there": [
+   {
+    "pop": "ki loz?!",
+    "ita": "Chi c'è là fuori?!"
+   }
+  ],
+  "what_is": [
+   {
+    "pop": "kesh?!",
+    "ita": "Cos'è quello?!"
+   }
+  ],
+  "ghost": [
+   {
+    "pop": "speko!",
+    "ita": "Un fantasma!"
+   }
+  ],
+  "alien": [
+   {
+    "pop": "zirgo!",
+    "ita": "Un alieno!"
+   }
+  ],
+  "shadow": [
+   {
+    "pop": "nebu! nebu!",
+    "ita": "Le ombre! Le ombre!"
+   }
+  ],
+  "no": [
+   {
+    "pop": "nub! nub!",
+    "ita": "No! No!"
+   }
+  ],
+  "help": [
+   {
+    "pop": "valo!",
+    "ita": "Aiuto!"
+   }
+  ],
+  "flee": [
+   {
+    "pop": "fuga!",
+    "ita": "Scappa!"
+   }
+  ],
+  "thanks": [
+   {
+    "pop": "gradi...",
+    "ita": "Grazie..."
+   }
+  ],
+  "hold": [
+   {
+    "pop": "mi ke! valo!",
+    "ita": "Sono qui! Ti aiuto!"
+   }
+  ],
+  "stunned": [
+   {
+    "pop": "mm... mm...",
+    "ita": "Mmh... mmh..."
+   }
+  ],
+  "work_leave": [
+   {
+    "pop": "lavoka... sulabo!",
+    "ita": "Al lavoro... arrivederci!"
+   }
+  ],
+  "home": [
+   {
+    "pop": "duma!",
+    "ita": "A casa!"
+   }
+  ],
+  "fake": [
+   {
+    "pop": "mi... ti.",
+    "ita": "Io... sono te."
+   }
+  ],
+  "knock": [
+   {
+    "pop": "mi! mi loz!",
+    "ita": "Sono io! Sono qui fuori!"
+   },
+   {
+    "pop": "vo... duma... mi!",
+    "ita": "Fammi... entrare... sono io!"
+   },
+   {
+    "pop": "kami... nosh... vo duma!",
+    "ita": "Amore... è buio... fammi entrare!"
+   },
+   {
+    "pop": "valo! mi loz!",
+    "ita": "Aiuto! Sono fuori!"
+   }
+  ],
+  "neighbor": [
+   {
+    "pop": "sula, kami!",
+    "ita": "Ciao, amico!"
+   },
+   {
+    "pop": "dina bela!",
+    "ita": "Che bella giornata!"
+   },
+   {
+    "pop": "bela duma!",
+    "ita": "Bella casa!"
+   },
+   {
+    "pop": "kome ti?",
+    "ita": "Come stai?"
+   }
+  ],
+  "neighbor_bye": [
+   {
+    "pop": "sulabo!",
+    "ita": "Arrivederci!"
+   },
+   {
+    "pop": "sulabo, kami!",
+    "ita": "Ci vediamo, amico!"
+   }
+  ],
+  "news": [
+   {
+    "pop": "kesh? haha!",
+    "ita": "Cosa? Ahah!"
+   },
+   {
+    "pop": "mm... grok.",
+    "ita": "Mmh... brutta storia."
+   },
+   {
+    "pop": "vidi! zirgo?",
+    "ita": "Guarda! Alieni?"
+   },
+   {
+    "pop": "haha! joku!",
+    "ita": "Ahah! Che scherzo!"
+   }
+  ],
+  "bills": [
+   {
+    "pop": "uf... simo...",
+    "ita": "Uffa... i soldi..."
+   },
+   {
+    "pop": "grok! simo!",
+    "ita": "Che brutto! I soldi!"
+   }
+  ],
+  "mailman": [
+   {
+    "pop": "sula! loz!",
+    "ita": "Buongiorno! Posta!"
+   }
+  ],
+  "paper_boy": [
+   {
+    "pop": "sula, dina!",
+    "ita": "Il giornale di oggi!"
+   }
+  ]
+ }
 }

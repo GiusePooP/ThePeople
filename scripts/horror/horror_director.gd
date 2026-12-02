@@ -10,10 +10,14 @@ signal event_started(id: String)
 signal event_ended(id: String)
 
 const MAJOR: Array[String] = ["eternal_night", "alien_invasion", "haunting", "doppelganger"]
-const START_HOUR := {"eternal_night": 21, "alien_invasion": 23, "haunting": 0, "doppelganger": 7}
+const START_HOUR := {"eternal_night": 21, "alien_invasion": 23, "haunting": 0, "doppelganger": 23}
 const EARLIEST_DAY := 2            # nessun evento maggiore spontaneo prima del giorno 3
 const DAILY_DREAD := 9.0
 const MAJOR_THRESHOLD := 45.0
+const MAX_EVENT_MIN := 18.0 * 60.0     # nessun evento dura più di così, qualunque cosa succeda
+const GAP_MIN := 2.0 * 1440.0          # pausa minima tra la fine di un evento e il successivo
+const GAP_RANDOM := 1.0 * 1440.0       # + fino a un giorno in più, a caso
+const QUIET_AFTER := 6.0 * 60.0        # dopo un evento, qualche ora senza stranezze
 
 const WHISPERS := [
 	"Senti dei passi in soffitta. Non avete una soffitta.",
@@ -42,12 +46,18 @@ var pending: String = ""
 var used: Array = []
 var cooldown_until: float = 0.0
 var active: HorrorEvent = null
+var active_since: float = 0.0
+var last_event: String = ""
+var last_event_at: float = -99999.0
+var quiet_until: float = 0.0
 var forced_night: bool = false
 var blackout_until: float = -1.0
 var _timed_screens: Array = []       # [Furniture, minuto di spegnimento]
 var _watchers: Array = []            # [entità, minuto di sparizione]
 var _respawn: Callable                # (name, look, cell) -> Sim, fornita da main
 var _postponed := false
+var jumpscare: Jumpscare
+var followup_data: Dictionary = {}     # per il sosia che "torna" dopo gli alieni
 
 
 func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
@@ -56,6 +66,9 @@ func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
 	_respawn = respawn
 	audio = DroneAudio.new()
 	add_child(audio)
+	jumpscare = Jumpscare.new()
+	jumpscare.camera = c
+	add_child(jumpscare)
 
 
 func reset() -> void:
@@ -68,6 +81,8 @@ func reset() -> void:
 	_postponed = false
 	used.clear()
 	cooldown_until = 0.0
+	last_event = ""
+	quiet_until = 0.0
 	forced_night = false
 	blackout_until = -1.0
 	Game.clock_glitch = false
@@ -89,13 +104,13 @@ func on_hour(day: int, hour: int) -> void:
 	# piccole stranezze: più frequenti con la tensione e di notte
 	var night := hour >= 21 or hour < 6
 	var p := (0.02 + dread / 100.0 * 0.22) * (1.6 if night else 1.0)
-	if dread >= 8.0 and randf() < p:
+	if dread >= 8.0 and Game.minutes >= quiet_until and randf() < p:
 		minor_event()
-	# programmazione di un evento maggiore
+	# programmazione di un evento maggiore (mai prima della fine della pausa)
 	if pending == "" and hour == 12 and day >= EARLIEST_DAY and Game.minutes >= cooldown_until and dread >= MAJOR_THRESHOLD:
 		if randf() < (dread - 30.0) / 60.0:
 			pending = _pick_major()
-	if pending != "" and (hour == START_HOUR[pending] or _postponed):
+	if pending != "" and Game.minutes >= cooldown_until and (hour == START_HOUR[pending] or _postponed):
 		if someone_home():
 			_postponed = false
 			start_event(pending)
@@ -107,13 +122,16 @@ func _pick_major() -> String:
 	var left := MAJOR.filter(func(m): return not used.has(m))
 	if left.is_empty():
 		used.clear()
-		left = MAJOR.duplicate()
+		left = MAJOR.filter(func(m): return m != last_event)   # mai lo stesso due volte di fila
 	return left.pick_random()
 
 
 func tick(dm: float) -> void:
 	if active:
 		active.tick(dm)
+		# rete di sicurezza: ogni evento si chiude da solo, anche se qualcosa va storto
+		if not active.over and (Game.minutes >= active.ends_at + 30.0 or Game.minutes - active_since >= MAX_EVENT_MIN):
+			active.over = true
 		if active.over:
 			end_event()
 	for t in _timed_screens.duplicate():
@@ -158,6 +176,8 @@ func start_event(id: String, resume_until: float = -1.0, force: bool = false) ->
 		_postponed = true
 		return
 	var ev: HorrorEvent
+	var returned: Dictionary = followup_data
+	followup_data = {}
 	match id:
 		"eternal_night":
 			ev = EventEternalNight.new()
@@ -167,16 +187,24 @@ func start_event(id: String, resume_until: float = -1.0, force: bool = false) ->
 			ev = EventHaunting.new()
 		"doppelganger":
 			ev = EventDoppelganger.new()
+			(ev as EventDoppelganger).returned = returned
 		_:
 			return
 	pending = ""
+	_postponed = false
 	add_child(ev)
 	ev.setup(self, lot, camera)
 	active = ev
+	active_since = Game.minutes
+	if resume_until > 0.0:
+		resume_until = minf(resume_until, Game.minutes + MAX_EVENT_MIN)
 	ev.start(resume_until)
 	if not used.has(id):
 		used.append(id)
 	sting()
+	if Game.mode != "live":
+		Game.mode = "live"
+		Game.mode_changed.emit("live")
 	event_started.emit(id)
 
 
@@ -185,11 +213,32 @@ func end_event() -> void:
 		return
 	var id := active.id
 	active.finish()
+	var follow: String = active.get_meta("followup", "")
 	active.queue_free()
 	active = null
+	_survived(id)
+	if follow != "":
+		# un evento che ne genera un altro (il rapito che "torna"): niente pausa
+		event_ended.emit(id)
+		start_event(follow, -1.0, true)
+		return
 	dread = maxf(10.0, dread - 40.0)
-	cooldown_until = Game.minutes + 2.0 * 1440.0
+	cooldown_until = Game.minutes + GAP_MIN + randf() * GAP_RANDOM
+	quiet_until = Game.minutes + QUIET_AFTER
+	last_event = id
+	last_event_at = Game.minutes
+	pending = ""
+	_postponed = false
+	blackout_until = -1.0
 	event_ended.emit(id)
+
+
+func _survived(id: String) -> void:
+	var names := {"eternal_night": "Notte eterna", "alien_invasion": "Invasione aliena", "haunting": "Casa infestata", "doppelganger": "Il Sim sbagliato"}
+	for s in Game.sims:
+		if not s.dead and not s.is_fake and not s.npc:
+			SimLife.bump(s, "eventi")
+			SimLife.remember(s, "È sopravvissuto: %s." % names.get(id, id), true)
 
 
 func active_id() -> String:
@@ -224,8 +273,6 @@ func on_special(sim: Sim, special: String) -> void:
 		Game.notify(line % sim.sim_name if line.contains("%s") else line)
 	if active == null and pending == "" and Game.day() >= 1 and randf() < chance:
 		pending = id
-		if id == "doppelganger" and Game.hour_f() >= 7.0:
-			start_event(id)   # non aspettiamo il mattino dopo
 
 
 func on_rescue(by: Sim, target: Sim) -> void:
@@ -345,7 +392,23 @@ func sting() -> void:
 	audio.sting()
 
 
+## Spavento a tutto schermo per il giocatore (rispetta l'opzione dei jumpscare).
+func scare_player() -> void:
+	audio.sting()
+	jumpscare.play()
+
+
 # --- utilità per gli eventi --------------------------------------------------
+
+## Un Sim che non fa parte della famiglia (vicino, sosia): non si controlla.
+func spawn_npc(n: String, look: Dictionary, c: Vector2i) -> Sim:
+	var s := Sim.new()
+	s.name = "PNG_" + n
+	s.npc = true
+	get_parent().add_child(s)
+	s.setup(n, look, lot, c)
+	return s
+
 
 func respawn_sim(n: String, look: Dictionary, c: Vector2i) -> Sim:
 	return _respawn.call(n, look, c)
@@ -368,6 +431,7 @@ func saturation() -> float:
 
 func serialize() -> Dictionary:
 	return {"dread": dread, "pending": pending, "used": used, "cooldown_until": cooldown_until,
+		"last": last_event, "last_at": last_event_at, "quiet_until": quiet_until,
 		"active": active_id(), "active_until": active.ends_at if active else 0.0}
 
 
@@ -377,6 +441,9 @@ func deserialize(d: Dictionary) -> void:
 	pending = str(d.get("pending", ""))
 	used = d.get("used", [])
 	cooldown_until = float(d.get("cooldown_until", 0.0))
+	last_event = str(d.get("last", ""))
+	last_event_at = float(d.get("last_at", -99999.0))
+	quiet_until = float(d.get("quiet_until", 0.0))
 	var act := str(d.get("active", ""))
 	if act != "":
 		start_event(act, float(d.get("active_until", Game.minutes + 60.0)))

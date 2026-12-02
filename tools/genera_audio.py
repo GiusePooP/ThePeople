@@ -5,7 +5,7 @@
 
 Crea:
   assets/audio/voce/<sillaba>_<tono>.wav   sillabe del Popolese (tono f=piatto, r=sale, d=scende)
-  assets/audio/sfx/*.wav                    suoni dell'interfaccia e spaventi
+  assets/audio/sfx/*.wav                    suoni dell'interfaccia, spaventi ed eventi
   assets/audio/musica/menu.ogg              musica del menù (carillon inquietante, in loop)
 
 Richiede numpy, scipy e ffmpeg (per l'Ogg Vorbis).
@@ -324,6 +324,145 @@ def sfx():
 
 
 # =============================================================================
+#  SUONI DEGLI EVENTI (generatore separato: non cambia gli altri file)
+# =============================================================================
+HRNG = np.random.default_rng(6166)
+
+
+def hnoise(n):
+    return HRNG.standard_normal(n)
+
+
+def ghost_voice(dur, f0_pts, vowels, sr, breath=0.25, wobble=0.03, rate=4.5):
+    """Voce femminile lamentosa: f0 per punti, vocali in dissolvenza, coro stonato."""
+    n = int(dur * sr)
+    t = np.arange(n) / sr
+    xs = np.linspace(0, 1, len(f0_pts))
+    f0 = np.interp(np.linspace(0, 1, n), xs, f0_pts)
+    f0 = f0 * (1 + wobble * np.sin(2 * np.pi * rate * t) + 0.01 * np.sin(2 * np.pi * 0.7 * t))
+    out = np.zeros(n)
+    for det in (1.0, 1.013, 0.988):
+        ph = 2 * np.pi * np.cumsum(f0 * det) / sr
+        src = np.zeros(n)
+        kmax = int(5000 / max(f0.min() * det, 60))
+        for k in range(1, kmax + 1):
+            src += np.sin(k * ph + HRNG.uniform(0, 6.28)) / (k ** 1.3)
+        src += breath * hnoise(n)
+        mix = np.zeros(n)
+        w = np.linspace(0, 1, n)
+        nv = len(vowels)
+        for i, v in enumerate(vowels):
+            c = i / max(nv - 1, 1)
+            wt = np.clip(1 - np.abs(w - c) * max(nv - 1, 1), 0, 1) if nv > 1 else np.ones(n)
+            mix += formant_filter(src, VOWELS[v], sr) * wt
+        out += mix
+    out /= np.max(np.abs(out)) + 1e-9
+    return out
+
+
+def horror_sfx():
+    d = os.path.join(OUT, "sfx")
+    os.makedirs(d, exist_ok=True)
+    sr = SSR
+    # lamenti del fantasma
+    for name, dur, pts, vw in [("lamento_1", 3.6, [300, 320, 260, 210], "ou"),
+                               ("lamento_2", 4.2, [220, 330, 350, 240, 180], "aou"),
+                               ("lamento_3", 2.8, [420, 380, 300], "eo")]:
+        v = ghost_voice(dur, pts, list(vw), sr, breath=0.35)
+        n = len(v)
+        e = np.sin(np.pi * np.linspace(0, 1, n)) ** 1.2
+        y = lowpass(v * e, 4500, sr)
+        write_wav(os.path.join(d, name + ".wav"), reverb(np.concatenate([y, np.zeros(int(1.2 * sr))]), sr, 0.55, 1.8) * 0.9, sr)
+    # urlo
+    v = ghost_voice(1.7, [600, 1050, 1150, 900, 620], ["a", "e", "a"], sr, breath=0.6, wobble=0.06, rate=11)
+    n = len(v)
+    e = np.minimum(1, np.arange(n) / (0.04 * sr)) * np.exp(-np.maximum(0, np.arange(n) / sr - 1.0) * 5)
+    scream = np.tanh(v * e * 2.5)
+    write_wav(os.path.join(d, "urlo.wav"), reverb(np.concatenate([scream, np.zeros(int(sr))]), sr, 0.4, 1.4), sr)
+    # jumpscare: urlo + stridio di archi + colpo + rumore, tutto saturato
+    t = t_axis(1.5)
+    n = len(t)
+    v2 = ghost_voice(1.5, [900, 1300, 1250, 800], ["a", "e"], sr, breath=0.8, wobble=0.08, rate=13)
+    screech = np.zeros(n)
+    for f in (1480, 1567, 1661, 1760, 2093):
+        ph = 2 * np.pi * f * t + 0.004 * np.sin(2 * np.pi * 9 * t) * f
+        screech += (ph / np.pi) % 2 - 1
+    screech = bandpass(screech, 1000, 7000, sr)
+    screech /= np.max(np.abs(screech)) + 1e-9
+    boom = np.sin(2 * np.pi * (60 - 25 * np.minimum(t / 0.4, 1)) * t) * np.exp(-t * 3)
+    burst = hnoise(n) * np.exp(-t * 9)
+    env = np.minimum(1, t / 0.008) * np.exp(-np.maximum(0, t - 0.7) * 4)
+    js = np.tanh((v2 * 0.9 + screech * 0.7 + boom * 1.2 + burst * 0.5) * env * 2.2)
+    write_wav(os.path.join(d, "jumpscare.wav"), reverb(js, sr, 0.25, 1.0), sr)
+    # respiro vicinissimo
+    parts = []
+    for dur, lo, hi in [(1.1, 400, 2600), (0.35, 0, 0), (1.4, 250, 1800), (0.4, 0, 0)]:
+        k = int(dur * sr)
+        if lo == 0:
+            parts.append(np.zeros(k))
+            continue
+        b = bandpass(hnoise(k), lo, hi, sr) * np.sin(np.pi * np.linspace(0, 1, k)) ** 2
+        rasp = np.sin(2 * np.pi * 70 * np.arange(k) / sr) * (HRNG.random(k) < 0.08) * 0.3
+        parts.append(b / (np.max(np.abs(b)) + 1e-9) + rasp * np.sin(np.pi * np.linspace(0, 1, k)))
+    write_wav(os.path.join(d, "respiro.wav"), lowpass(np.concatenate(parts), 2800, sr) * 0.7, sr)
+    # tre colpi alla porta
+    out = np.zeros(int(1.8 * sr))
+    for i, at in enumerate((0.0, 0.32, 0.64)):
+        k = int(0.3 * sr)
+        tt = np.arange(k) / sr
+        knock = np.sin(2 * np.pi * 150 * tt) * np.exp(-tt * 28) + np.sin(2 * np.pi * 410 * tt) * np.exp(-tt * 50) * 0.4
+        knock += lowpass(hnoise(k), 3000, sr) * np.exp(-tt * 150) * 0.5
+        s0 = int(at * sr)
+        out[s0:s0 + k] += knock * (1.0 - i * 0.1)
+    write_wav(os.path.join(d, "bussare.wav"), reverb(out, sr, 0.35, 1.3), sr)
+    # porta che sbatte
+    t = t_axis(1.6)
+    slam = np.sin(2 * np.pi * (85 - 30 * np.minimum(t / 0.2, 1)) * t) * np.exp(-t * 7)
+    slam += lowpass(hnoise(len(t)), 1800, sr) * np.exp(-t * 25) * 0.8
+    rattle = bandpass(hnoise(len(t)), 900, 3500, sr) * (np.sin(2 * np.pi * 23 * t) > 0.6) * np.exp(-t * 5) * 0.25
+    write_wav(os.path.join(d, "porta.wav"), reverb(slam + rattle, sr, 0.4, 1.6), sr)
+    # sussurro: rumore modellato da vocali, a sillabe
+    segs = []
+    for v in "eaiouai":
+        k = int(HRNG.uniform(0.12, 0.22) * sr)
+        b = formant_filter(hnoise(k), VOWELS[v], sr)
+        b = highpass(b, 900, sr)
+        segs.append(b / (np.max(np.abs(b)) + 1e-9) * np.sin(np.pi * np.linspace(0, 1, k)) ** 1.5)
+        segs.append(highpass(hnoise(int(0.05 * sr)), 4000, sr) * 0.3)
+    w = np.concatenate(segs)
+    write_wav(os.path.join(d, "sussurro.wav"), reverb(w * 0.6, sr, 0.45, 1.5), sr)
+    # ronzio dell'astronave (loop perfetto di 4 s)
+    L = 4.0
+    t = t_axis(L)
+    hum = np.sin(2 * np.pi * 55 * t) * 0.5 + np.sin(2 * np.pi * 110.5 * t) * 0.3 + np.sin(2 * np.pi * 165 * t) * 0.12
+    hum *= 0.75 + 0.25 * np.sin(2 * np.pi * 2.0 * t)
+    f = 400 + 70 * np.sin(2 * np.pi * 0.75 * t)
+    theremin = np.sin(2 * np.pi * np.cumsum(f) / sr) * 0.22 * (0.6 + 0.4 * np.sin(2 * np.pi * 0.5 * t))
+    sh = np.sin(2 * np.pi * 1320 * t + 3 * np.sin(2 * np.pi * 6 * t)) * 0.04
+    write_wav(os.path.join(d, "ufo_ronzio.wav"), (hum + theremin + sh) * 0.8, sr)
+    # verso alieno: cinguettio a scatti
+    t = t_axis(0.9)
+    n = len(t)
+    gate = (np.sin(2 * np.pi * 14 * t) > 0.2).astype(float)
+    gate = lowpass(gate, 120, sr)
+    f = 900 + 600 * np.sin(2 * np.pi * 3.3 * t) + 300 * HRNG.standard_normal(n).cumsum() / np.sqrt(n)
+    chirp = np.sin(2 * np.pi * np.cumsum(f) / sr) + 0.4 * np.sin(4 * np.pi * np.cumsum(f) / sr)
+    clicks = (HRNG.random(n) < 0.004) * HRNG.uniform(-1, 1, n)
+    al = chirp * gate * 0.6 + highpass(clicks, 2000, sr) * 2
+    al *= np.sin(np.pi * np.linspace(0, 1, n)) ** 0.5
+    write_wav(os.path.join(d, "alieno.wav"), reverb(al, sr, 0.3, 0.8), sr)
+    # raggio traente
+    t = t_axis(2.6)
+    f = 180 + 900 * (t / 2.6) ** 1.5
+    beam = np.sin(2 * np.pi * np.cumsum(f) / sr) * 0.5 + np.sin(2 * np.pi * np.cumsum(f * 1.5) / sr) * 0.25
+    beam *= 0.7 + 0.3 * np.sin(2 * np.pi * 18 * t)
+    beam += bandpass(hnoise(len(t)), 2000, 8000, sr) * 0.15
+    beam *= np.minimum(1, t / 0.2) * np.minimum(1, (2.6 - t) / 0.4)
+    write_wav(os.path.join(d, "raggio.wav"), reverb(beam, sr, 0.3), sr)
+    print("effetti degli eventi: 13")
+
+
+# =============================================================================
 #  MUSICA DEL MENÙ
 # =============================================================================
 def midi(n):
@@ -439,3 +578,4 @@ if __name__ == "__main__":
     build_voice()
     sfx()
     menu_music()
+    horror_sfx()

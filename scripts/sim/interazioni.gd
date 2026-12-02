@@ -48,6 +48,7 @@ static func find_seat(lot: Lot, sim: Sim, room_cell: Vector2i = Vector2i(-1, -1)
 
 ## Dopo aver cucinato: si mangia seduti se c'è un posto, altrimenti in piedi.
 static func eat_action(lot: Lot, sim: Sim, meal: float) -> SimAction:
+	meal *= 1.0 + float(sim.skills.get("cucina", 0.0)) * 0.08   # chi sa cucinare sfama di più
 	var fx := {"fame": meal, "comfort": 0.2}
 	var seat := find_seat(lot, sim, Vector2i(-1, -1), ["sedia", "poltrona", "divano"])
 	if seat:
@@ -83,13 +84,20 @@ static func tv_seat_action(lot: Lot, tv: Furniture, sim: Sim, auto: bool = false
 	return a
 
 
-## Controlla la posta: pubblicità, lettere, a volte soldi. Più cresce la tensione,
-## più la posta diventa strana. Una volta al giorno.
+## Controlla la posta: la porta il postino una volta a settimana (bollette,
+## lettere, pubblicità). Più cresce la tensione, più la posta diventa strana.
 static func check_mail(sim: Sim) -> void:
-	if Game.mail_day == Game.day():
-		Game.notify("Nessuna posta nuova oggi.")
+	if not Game.mail_waiting:
+		Game.notify("La cassetta è vuota. Il postino passa il lunedì mattina.")
 		return
+	Game.mail_waiting = false
 	Game.mail_day = Game.day()
+	if not Game.bills.is_empty():
+		var tot := 0
+		for b in Game.bills:
+			tot += int(b.amount)
+		Game.notify("Nella posta ci sono le bollette: %s da pagare (clicca la cassetta: «Paga le bollette»)." % Game.format_money(tot))
+		sim.speak("bills", 5.0)
 	var dread: float = Game.director.dread if Game.director else 0.0
 	var r := randf()
 	if dread > 30.0 and r < 0.15 + dread / 300.0:
@@ -101,12 +109,28 @@ static func check_mail(sim: Sim) -> void:
 	elif r < 0.35:
 		var amount := randi_range(20, 140)
 		Game.earn(amount)
-		Game.notify("Un rimborso inatteso: %s." % Game.format_money(amount))
+		Game.notify("Anche un rimborso inatteso: %s." % Game.format_money(amount))
 	elif r < 0.55:
 		sim.needs.sociale = minf(100.0, sim.needs.sociale + 15.0)
-		Game.notify("Una lettera di un vecchio amico. %s si sente meno solo." % sim.sim_name)
-	elif r < 0.85:
+		Game.notify("C'è anche una lettera di un vecchio amico. %s si sente meno solo." % sim.sim_name)
+	else:
 		var line: String = MAIL_PLAIN.pick_random()
 		Game.notify(line.replace("%s", sim.sim_name))
-	else:
-		Game.notify("La cassetta è vuota. Eppure qualcuno l'ha aperta: lo sportello era alzato.")
+
+
+static func bills_total() -> int:
+	var tot := 0
+	for b in Game.bills:
+		tot += int(b.amount)
+	return tot
+
+
+static func pay_bills(sim: Sim) -> void:
+	var tot := bills_total()
+	if tot <= 0:
+		Game.notify("Non ci sono bollette da pagare.")
+		return
+	if not Game.spend(tot):
+		return
+	Game.bills.clear()
+	Game.notify("%s ha pagato le bollette: %s." % [sim.sim_name, Game.format_money(tot)])

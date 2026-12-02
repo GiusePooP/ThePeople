@@ -1,11 +1,11 @@
 class_name EventEternalNight
 extends HorrorEvent
-## Notte eterna: il sole non sorge per 24 ore e una folla di figure nere
+## Notte eterna: il sole non sorge fino a metà mattina e una folla di figure nere
 ## circonda la casa. Si muovono solo quando nessuno le guarda (fuori
 ## dall'inquadratura) e non entrano nella luce di lampade e schermi accesi.
 ## Se raggiungono un Sim, lo portano via.
 
-const DURATION := 24.0 * 60.0
+const DURATION := 12.0 * 60.0   # dalle 21 alle 9: l'alba arriva in ritardo
 const MAX_FIGURES := 45
 const KILL_DIST := 1.2
 const SCARE_DIST := 4.5
@@ -64,10 +64,39 @@ func tick(dm: float) -> void:
 				continue
 			var d := f.dist_to(s)
 			if d < KILL_DIST and not lot.is_lit(s.cell):
-				s.die("è stato trascinato via dalle figure nere.")
-				director.sting()
+				_touch(f, s)
 			elif d < SCARE_DIST and watched:
 				s.scare(f.global_position, 0.8, "shadow")
+			if d < SCARE_DIST + 2.0 and not lot.is_lit(s.cell):
+				s.lose_sanity(0.25 * dm, "è impazzito nel buio, circondato dalle figure.")
+
+
+## Una figura raggiunge un Sim al buio: di solito è il terrore (sanità mentale),
+## raramente lo porta via o lo fa diventare una di loro.
+var _touched: Dictionary = {}
+
+
+func _touch(f: HorrorEntity, s: Sim) -> void:
+	if Game.minutes - float(_touched.get(s, -999.0)) < 30.0:
+		return
+	_touched[s] = Game.minutes
+	director.sting()
+	var r := randf()
+	if r < 0.1:
+		s.die("è stato trascinato via dalle figure nere. Non si è più trovato.")
+	elif r < 0.14:
+		var p := s.position
+		s.vanish(true)
+		Game.notify("%s si è fermato in mezzo al prato. La pelle è diventata nera, poi tutto il resto. Ora è una di loro." % s.sim_name)
+		var nf := HorrorFactory.shadow_figure(lot)
+		add_child(nf)
+		nf.position = p
+		figures.append(nf)
+	else:
+		s.lose_sanity(30.0, "è morto di terrore quando una figura nera gli ha toccato la spalla.")
+		if not s.dead:
+			s.scare(f.global_position, 1.0, "shadow")
+			Game.notify("Una figura nera ha toccato %s. Un gelo che non passa." % s.sim_name)
 
 
 func _spawn() -> void:

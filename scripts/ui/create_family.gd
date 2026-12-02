@@ -145,6 +145,16 @@ func _build() -> void:
 			Audio.stop_music(1.0)
 			cancelled.emit()))
 	foot.add_child(_btn("tutto a caso", _randomize_current))
+	# casa arredata o lotto vuoto (più soldi per costruire da zero)
+	var start := _btn("", func(): pass)
+	var upd := func():
+		start.text = "casa: arredata (6.000)" if Game.start_kind == "casa" else "casa: lotto vuoto (20.000)"
+	start.pressed.connect(func():
+		Game.start_kind = "vuoto" if Game.start_kind == "casa" else "casa"
+		upd.call())
+	start.tooltip_text = "Arredata: si parte con la casetta e 6.000 simoleon.\nLotto vuoto: niente casa, 20.000 simoleon per costruirla da zero."
+	upd.call()
+	foot.add_child(start)
 	var go := _btn(">> INIZIA A VIVERE", _finish)
 	go.add_theme_font_size_override("font_size", 40)
 	go.add_theme_color_override("font_color", RED)

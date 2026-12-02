@@ -248,6 +248,7 @@ func _build() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _mesh_for(p)
 		mi.position = p.pos
+		mi.rotation = p.get("rot", Vector3.ZERO)
 		if ghost:
 			mi.material_override = _ghost_ok
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -310,6 +311,16 @@ func _build() -> void:
 		_light.shadow_bias = 0.05
 		_light.visible = false
 		add_child(_light)
+
+
+## Intensità della luce (1 = normale): usata per farla tremolare quando passa il fantasma.
+func set_light_level(k: float) -> void:
+	if _light:
+		_light.light_energy = 1.8 * k
+
+
+func has_light() -> bool:
+	return _light != null
 
 
 static func _mesh_for(p: Dictionary) -> Mesh:

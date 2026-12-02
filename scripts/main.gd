@@ -22,6 +22,8 @@ var pause_menu: PauseMenu
 var console: GameConsole
 var updater: Updater
 var title: TitleScreen
+var quartiere: Quartiere
+var newspaper: NewspaperUi
 var _picker: SlotPicker
 
 
@@ -46,6 +48,10 @@ func _ready() -> void:
 	director.name = "Regista"
 	add_child(director)
 	director.setup(lot, camera, _spawn_sim)
+	quartiere = Quartiere.new()
+	quartiere.name = "Quartiere"
+	add_child(quartiere)
+	quartiere.setup(lot, director)
 	Game.director = director
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
@@ -86,6 +92,7 @@ func _ready() -> void:
 
 	hud.mode_requested.connect(Game.set_mode)
 	hud.speed_requested.connect(Game.set_speed)
+	Game.sim_died.connect(hud.show_death)
 	hud.walls_cycle.connect(_cycle_walls)
 	hud.save_requested.connect(save_game)
 	hud.load_requested.connect(load_game)
@@ -103,6 +110,10 @@ func _ready() -> void:
 	Game.mode_changed.connect(_on_mode_changed)
 	Game.hour_passed.connect(_on_hour)
 	Game.hour_passed.connect(func(d, h): director.on_hour(d, h))
+	Game.hour_passed.connect(func(d, h): quartiere.on_hour(d, h))
+	newspaper = NewspaperUi.new()
+	add_child(newspaper)
+	Game.newspaper_read.connect(func(s): newspaper.open_for(s, director))
 	Game.selected_sim_changed.connect(func(s):
 		if s and s.visible:
 			camera.focus_on(s.position))
@@ -144,6 +155,7 @@ func show_title() -> void:
 	hud.hide_game_over()
 	_clear_sims()
 	director.reset()
+	quartiere.reset()
 	car.reset()
 	Game.reset()
 	Game.current_slot = 0
@@ -232,13 +244,27 @@ func new_game(family: Array = []) -> void:
 	Game.reset()
 	car.reset()
 	director.reset()
+	quartiere.reset()
 	hud.hide_game_over()
-	lot.build_starter_house()
+	if Game.start_kind == "vuoto":
+		# lotto vuoto: solo la cassetta della posta, e più soldi per costruire
+		lot.clear_all()
+		lot.ensure_mailbox()
+		Game.money = Game.EMPTY_LOT_MONEY
+		Game.money_changed.emit(Game.money)
+	else:
+		lot.build_starter_house()
 	for i in mini(family.size(), STARTS.size()):
-		_spawn_sim(str(family[i].name), family[i].look, STARTS[i])
+		var c: Vector2i = STARTS[i] if lot.is_walkable(STARTS[i]) else Lot.STOP_CELL + Vector2i(i, -1)
+		var s := _spawn_sim(str(family[i].name), family[i].look, c)
+		SimLife.remember(s, "Si è trasferito nella nuova casa." if Game.start_kind == "casa" else "Ha comprato un terreno vuoto: tutto da costruire.", true)
+		s.call_deferred("_life", 30.0)
 	Game.select_sim(Game.sims[0])
 	_force_mode("live")
-	Game.notify("Benvenuto! Clicca sugli oggetti per dare ordini ai tuoi Sim.")
+	if Game.start_kind == "vuoto":
+		Game.notify("Lotto vuoto: costruisci la casa in modalità Costruisci e arredala in Compra (il tempo è fermo mentre costruisci).")
+	else:
+		Game.notify("Benvenuto! Clicca sugli oggetti per dare ordini ai tuoi Sim.")
 
 
 func save_game(slot: int = -1) -> void:
@@ -247,6 +273,7 @@ func save_game(slot: int = -1) -> void:
 		"lot": lot.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
 		"selected": Game.sims.find(Game.selected_sim),
 		"horror": director.serialize(),
+		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true),
 	}
 	if Game.write_save(data, slot):
 		Game.notify("Partita salvata nello slot %d." % Game.current_slot)
@@ -261,10 +288,13 @@ func load_game(slot: int = -1) -> void:
 	Game.reset()
 	car.reset()
 	director.reset()
+	quartiere.reset()
 	hud.hide_game_over()
 	Game.money = int(d.get("money", Game.START_MONEY))
 	Game.minutes = float(d.get("minutes", Game.START_MINUTES))
 	Game.free_will = bool(d.get("free_will", true))
+	Game.mail_waiting = bool(d.get("mail", false))
+	Game.bills = d.get("bills", [])
 	Game.money_changed.emit(Game.money)
 	lot.deserialize(d.get("lot", {}))
 	for sd in d.get("sims", []):
@@ -301,6 +331,8 @@ func _clear_sims() -> void:
 
 
 func _on_sim_removed(s) -> void:
+	if s.npc:
+		return
 	if Game.selected_sim == s:
 		Game.select_sim(Game.sims[0] if not Game.sims.is_empty() else null)
 	var real := Game.sims.filter(func(x): return not x.is_fake)
@@ -315,6 +347,7 @@ func _on_sim_removed(s) -> void:
 # --- ciclo di gioco ----------------------------------------------------------
 
 func _process(delta: float) -> void:
+	Game.auto_ultra = _everyone_resting()
 	var dm := Game.game_delta(delta)
 	if dm > 0.0:
 		_simulate(dm)
@@ -326,7 +359,21 @@ func _process(delta: float) -> void:
 	_hud_timer -= delta
 	if _hud_timer <= 0.0:
 		_hud_timer = 0.12
+		hud.event_title = director.active.title if director.active and not director.active.over else ""
 		hud.refresh()
+
+
+## Come in The Sims: se tutti dormono o sono fuori casa il tempo corre in ultra.
+## Mai durante un evento paranormale.
+func _everyone_resting() -> bool:
+	if Game.sims.is_empty() or director.active or title or _cas:
+		return false
+	for s in Game.sims:
+		if s.at_work:
+			continue
+		if not s.is_sleeping():
+			return false
+	return true
 
 
 func _set_ps1(on: bool) -> void:
@@ -343,6 +390,7 @@ func _simulate(dm: float) -> void:
 		Game.advance(step)
 		car.tick(step)
 		director.tick(step)
+		quartiere.tick(step)
 		for s in Game.sims.duplicate():
 			s.tick(step)
 		left -= step
@@ -476,7 +524,12 @@ func _build_environment() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_max_distance = 60.0
+	# due sole suddivisioni, sfumate: niente ombre che "saltano" con lo zoom
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_normal_bias = 1.6
+	sun.shadow_bias = 0.06
 	add_child(sun)
 
 

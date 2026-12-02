@@ -73,6 +73,7 @@ static func ghost(lot: Lot) -> HorrorEntity:
 		strip.rotation = Vector3(randf_range(-0.3, 0.3), ang, randf_range(-0.2, 0.2))
 	# collo e testa, leggermente piegata di lato
 	var neck := Node3D.new()
+	neck.name = "Collo"
 	neck.position.y = 1.5
 	neck.rotation = Vector3(0.25, 0, 0.3)
 	e.add_child(neck)
@@ -118,8 +119,10 @@ static func ufo(lot: Lot) -> HorrorEntity:
 	e.lot = lot
 	e.speed = 6.0
 	var hull := HorrorEntity.mat(Color("#8e959e"))
-	hull.metallic = 0.85
-	hull.roughness = 0.25
+	hull.metallic = 0.6
+	hull.roughness = 0.35
+	hull.emission_enabled = true          # leggermente luminoso: si vede anche di notte
+	hull.emission = Color("#3a4a46")
 	e.add_mesh(HorrorEntity.cyl(2.2, 3.3, 0.55, 40), Vector3.ZERO, hull)
 	e.add_mesh(HorrorEntity.cyl(3.3, 2.0, 0.35, 40), Vector3(0, -0.45, 0), hull)
 	e.add_mesh(HorrorEntity.sphere(1.25, 1.4), Vector3(0, 0.5, 0), HorrorEntity.mat(Color(0.45, 1.0, 0.6), false, 0.8, 0.6))
@@ -127,6 +130,14 @@ static func ufo(lot: Lot) -> HorrorEntity:
 		var a := TAU * i / 10.0
 		var lamp := e.add_mesh(HorrorEntity.sphere(0.14), Vector3(cos(a) * 2.95, -0.2, sin(a) * 2.95), HorrorEntity.mat(Color(1, 0.3, 0.2), true, 3.0))
 		lamp.name = "Luce%d" % i
+	# anello luminoso sotto lo scafo e luce che illumina il prato
+	e.add_mesh(HorrorEntity.cyl(1.5, 1.5, 0.06, 40), Vector3(0, -0.64, 0), HorrorEntity.mat(Color(0.5, 1.0, 0.6), true, 2.5))
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.55, 1.0, 0.65)
+	glow.light_energy = 2.5
+	glow.omni_range = 9.0
+	glow.position.y = -1.2
+	e.add_child(glow)
 	var beam := e.add_mesh(HorrorEntity.cyl(0.45, 1.6, 1.0), Vector3(0, -0.5, 0), HorrorEntity.mat(Color(0.5, 1.0, 0.55), true, 1.5, 0.28))
 	beam.name = "Raggio"
 	beam.visible = false

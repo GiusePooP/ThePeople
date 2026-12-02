@@ -36,9 +36,9 @@ var NEED_HINT: Dictionary = {
 }
 
 var JOBS: Array = [
-	{"career": "Ristorazione", "levels": ["Lavapiatti", "Cameriere in sagra", "Capo sala", "Responsabile cucina"], "pay": [90, 130, 185, 260]},
-	{"career": "Tecnologia", "levels": ["Apprendista", "Installatore casse", "Tecnico senior", "Capo progetto"], "pay": [100, 150, 210, 300]},
-	{"career": "Commercio", "levels": ["Scaffalista", "Commesso", "Capo reparto", "Direttore"], "pay": [80, 125, 175, 250]},
+	{"career": "Ristorazione", "levels": ["Lavapiatti", "Cameriere in sagra", "Capo sala", "Responsabile cucina"], "pay": [90, 130, 185, 260], "skill": "cucina"},
+	{"career": "Tecnologia", "levels": ["Apprendista", "Installatore casse", "Tecnico senior", "Capo progetto"], "pay": [100, 150, 210, 300], "skill": "logica"},
+	{"career": "Commercio", "levels": ["Scaffalista", "Commesso", "Capo reparto", "Direttore"], "pay": [80, 125, 175, 250], "skill": "carisma"},
 ]
 
 var SOCIAL_ACTIONS: Array = [
@@ -60,7 +60,7 @@ var WALL_COLORS: Array = [
 	Color("#ffffff"), Color("#c9b49a"), Color("#8fa7c8"), Color("#e8c26a"),
 ]
 
-var CATEGORIES: Array = ["Sedute", "Superfici", "Cucina", "Camera", "Bagno", "Elettronica", "Decorazioni", "Illuminazione"]
+var CATEGORIES: Array = ["Sedute", "Superfici", "Cucina", "Camera", "Bagno", "Elettronica", "Hobby", "Decorazioni", "Illuminazione"]
 
 var DEFS: Dictionary = {}
 
@@ -145,7 +145,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.25, 0.02, 0.25), Vector3(-0.22, 0.985, 0.15), "#d9a441", {"active_only": true}),
 		_p("box", Vector3(0.28, 0.025, 0.04), Vector3(0.0, 0.965, 0.15), "#2b2b30", {"active_only": true}),
 	], [
-		_a("cucina", "Cucina un pasto", 35, {"divertimento": 0.15}, {"pose": "cook", "prop": "mestolo", "special": "meal", "meal": 2.0, "score_fx": {"fame": 2.0}}),
+		_a("cucina", "Cucina un pasto", 35, {"divertimento": 0.15}, {"pose": "cook", "prop": "mestolo", "special": "meal", "meal": 2.0, "score_fx": {"fame": 2.0}, "skill": "cucina", "skill_rate": 0.012}),
 	], front)
 
 	_def("piano_cucina", "Piano di lavoro", 150, "Superfici", Vector2i(1, 1), [
@@ -231,6 +231,8 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.06, 2.0, 0.42), Vector3(0.43, 1.0, -0.25), "#7a4f2c"),
 		_p("box", Vector3(0.9, 0.05, 0.42), Vector3(0, 1.98, -0.25), "#7a4f2c")] + books,
 		[_a("leggi", "Leggi un libro", 60, {"divertimento": 0.55, "comfort": 0.15}),
+		_a("studia_cucina", "Studia cucina", 60, {"divertimento": 0.1}, {"skill": "cucina", "skill_rate": 0.02}),
+		_a("studia_meccanica", "Studia meccanica", 60, {"divertimento": 0.1}, {"skill": "manualita", "skill_rate": 0.02}),
 		_a("diario", "Leggi il diario del vecchio inquilino", 30, {"divertimento": 0.4}, {"special": "horror:haunting"}),
 		_a("preghiera", "Recita una preghiera di liberazione", 60, {}, {"special": "exorcism", "requires_event": "haunting"})],
 		front, {"decor": 0.5})
@@ -327,7 +329,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.16, 0.9, 0.16), Vector3(0, 1.25, -0.05), "#e8e4dc"),
 		_p("cyl", Vector3(0.2, 0.06, 0.2), Vector3(0, 1.7, -0.05), "#2b2b30"),
 	], [
-		_a("stelle", "Guarda le stelle", 60, {"divertimento": 0.7}, {"pose": "use", "special": "horror:alien_invasion"}),
+		_a("stelle", "Guarda le stelle", 60, {"divertimento": 0.7}, {"pose": "use", "special": "horror:alien_invasion", "skill": "logica", "skill_rate": 0.012}),
 	], around, {"decor": 1.0})
 
 	# --- Decorazioni ---
@@ -353,7 +355,100 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.5, 0.05, 0.3), Vector3(0, 0.03, -0.25), "#6e4428"),
 	], [
 		_a("guardati", "Guardati allo specchio", 6, {"comfort": 0.4}, {"special": "horror:doppelganger"}),
+		_a("parla", "Esercitati a parlare", 30, {"divertimento": 0.15}, {"skill": "carisma", "skill_rate": 0.022, "voice": "chat", "voice_rate": 0.6}),
 	], front, {"decor": 1.0})
+
+	# --- Hobby: oggetti che allenano le abilità ---
+	_def("scacchiera", "Tavolino da scacchi", 320, "Hobby", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.12, 0.7, 0.12), Vector3(0, 0.35, 0), "#5a3a22"),
+		_p("box", Vector3(0.7, 0.05, 0.7), Vector3(0, 0.72, 0), "#7a4f2c"),
+		_p("box", Vector3(0.5, 0.01, 0.5), Vector3(0, 0.755, 0), "#e8dcc0"),
+		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(-0.19, 0.76, -0.19), "#2b2b30"),
+		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(-0.06, 0.76, -0.06), "#2b2b30"),
+		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(0.06, 0.76, 0.06), "#2b2b30"),
+		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(0.19, 0.76, 0.19), "#2b2b30"),
+		_p("cyl", Vector3(0.05, 0.1, 0.05), Vector3(-0.15, 0.81, 0.12), "#f2efe8"),
+		_p("cyl", Vector3(0.05, 0.14, 0.05), Vector3(0.1, 0.83, -0.15), "#2b2b30"),
+	], [
+		_a("scacchi", "Gioca a scacchi", 60, {"divertimento": 0.7}, {"skill": "logica", "skill_rate": 0.022}),
+	], around, {"decor": 0.6})
+
+	_def("panca_pesi", "Panca per pesi", 380, "Hobby", Vector2i(1, 2), [
+		_p("box", Vector3(0.35, 0.08, 1.4), Vector3(0, 0.45, 0), "#2b2b30"),
+		_p("box", Vector3(0.08, 0.42, 0.08), Vector3(0, 0.21, -0.55), "#8d98a3"),
+		_p("box", Vector3(0.08, 0.42, 0.08), Vector3(0, 0.21, 0.55), "#8d98a3"),
+		_p("box", Vector3(0.06, 1.0, 0.06), Vector3(-0.4, 0.5, -0.5), "#8d98a3"),
+		_p("box", Vector3(0.06, 1.0, 0.06), Vector3(0.4, 0.5, -0.5), "#8d98a3"),
+		_p("cyl", Vector3(0.04, 1.2, 0.04), Vector3(0, 1.0, -0.5), "#c9c9cf", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("cyl", Vector3(0.3, 0.07, 0.3), Vector3(-0.5, 1.0, -0.5), "#1e1e22", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("cyl", Vector3(0.3, 0.07, 0.3), Vector3(0.5, 1.0, -0.5), "#1e1e22", {"rot": Vector3(0, 0, PI * 0.5)}),
+	], [
+		_a("pesi", "Allenati coi pesi", 45, {"divertimento": 0.25, "igiene": -0.2, "energia": -0.08}, {"skill": "fisico", "skill_rate": 0.025}),
+	], [Vector2(1, 0), Vector2(-1, 0), Vector2(1, 1), Vector2(-1, 1)])
+
+	_def("cavalletto", "Cavalletto da pittore", 350, "Hobby", Vector2i(1, 1), [
+		_p("box", Vector3(0.05, 1.6, 0.05), Vector3(-0.25, 0.8, -0.1), "#8a5a35", {"rot": Vector3(0.12, 0, 0.12)}),
+		_p("box", Vector3(0.05, 1.6, 0.05), Vector3(0.25, 0.8, -0.1), "#8a5a35", {"rot": Vector3(0.12, 0, -0.12)}),
+		_p("box", Vector3(0.05, 1.5, 0.05), Vector3(0, 0.75, -0.35), "#8a5a35", {"rot": Vector3(-0.3, 0, 0)}),
+		_p("box", Vector3(0.62, 0.48, 0.03), Vector3(0, 1.2, -0.05), "#f4f0e6", {"rot": Vector3(0.12, 0, 0)}),
+		_p("box", Vector3(0.25, 0.18, 0.035), Vector3(-0.12, 1.25, -0.04), "#3f7fd9", {"rot": Vector3(0.12, 0, 0)}),
+		_p("box", Vector3(0.2, 0.15, 0.035), Vector3(0.14, 1.12, -0.04), "#d9a441", {"rot": Vector3(0.12, 0, 0)}),
+	], [
+		_a("dipingi", "Dipingi un quadro", 90, {"divertimento": 0.5}, {"skill": "creativita", "skill_rate": 0.02, "special": "paint"}),
+	], front, {"decor": 1.0})
+
+	_def("banco_lavoro", "Banco da lavoro", 420, "Hobby", Vector2i(2, 1), [
+		_p("box", Vector3(1.8, 0.08, 0.7), Vector3(0, 0.88, -0.1), "#9a6b3c"),
+		_p("box", Vector3(0.08, 0.86, 0.6), Vector3(-0.82, 0.43, -0.1), "#7a4f2c"),
+		_p("box", Vector3(0.08, 0.86, 0.6), Vector3(0.82, 0.43, -0.1), "#7a4f2c"),
+		_p("box", Vector3(1.7, 0.04, 0.55), Vector3(0, 0.3, -0.1), "#7a4f2c"),
+		_p("box", Vector3(1.8, 0.7, 0.04), Vector3(0, 1.3, -0.44), "#c9a274"),
+		_p("box", Vector3(0.05, 0.3, 0.03), Vector3(-0.5, 1.35, -0.4), "#555555"),
+		_p("box", Vector3(0.22, 0.05, 0.03), Vector3(-0.5, 1.48, -0.4), "#8d98a3"),
+		_p("box", Vector3(0.3, 0.12, 0.18), Vector3(0.4, 0.98, -0.1), "#c9302c"),
+		_p("cyl", Vector3(0.12, 0.12, 0.12), Vector3(-0.2, 0.98, 0.0), "#e8c22a"),
+	], [
+		_a("ripara", "Aggiusta vecchi oggetti", 60, {"divertimento": 0.3}, {"skill": "manualita", "skill_rate": 0.02, "special": "repair"}),
+	], [Vector2(-0.5, 1), Vector2(0.5, 1)])
+
+	_def("pianoforte", "Pianoforte verticale", 1200, "Hobby", Vector2i(2, 1), [
+		_p("box", Vector3(1.5, 1.25, 0.55), Vector3(0, 0.63, -0.2), "#1e1a18"),
+		_p("box", Vector3(1.3, 0.06, 0.25), Vector3(0, 0.75, 0.15), "#1e1a18"),
+		_p("box", Vector3(1.2, 0.03, 0.18), Vector3(0, 0.79, 0.15), "#f2efe8"),
+		_p("box", Vector3(0.6, 0.45, 0.35), Vector3(0, 0.23, 0.6), "#3a2a22"),
+	], [
+		_a("suona", "Suona il pianoforte", 45, {"divertimento": 1.0, "comfort": 0.2}, {"skill": "creativita", "skill_rate": 0.015, "pose": "use"}),
+	], [Vector2(0, 1)], {"decor": 2.5})
+
+	_def("barbecue", "Barbecue da giardino", 380, "Cucina", Vector2i(1, 1), [
+		_p("box", Vector3(0.05, 0.75, 0.05), Vector3(-0.25, 0.38, -0.2), "#2b2b30"),
+		_p("box", Vector3(0.05, 0.75, 0.05), Vector3(0.25, 0.38, -0.2), "#2b2b30"),
+		_p("box", Vector3(0.05, 0.75, 0.05), Vector3(0, 0.38, 0.25), "#2b2b30"),
+		_p("cyl", Vector3(0.7, 0.25, 0.7), Vector3(0, 0.85, 0), "#1e1e22"),
+		_p("box", Vector3(0.6, 0.02, 0.6), Vector3(0, 0.98, 0), "#8d98a3"),
+	], [
+		_a("griglia", "Fai una grigliata", 40, {"divertimento": 0.35, "sociale": 0.1}, {"pose": "cook", "prop": "mestolo", "special": "meal", "meal": 2.2, "score_fx": {"fame": 2.1}, "skill": "cucina", "skill_rate": 0.012}),
+	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
+
+	_def("acquario", "Acquario", 520, "Decorazioni", Vector2i(1, 1), [
+		_p("box", Vector3(0.8, 0.7, 0.45), Vector3(0, 0.35, -0.1), "#3a2a22"),
+		_p("box", Vector3(0.8, 0.5, 0.45), Vector3(0, 0.95, -0.1), "#7fc8e8", {"glass": true}),
+		_p("box", Vector3(0.1, 0.06, 0.02), Vector3(-0.15, 1.0, 0.0), "#ff8a2a"),
+		_p("box", Vector3(0.08, 0.05, 0.02), Vector3(0.18, 0.85, -0.15), "#e8c22a"),
+		_p("box", Vector3(0.82, 0.05, 0.47), Vector3(0, 1.22, -0.1), "#2b2b30"),
+	], [
+		_a("pesci", "Guarda i pesci", 20, {"divertimento": 0.5, "comfort": 0.3}),
+		_a("nutri", "Dai da mangiare ai pesci", 4, {"divertimento": 0.2}),
+	], front, {"decor": 3.0})
+
+	_def("pendolo", "Orologio a pendolo", 600, "Decorazioni", Vector2i(1, 1), [
+		_p("box", Vector3(0.5, 1.9, 0.35), Vector3(0, 0.95, -0.25), "#5a3a22"),
+		_p("cyl", Vector3(0.34, 0.03, 0.34), Vector3(0, 1.6, -0.06), "#f2efe8", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("box", Vector3(0.3, 0.8, 0.02), Vector3(0, 0.75, -0.07), "#2a1a12"),
+		_p("cyl", Vector3(0.12, 0.02, 0.12), Vector3(0, 0.55, -0.055), "#d9a441", {"rot": Vector3(PI * 0.5, 0, 0)}),
+	], [
+		_a("carica", "Carica l'orologio", 5, {"comfort": 0.3}, {"skill": "manualita", "skill_rate": 0.01}),
+	], front, {"decor": 3.5})
 
 	# --- Speciali (non in vendita) ---
 	_def("cassetta_posta", "Cassetta della posta", 0, "Speciale", Vector2i(1, 1), [

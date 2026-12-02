@@ -200,6 +200,8 @@ func run(text: String) -> String:
 			return "Fatto."
 		"svela":
 			var fakes := Game.sims.filter(func(s): return s.is_fake)
+			if Game.director and Game.director.active is EventDoppelganger and is_instance_valid(Game.director.active.fake):
+				fakes = [Game.director.active.fake]
 			if fakes.is_empty():
 				return "Nessun sosia. Per ora."
 			return "Il sosia è %s, in posizione %s." % [fakes[0].sim_name, str(fakes[0].cell)]
