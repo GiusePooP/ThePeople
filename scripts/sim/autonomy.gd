@@ -14,6 +14,8 @@ static func choose(sim: Sim) -> void:
 		if not f.is_free_for(sim):
 			continue
 		for ad in f.def.actions:
+			if ad.get("paint", false) and f.painting_done():
+				continue
 			if ad.get("special", "") not in ["", "meal"]:
 				continue
 			var s := _score(sim, ad.get("score_fx", ad.fx))

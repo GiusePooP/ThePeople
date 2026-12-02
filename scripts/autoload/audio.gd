@@ -6,8 +6,9 @@ extends Node
 const SFX_DIR := "res://assets/audio/sfx/%s.wav"
 const BUS_VOLUME := {"Musica": -7.0, "Effetti": -5.0, "Voci": -3.0}
 
-var _music: AudioStreamPlayer
-var _music_tween: Tween
+var _music: AudioStreamPlayer          # brano che sta suonando (o sfumando in entrata)
+var _music_b: AudioStreamPlayer        # l'altro lettore, per le dissolvenze incrociate
+var _tweens: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _cache: Dictionary = {}
 var _last_hover := 0
@@ -32,6 +33,9 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Musica"
 	add_child(_music)
+	_music_b = AudioStreamPlayer.new()
+	_music_b.bus = "Musica"
+	add_child(_music_b)
 	for i in 8:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Effetti"
@@ -66,6 +70,12 @@ func sfx(name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	player.volume_db = volume_db
 	player.pitch_scale = pitch
 	player.play()
+
+
+## Zittisce tutti gli effetti in corso (fine partita, ritorno al menù).
+func stop_all_sfx() -> void:
+	for p in _pool:
+		p.stop()
 
 
 ## Suono posizionale da attaccare a un oggetto 3D (il chiamante lo aggiunge alla scena).
@@ -111,6 +121,8 @@ func hook(b: BaseButton, press_sound: String = "ui_click") -> void:
 	b.pressed.connect(func(): ui(press_sound))
 
 
+## Cambia brano con una dissolvenza incrociata: il vecchio sfuma mentre il
+## nuovo entra. Mai due brani a volume pieno insieme, mai stacchi netti.
 func play_music(path: String, fade: float = 2.0) -> void:
 	var s = load(path)
 	if s == null:
@@ -118,26 +130,46 @@ func play_music(path: String, fade: float = 2.0) -> void:
 	if s is AudioStreamOggVorbis:
 		s.loop = true
 	if _music.stream == s and _music.playing:
+		_fade(_music, 0.0, fade)
 		return
+	# il brano attuale passa sul secondo lettore e sfuma
+	var old := _music
+	_music = _music_b
+	_music_b = old
+	if _music_b.playing:
+		_fade(_music_b, -50.0, fade, true)
 	_music.stream = s
 	_music.volume_db = -40.0
 	_music.play()
-	_fade_to(0.0, fade)
+	_fade(_music, 0.0, fade)
+
+
+## Musica della modalità di gioco: Compra e Costruisci hanno la loro, in Vivi
+## c'è solo il suono del mondo (le musiche sfumano l'una nell'altra).
+func mode_music(mode: String, fade: float = 2.0) -> void:
+	match mode:
+		"buy":
+			play_music("res://assets/audio/musica/compra.ogg", fade)
+		"build":
+			play_music("res://assets/audio/musica/costruisci.ogg", fade)
+		_:
+			stop_music(fade)
 
 
 func stop_music(fade: float = 2.0) -> void:
-	if not _music.playing:
-		return
-	_fade_to(-45.0, fade, true)
+	for p in [_music, _music_b]:
+		if p.playing:
+			_fade(p, -50.0, fade, true)
 
 
-func _fade_to(db: float, secs: float, stop_after: bool = false) -> void:
-	if _music_tween:
-		_music_tween.kill()
-	_music_tween = create_tween()
-	_music_tween.tween_property(_music, "volume_db", db, secs)
+func _fade(p: AudioStreamPlayer, db: float, secs: float, stop_after: bool = false) -> void:
+	if _tweens.has(p) and _tweens[p]:
+		_tweens[p].kill()
+	var tw := create_tween()
+	_tweens[p] = tw
+	tw.tween_property(p, "volume_db", db, maxf(0.05, secs))
 	if stop_after:
-		_music_tween.tween_callback(_music.stop)
+		tw.tween_callback(p.stop)
 
 
 func _stream(path: String) -> AudioStream:

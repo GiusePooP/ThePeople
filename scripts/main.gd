@@ -52,6 +52,7 @@ func _ready() -> void:
 	quartiere.name = "Quartiere"
 	add_child(quartiere)
 	quartiere.setup(lot, director)
+	Game.quartiere = quartiere
 	Game.director = director
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
@@ -157,6 +158,7 @@ func show_title() -> void:
 	director.reset()
 	quartiere.reset()
 	car.reset()
+	_silence_world()
 	Game.reset()
 	Game.current_slot = 0
 	Game.set_speed(0)
@@ -246,6 +248,7 @@ func new_game(family: Array = []) -> void:
 	director.reset()
 	quartiere.reset()
 	hud.hide_game_over()
+	Game.init_neighbors()
 	if Game.start_kind == "vuoto":
 		# lotto vuoto: solo la cassetta della posta, e più soldi per costruire
 		lot.clear_all()
@@ -273,7 +276,7 @@ func save_game(slot: int = -1) -> void:
 		"lot": lot.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
 		"selected": Game.sims.find(Game.selected_sim),
 		"horror": director.serialize(),
-		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true),
+		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true), "neighbors": Game.neighbors.duplicate(true),
 	}
 	if Game.write_save(data, slot):
 		Game.notify("Partita salvata nello slot %d." % Game.current_slot)
@@ -295,6 +298,9 @@ func load_game(slot: int = -1) -> void:
 	Game.free_will = bool(d.get("free_will", true))
 	Game.mail_waiting = bool(d.get("mail", false))
 	Game.bills = d.get("bills", [])
+	Game.neighbors = d.get("neighbors", [])
+	if Game.neighbors.is_empty():
+		Game.init_neighbors()
 	Game.money_changed.emit(Game.money)
 	lot.deserialize(d.get("lot", {}))
 	for sd in d.get("sims", []):
@@ -330,6 +336,16 @@ func _clear_sims() -> void:
 	Game.sims.clear()
 
 
+## Ferma ogni suono del mondo di gioco (voci, eventi, effetti).
+func _silence_world() -> void:
+	for p in find_children("*", "AudioStreamPlayer3D", true, false):
+		(p as AudioStreamPlayer3D).stop()
+	Audio.stop_all_sfx()
+	director.audio.intensity = 0.0
+	if director.active:
+		director.active.set_process(false)
+
+
 func _on_sim_removed(s) -> void:
 	if s.npc:
 		return
@@ -338,6 +354,8 @@ func _on_sim_removed(s) -> void:
 	var real := Game.sims.filter(func(x): return not x.is_fake)
 	if real.is_empty():
 		Game.set_speed(0)
+		Game.game_over = true
+		_silence_world()
 		if Game.sims.is_empty():
 			hud.show_game_over("La famiglia non c'è più.", "Nella casa vuota, la TV si accende da sola.")
 		else:
@@ -464,6 +482,8 @@ func _notification(what: int) -> void:
 func _on_mode_changed(m: String) -> void:
 	if m == "live":
 		history.clear()
+	if title == null and _cas == null:
+		Audio.mode_music(m, 1.8)
 	for k in modes:
 		if k != m:
 			modes[k].exit()

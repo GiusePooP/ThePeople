@@ -114,6 +114,179 @@ static func ghost(lot: Lot) -> HorrorEntity:
 
 
 ## Astronave: restituisce l'entità; il raggio traente è il figlio "Raggio".
+## Il Signor Mezzanotte. Altissimo, scheletrico, ingobbito in avanti su un
+## collo troppo lungo. Il cilindro è ammaccato e storto. La faccia è coperta da
+## un quadrante d'orologio crepato: da una crepa guarda fuori un occhio vero.
+## Sotto, un sorriso cucito da orecchio a orecchio. Il frac è a brandelli, sul
+## panciotto penzolano decine di orologi da taschino. Le braccia arrivano alle
+## ginocchia, le dita sono lancette nere e sottili. Le ginocchia piegano al
+## contrario. Si muove a scatti, a tempo con il ticchettio.
+static func mezzanotte(lot: Lot) -> HorrorEntity:
+	var e := HorrorEntity.new()
+	e.lot = lot
+	e.speed = 1.6
+	var coat := HorrorEntity.mat(Color("#0f0d11"))
+	var hairm := HorrorEntity.mat(Color("#0a0809"))
+	var rag := HorrorEntity.mat(Color("#1a1519"))
+	rag.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var vest := HorrorEntity.mat(Color("#3a1418"))
+	var skin := HorrorEntity.mat(Color("#bdb6a8"))
+	var dial := HorrorEntity.mat(Color("#a99d7e"), false, 0.0)   # vetro ingiallito e sporco
+	var ink := HorrorEntity.mat(Color("#120808"), true)
+	var brass := HorrorEntity.mat(Color("#a07a32"))
+	brass.metallic = 0.7
+	brass.roughness = 0.35
+	var crack := HorrorEntity.mat(Color("#050303"), true)
+	var eye_w := HorrorEntity.mat(Color("#f2eee0"), true, 0.4)
+	var blood := HorrorEntity.mat(Color("#4a0a0c"))
+	var hat_band := HorrorEntity.mat(Color("#5a1420"))
+
+	# --- gambe con le ginocchia al contrario ---
+	for side in [-1.0, 1.0]:
+		var thigh := e.add_mesh(HorrorEntity.capsule(0.05, 0.62), Vector3(side * 0.11, 0.98, 0.1), coat)
+		thigh.rotation.x = 0.45
+		var shin := e.add_mesh(HorrorEntity.capsule(0.04, 0.72), Vector3(side * 0.11, 0.42, 0.02), coat)
+		shin.rotation.x = -0.35
+		var boot := e.add_mesh(MeshUtil.box(Vector3(0.09, 0.07, 0.34)), Vector3(side * 0.11, 0.04, 0.14), coat)
+		boot.rotation.x = 0.08
+		e.add_mesh(MeshUtil.box(Vector3(0.07, 0.05, 0.06)), Vector3(side * 0.11, 0.06, 0.32), brass)   # punta ferrata
+
+	# --- busto ingobbito ---
+	var torso := Node3D.new()
+	torso.name = "Busto"
+	torso.position = Vector3(0, 1.3, 0.05)
+	torso.rotation.x = 0.42
+	e.add_child(torso)
+	var chest := [Vector2(0.0, 0.0), Vector2(0.17, 0.02), Vector2(0.2, 0.25), Vector2(0.22, 0.55), Vector2(0.17, 0.78), Vector2(0.07, 0.86), Vector2(0.0, 0.87)]
+	e.add_mesh(MeshUtil.lathe(chest, 12, 1.0, 0.62), Vector3.ZERO, coat, torso)
+	e.add_mesh(MeshUtil.box(Vector3(0.2, 0.5, 0.04)), Vector3(0, 0.42, 0.13), vest, torso)
+	# costole che si vedono attraverso il panciotto strappato
+	for k in 4:
+		var rib := e.add_mesh(MeshUtil.box(Vector3(0.16 - k * 0.015, 0.014, 0.02)), Vector3(0, 0.62 - k * 0.055, 0.15), skin, torso)
+		rib.rotation.z = 0.05 * (1 if k % 2 == 0 else -1)
+	# decine di orologi da taschino appesi a catenelle
+	for k in 9:
+		var wx := randf_range(-0.16, 0.16)
+		var wy := randf_range(0.1, 0.55)
+		var chain := e.add_mesh(MeshUtil.box(Vector3(0.006, 0.12, 0.006)), Vector3(wx, wy + 0.06, 0.16), brass, torso)
+		chain.rotation.z = randf_range(-0.3, 0.3)
+		var w := e.add_mesh(HorrorEntity.cyl(0.035, 0.035, 0.012, 12), Vector3(wx, wy, 0.165), brass, torso)
+		w.rotation.x = PI * 0.5
+		e.add_mesh(HorrorEntity.cyl(0.028, 0.028, 0.004, 12), Vector3(wx, wy, 0.173), dial, torso).rotation.x = PI * 0.5
+	# code del frac a brandelli
+	for k in 9:
+		var strip := e.add_mesh(MeshUtil.box(Vector3(0.06, randf_range(0.5, 0.95), 0.012)), Vector3(-0.2 + k * 0.05, -0.25, -0.1 - absf(k - 4) * 0.01), rag, torso)
+		strip.rotation = Vector3(-0.5 + randf_range(-0.15, 0.15), 0, randf_range(-0.12, 0.12))
+	# spalle ossute
+	for side in [-1.0, 1.0]:
+		e.add_mesh(HorrorEntity.sphere(0.05), Vector3(side * 0.22, 0.8, 0), coat, torso)
+
+	# --- braccia lunghissime, dita come lancette ---
+	for side in [-1.0, 1.0]:
+		var sh := Node3D.new()
+		sh.name = "Spalla" + ("S" if side < 0 else "D")
+		sh.position = Vector3(side * 0.24, 0.78, 0)
+		sh.rotation = Vector3(-0.35, 0, side * 0.12)
+		torso.add_child(sh)
+		e.add_mesh(HorrorEntity.capsule(0.035, 0.7), Vector3(0, -0.33, 0), coat, sh)
+		var el := Node3D.new()
+		el.position = Vector3(0, -0.66, 0)
+		el.rotation.x = -0.6
+		sh.add_child(el)
+		e.add_mesh(HorrorEntity.capsule(0.028, 0.72), Vector3(0, -0.34, 0), coat, el)
+		e.add_mesh(HorrorEntity.sphere(0.04), Vector3(0, -0.7, 0), skin, el)
+		for k in 5:
+			var f := e.add_mesh(MeshUtil.box(Vector3(0.008, 0.34 + (0.08 if k == 2 else 0.0), 0.008)), Vector3((k - 2) * 0.016, -0.88, 0.01), ink, el)
+			f.rotation.z = (k - 2) * 0.09
+			f.rotation.x = 0.15
+			# punta a freccia, come una lancetta
+			var tip := e.add_mesh(HorrorEntity.cyl(0.0, 0.014, 0.04, 4), Vector3((k - 2) * 0.03, -1.06, 0.03), ink, el)
+			tip.rotation.x = PI
+
+	# --- collo lungo che spinge la testa in avanti ---
+	var neck := Node3D.new()
+	neck.name = "Collo"
+	neck.position = Vector3(0, 0.86, 0)
+	neck.rotation.x = 0.5
+	torso.add_child(neck)
+	e.add_mesh(HorrorEntity.capsule(0.032, 0.42), Vector3(0, 0.2, 0), skin, neck)
+	for k in 4:
+		e.add_mesh(HorrorEntity.cyl(0.04, 0.04, 0.02, 8), Vector3(0, 0.08 + k * 0.08, 0), skin, neck)   # vertebre
+
+	# --- testa ---
+	var head := Node3D.new()
+	head.name = "Testa"
+	head.position = Vector3(0, 0.44, 0)
+	head.rotation = Vector3(-0.9, 0, 0.18)
+	neck.add_child(head)
+	var skull := [Vector2(0.0, -0.17), Vector2(0.07, -0.16), Vector2(0.095, -0.08), Vector2(0.11, 0.02), Vector2(0.12, 0.12), Vector2(0.1, 0.2), Vector2(0.05, 0.24), Vector2(0.0, 0.245)]
+	e.add_mesh(MeshUtil.lathe(skull, 14, 1.0, 0.9), Vector3.ZERO, skin, head)
+	# quadrante crepato sopra la parte alta del viso
+	var face := Node3D.new()
+	face.position = Vector3(0, 0.08, 0.085)
+	head.add_child(face)
+	e.add_mesh(HorrorEntity.cyl(0.125, 0.125, 0.03, 24), Vector3.ZERO, brass, face).rotation.x = PI * 0.5
+	e.add_mesh(HorrorEntity.cyl(0.11, 0.11, 0.01, 24), Vector3(0, 0, 0.018), dial, face).rotation.x = PI * 0.5
+	for k in 12:
+		var ang := k / 12.0 * TAU
+		var tick := e.add_mesh(MeshUtil.box(Vector3(0.008, 0.022 if k % 3 == 0 else 0.012, 0.004)), Vector3(sin(ang) * 0.092, cos(ang) * 0.092, 0.025), ink, face)
+		tick.rotation.z = -ang
+	for c in [[0.02, 0.03, 0.5], [-0.03, -0.01, -0.9], [0.045, -0.04, 1.4], [-0.06, 0.05, 2.3]]:
+		var cr := e.add_mesh(MeshUtil.box(Vector3(0.006, 0.09, 0.004)), Vector3(c[0], c[1], 0.026), crack, face)
+		cr.rotation.z = c[2]
+	# dal buco nel vetro guarda un occhio vero, iniettato di sangue
+	e.add_mesh(HorrorEntity.cyl(0.036, 0.036, 0.004, 10), Vector3(0.035, 0.025, 0.026), crack, face).rotation.x = PI * 0.5
+	var eye := e.add_mesh(HorrorEntity.sphere(0.024), Vector3(0.035, 0.025, 0.03), eye_w, face)
+	eye.name = "Occhio"
+	e.add_mesh(HorrorEntity.sphere(0.011), Vector3(0.033, 0.02, 0.05), HorrorEntity.mat(Color("#6a0a0a"), true), face)
+	e.add_mesh(HorrorEntity.sphere(0.006), Vector3(0.033, 0.02, 0.058), ink, face)
+	for k in 3:
+		var vein := e.add_mesh(MeshUtil.box(Vector3(0.003, 0.018, 0.002)), Vector3(0.02 + k * 0.014, 0.03 - k * 0.008, 0.052), blood, face)
+		vein.rotation.z = randf_range(-1.0, 1.0)
+	var hands := Node3D.new()
+	hands.name = "Lancette"
+	hands.position = Vector3(0, 0, 0.03)
+	face.add_child(hands)
+	e.add_mesh(MeshUtil.box(Vector3(0.008, 0.085, 0.004)), Vector3(0, 0.04, 0), ink, hands)
+	var hr := e.add_mesh(MeshUtil.box(Vector3(0.012, 0.055, 0.004)), Vector3(0.024, 0.0, 0), ink, hands)
+	hr.rotation.z = -PI * 0.5
+	# sorriso cucito da orecchio a orecchio
+	var mouth := e.add_mesh(MeshUtil.box(Vector3(0.17, 0.012, 0.01)), Vector3(0, -0.085, 0.1), crack, head)
+	mouth.rotation.z = 0.06
+	for k in 9:
+		var st := e.add_mesh(MeshUtil.box(Vector3(0.004, 0.04, 0.004)), Vector3(-0.072 + k * 0.018, -0.085, 0.104), skin, head)
+		st.rotation.z = 0.5 if k % 2 == 0 else -0.5
+	for side in [-1.0, 1.0]:
+		var corner := e.add_mesh(MeshUtil.box(Vector3(0.04, 0.01, 0.01)), Vector3(side * 0.1, -0.072, 0.08), crack, head)
+		corner.rotation.z = side * 0.5
+	# cilindro ammaccato e storto, con catena rotta
+	var hat := Node3D.new()
+	hat.position = Vector3(0.02, 0.24, -0.01)
+	hat.rotation = Vector3(-0.2, 0, -0.3)
+	head.add_child(hat)
+	e.add_mesh(HorrorEntity.cyl(0.21, 0.21, 0.02, 18), Vector3.ZERO, coat, hat)
+	var crown := e.add_mesh(MeshUtil.lathe([Vector2(0.12, 0.0), Vector2(0.115, 0.15), Vector2(0.13, 0.3), Vector2(0.125, 0.42), Vector2(0.0, 0.43)], 14, 1.0, 1.0, -PI, PI, 0.12), Vector3(0, 0.0, 0), coat, hat)
+	crown.rotation.z = 0.08
+	e.add_mesh(HorrorEntity.cyl(0.122, 0.122, 0.05, 14), Vector3(0, 0.05, 0), hat_band, hat)
+	for k in 5:
+		var link := e.add_mesh(MeshUtil.box(Vector3(0.015, 0.03, 0.006)), Vector3(0.12, 0.02 - k * 0.032, 0.03), brass, hat)
+		link.rotation.z = 0.2 * k
+	# ciocche di capelli radi e lunghi che pendono da sotto il cilindro
+	for k in 7:
+		var ang := -1.2 + k * 0.4
+		var lock := e.add_mesh(MeshUtil.box(Vector3(0.012, randf_range(0.25, 0.45), 0.006)), Vector3(sin(ang) * 0.12, 0.02, cos(ang) * 0.06 - 0.03), hairm, head)
+		lock.rotation = Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.15, 0.15))
+		lock.position.y -= lock.mesh.size.y * 0.4
+	# luce fioca e giallastra dall'interno del quadrante
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("#e8cf8a")
+	lamp.light_energy = 1.1
+	lamp.omni_range = 2.8
+	lamp.position = Vector3(0, 0.08, 0.35)
+	head.add_child(lamp)
+	return e
+
+
 static func ufo(lot: Lot) -> HorrorEntity:
 	var e := HorrorEntity.new()
 	e.lot = lot

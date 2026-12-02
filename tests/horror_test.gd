@@ -132,21 +132,56 @@ func _run() -> void:
 	var sleeper: Sim = Game.sims[1]
 	sleeper.needs.energia = 5.0
 	sleeper.enqueue(SimAction.use(by_def("letto"), by_def("letto").def.actions[0]))
-	Game.minutes += 2.0 * 60.0
+	check(d.active != null and d.active.ends_at - Game.minutes <= 3.0 * 60.0 + 0.1, "il fantasma resta solo qualche ora")
 	d.active._scared[sleeper] = 1e9   # il fantasma di passaggio non la sveglia
-	sim_minutes(60.0)
-	check(sleeper.current != null and sleeper.current.pose == "lie", "Lucia dorme alle 3")
+	sim_minutes(40.0)
+	check(sleeper.current != null and sleeper.current.pose == "lie", "Lucia dorme")
+	d.active._hunt_at = Game.minutes
 	sim_minutes(70.0)
 	check(sleeper.dead or sleeper.sanity < 60.0, "il fantasma trova chi dorme alle 3 (sanità %d)" % int(sleeper.sanity))
 	await fresh()
+	Game.minutes = Game.day() * 1440.0 + 12.0 * 60.0
 	d.start_event("haunting")
+	check(d.active == null and d.pending == "haunting", "di giorno il fantasma non arriva: aspetta la mezzanotte")
+	Game.minutes = Game.day() * 1440.0 + 1440.0
+	d.on_hour(Game.day(), 0)
+	check(d.active_id() == "haunting", "a mezzanotte arriva")
 	var priest: Sim = Game.sims[0]
 	priest.enqueue(SimAction.use(by_def("tv"), by_def("tv").def.actions[0]))
 	d.on_special(priest, "exorcism")
 	sim_minutes(1.0)
 	check(d.active == null, "la preghiera di liberazione scaccia il fantasma")
 
-	print("== Il Sim sbagliato")
+	print("== Orologio a pendolo e Signor Mezzanotte")
+	await fresh()
+	var clk: Furniture = main.lot.place_furniture("pendolo", Vector2i(16, 14), 0)
+	Game.minutes = Game.day() * 1440.0 + 1440.0
+	d.cooldown_until = 0.0
+	var chimes0 := d.get_children().filter(func(c): return c is ClockChime).size()
+	d.on_hour(Game.day(), 0)
+	check(d.get_children().filter(func(c): return c is ClockChime).size() == chimes0 + 1 or d.active_id() == "mezzanotte", "a mezzanotte l'orologio batte i rintocchi")
+	d.reset()
+	d.start_event("mezzanotte", -1.0, true)
+	var mz: EventMezzanotte = d.active
+	check(mz != null and mz.who != null, "il Signor Mezzanotte esce dall'orologio")
+	var vic: Sim = Game.sims[0]
+	var need_sum0 := 0.0
+	for k in vic.needs:
+		need_sum0 += vic.needs[k]
+	mz._prank(vic)
+	var need_sum1 := 0.0
+	for k in vic.needs:
+		need_sum1 += vic.needs[k]
+	check(need_sum1 < need_sum0, "i suoi dispetti tolgono parte dei bisogni")
+	mz.stop_clock(Game.sims[1])
+	sim_minutes(30.0)
+	check(d.active == null, "fermando le lancette torna nell'orologio")
+	d.start_event("mezzanotte", -1.0, true)
+	sim_minutes(100.0)
+	check(d.active == null, "dura poco (al massimo un'ora e mezza)")
+	main.lot.remove_furniture(clk)
+
+	print("== Lo skinwalker")
 	await fresh()
 	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("doppelganger")
@@ -154,34 +189,56 @@ func _run() -> void:
 	check(dop != null and dop.fake != null and dop.fake.npc and dop.fake.is_fake and not Game.sims.has(dop.fake), "di notte bussa una copia di un familiare, che non si controlla")
 	check(Game.sims.any(func(s): return s.sim_name == dop.copied), "ha la faccia e il nome di un familiare")
 	check(dop.phase == "outside", "aspetta fuori dalla porta")
-	dop.let_in(Game.sims[0])
-	check(dop.phase == "inside", "aprendo la porta la cosa entra")
-	var before_n := Game.sims.size()
-	d.on_banish(Game.sims[1], dop.fake)
-	sim_minutes(1.0)
-	check(d.active == null and Game.sims.size() == before_n, "cacciarla chiude l'evento senza vittime")
+	sim_minutes(8.0 * 60.0)
+	check(d.active == null and Game.sims.size() == 2, "se nessuno apre, all'alba se ne va")
 	await fresh()
 	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("doppelganger")
 	dop = d.active
 	dop.let_in(Game.sims[0])
-	var sleeper2: Sim = Game.sims[1]
-	sleeper2.needs.energia = 3.0
-	sleeper2.enqueue(SimAction.use(by_def("letto"), by_def("letto").def.actions[0]))
-	sim_minutes(5.0 * 60.0)
-	check(sleeper2.dead or sleeper2.sanity < 70.0, "di notte si china su chi dorme (morto: %s, sanità %d)" % [sleeper2.dead, int(sleeper2.sanity)])
-	sim_minutes(3.0 * 60.0)
-	check(d.active == null, "poi se ne va")
+	check(dop.phase == "inside" and dop.fake.wild, "aprendo la porta entra, e vive in casa come un Sim")
+	check(dop.ends_at - Game.minutes >= 40.0 * 60.0, "resta un paio di giorni")
+	var hunger0: float = dop.fake.needs.fame
+	sim_minutes(60.0)
+	check(dop.fake.needs.fame != hunger0, "ha i bisogni di un Sim (fame %d -> %d)" % [int(hunger0), int(dop.fake.needs.fame)])
+	var weak: Sim = Game.sims[0]
+	weak.skills = SimLife.new_skills()
+	dop.try_kill(weak)
+	check(d.active != null and Game.minutes < dop.angry_until, "provare a ucciderlo senza abilità lo fa infuriare")
+	var strong: Sim = Game.sims[1]
+	strong.skills.fisico = 7.0
+	strong.skills.creativita = 6.0
+	strong.skills.logica = 6.0
+	strong.skills.manualita = 6.0
+	strong.sanity = 100.0
+	dop.try_kill(strong)
+	sim_minutes(1.0)
+	check(d.active == null, "con Forza, Creatività, Logica e Manualità alte si uccide")
 	await fresh()
 	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("doppelganger")
-	sim_minutes(8.0 * 60.0)
-	check(d.active == null and Game.sims.size() == 2, "se nessuno apre, all'alba se ne va")
+	dop = d.active
+	dop.let_in(Game.sims[0])
+	var san0: float = Game.sims[1].sanity
+	Game.sims[1].teleport(dop.fake.cell)
+	sim_minutes(30.0)
+	check(Game.sims[1].sanity < san0, "stargli vicino toglie sanità mentale")
+	d.reset()
 	await fresh()
 	d.followup_data = {"name": "Tizio", "look": SimLook.random()}
 	d.start_event("doppelganger", -1.0, true)
 	check(d.active.mode == "ritorno" and d.active.fake.sim_name == "Tizio", "dopo gli alieni può tornare «il rapito»")
 	d.reset()
+	await fresh()
+	var talker: Sim = Game.sims[0]
+	var mirror: Furniture = main.lot.place_furniture("specchio", Vector2i(16, 14), 0)
+	talker.sanity = 50.0
+	talker.mirror_talk = 0.0
+	talker.enqueue(SimAction.use(mirror, mirror.def.actions.filter(func(a): return a.id == "parla_specchio")[0]))
+	sim_minutes(80.0)
+	check(d.active_id() == "doppelganger" and d.active.mode == "specchio" and d.active.copied == talker.sim_name, "parlando troppo allo specchio con la mente fragile esce lo skinwalker")
+	d.reset()
+	main.lot.remove_furniture(mirror)
 
 	print("== Invasione aliena")
 	await fresh()
@@ -201,7 +258,7 @@ func _run() -> void:
 	for s in Game.sims:
 		s.stun(200.0)
 	sim_minutes(6.5 * 60.0)
-	check(d.active == null, "all'alba l'astronave se ne va")
+	check(d.active == null or d.active_id() == "doppelganger", "all'alba l'astronave se ne va (a volte il rapito «torna»)")
 	check(Game.sims.size() + graves() >= n_before, "rapiti tornati o ricordati con una lapide")
 
 	print("== Durata e pausa tra eventi")
@@ -211,7 +268,7 @@ func _run() -> void:
 	var started := Game.minutes
 	sim_minutes(8.0 * 60.0)
 	check(d.active == null, "la casa infestata finisce da sola (%.0f ore)" % ((Game.minutes - started) / 60.0))
-	check(d.cooldown_until >= Game.minutes + 1.9 * 1440.0, "dopo un evento c'è una pausa di almeno due giorni")
+	check(d.cooldown_until - d.last_event_at >= 2.0 * 1440.0, "dopo un evento c'è una pausa di almeno due giorni")
 	d.dread = 100.0
 	for h in 24:
 		d.on_hour(Game.day(), 12)
@@ -220,7 +277,8 @@ func _run() -> void:
 	d.start_event("alien_invasion", -1.0, true)
 	d.active.ends_at = Game.minutes + 99999.0   # un evento "rotto" che non finirebbe mai
 	sim_minutes(19.0 * 60.0)
-	check(d.active == null, "la rete di sicurezza chiude anche un evento che non finisce")
+	check(d.active_id() != "alien_invasion", "la rete di sicurezza chiude anche un evento che non finisce")
+	d.reset()
 	d.start_event("eternal_night", -1.0, true)
 	d.start_event("haunting", -1.0, true)
 	check(d.active_id() == "eternal_night", "due eventi non si sovrappongono mai")

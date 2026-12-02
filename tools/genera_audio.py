@@ -7,6 +7,8 @@ Crea:
   assets/audio/voce/<sillaba>_<tono>.wav   sillabe del Popolese (tono f=piatto, r=sale, d=scende)
   assets/audio/sfx/*.wav                    suoni dell'interfaccia, spaventi ed eventi
   assets/audio/musica/menu.ogg              musica del menù (carillon inquietante, in loop)
+  assets/audio/musica/compra.ogg            musica della modalità Compra (lounge)
+  assets/audio/musica/costruisci.ogg        musica della modalità Costruisci
 
 Richiede numpy, scipy e ffmpeg (per l'Ogg Vorbis).
 """
@@ -463,6 +465,107 @@ def horror_sfx():
 
 
 # =============================================================================
+#  OROLOGIO A PENDOLO E SIGNOR MEZZANOTTE
+# =============================================================================
+CRNG = np.random.default_rng(1200)
+
+
+def clock_sfx():
+    d = os.path.join(OUT, "sfx")
+    sr = SSR
+    # rintocco: campana stonata (parziali inarmoniche), un "risucchio" al
+    # contrario prima del colpo e un ronzio grave che resta
+    dur = 3.4
+    t = t_axis(dur)
+    f0 = 98.0
+    bell = np.zeros(len(t))
+    for ratio, amp, dec in [(0.5, 0.9, 0.7), (1.0, 1.0, 1.1), (1.183, 0.7, 1.6), (1.506, 0.5, 2.2),
+                            (2.0, 0.45, 2.8), (2.52, 0.35, 3.5), (2.97, 0.25, 4.5), (4.07, 0.15, 6.0)]:
+        f = f0 * ratio * (1 + 0.004 * CRNG.standard_normal())
+        bell += amp * np.sin(2 * np.pi * f * t + 0.4 * np.sin(2 * np.pi * 0.9 * t)) * np.exp(-t * dec * 0.55)
+    bell *= np.minimum(1, t / 0.004)
+    swell_n = int(0.45 * sr)
+    sw = bell[:swell_n][::-1] * np.linspace(0, 0.35, swell_n) ** 2
+    drone = np.sin(2 * np.pi * 49 * t) * 0.25 * np.exp(-t * 0.6) + np.sin(2 * np.pi * 51.3 * t) * 0.2 * np.exp(-t * 0.6)
+    out = np.concatenate([sw, bell + drone])
+    out = np.tanh(out * 0.9)
+    write_wav(os.path.join(d, "rintocco.wav"), reverb(out, sr, 0.55, 2.2) * 0.9, sr)
+    # tic-tac (loop di 1 s esatto)
+    n = sr
+    tt = np.zeros(n)
+    for at, f in [(0.0, 2600), (0.5, 2100)]:
+        k = int(0.03 * sr)
+        x = np.arange(k) / sr
+        tt[int(at * sr):int(at * sr) + k] += np.sin(2 * np.pi * f * x) * np.exp(-x * 160) + bandpass(CRNG.standard_normal(k), 1500, 6000, sr) * np.exp(-x * 260) * 0.4
+    write_wav(os.path.join(d, "tic_tac.wav"), tt * 0.7, sr)
+    # risatina: "eh-eh-eh" acuto e stonato
+    segs = []
+    for i in range(6):
+        k = int(CRNG.uniform(0.09, 0.13) * sr)
+        v = ghost_voice(k / sr, [520 + i * 25, 480 + i * 30], ["e"], sr, breath=0.5, wobble=0.05, rate=9)
+        segs.append(v * np.sin(np.pi * np.linspace(0, 1, len(v))) ** 0.8)
+        segs.append(np.zeros(int(0.06 * sr)))
+    r = np.concatenate(segs)
+    write_wav(os.path.join(d, "risatina.wav"), reverb(r * 0.8, sr, 0.4, 1.2), sr)
+    print("effetti dell'orologio: 3")
+
+
+# =============================================================================
+#  IL MONDO CHE CROLLA: rumori lontani e convogli
+# =============================================================================
+DRNG = np.random.default_rng(2600)
+
+
+def far(x, sr, cut=1800, wet=0.7):
+    """Rende un suono "lontano": niente acuti, tanto riverbero, attacco morbido."""
+    y = lowpass(x, cut, sr)
+    y = reverb(np.concatenate([y, np.zeros(int(1.5 * sr))]), sr, wet, 2.6)
+    return y / (np.max(np.abs(y)) + 1e-9) * 0.8
+
+
+def decline_sfx():
+    d = os.path.join(OUT, "sfx")
+    sr = SSR
+    # sirena che sale e scende (due cicli), con effetto doppler leggero
+    t = t_axis(6.0)
+    f = 650 + 300 * (0.5 - 0.5 * np.cos(2 * np.pi * t / 3.0))
+    f *= 1 - 0.03 * t / 6.0
+    sir = np.sin(2 * np.pi * np.cumsum(f) / sr) + 0.3 * np.sin(4 * np.pi * np.cumsum(f) / sr)
+    sir *= np.minimum(1, t / 1.5) * np.minimum(1, (6.0 - t) / 2.0)
+    write_wav(os.path.join(d, "sirena_lontana.wav"), far(sir, sr, 2200), sr)
+    # allarme di casa: bip-bip insistente
+    t = t_axis(5.0)
+    gate = (np.sin(2 * np.pi * 2.6 * t) > 0).astype(float)
+    al = np.sign(np.sin(2 * np.pi * 1450 * t)) * gate * 0.6
+    al *= np.minimum(1, (5.0 - t) / 1.0)
+    write_wav(os.path.join(d, "allarme_lontano.wav"), far(al, sr, 2500, 0.6), sr)
+    # incidente: frenata, schianto di lamiere e vetri
+    t = t_axis(2.6)
+    n = len(t)
+    skid = bandpass(DRNG.standard_normal(n), 1800, 4200, sr) * np.exp(-((t - 0.45) / 0.35) ** 2)
+    crash = lowpass(DRNG.standard_normal(n), 900, sr) * (t > 0.75) * np.exp(-np.maximum(0, t - 0.75) * 4)
+    boom = np.sin(2 * np.pi * 55 * t) * (t > 0.75) * np.exp(-np.maximum(0, t - 0.75) * 5)
+    glass = bandpass(DRNG.standard_normal(n), 3000, 7000, sr) * (DRNG.random(n) < 0.02) * (t > 0.8) * np.exp(-np.maximum(0, t - 0.8) * 3)
+    write_wav(os.path.join(d, "incidente_lontano.wav"), far(skid * 0.5 + crash + boom + glass * 2, sr, 2400, 0.55), sr)
+    # urla lontane (più voci, sovrapposte)
+    parts = []
+    for k in range(3):
+        v = ghost_voice(DRNG.uniform(0.8, 1.4), [DRNG.uniform(500, 700), DRNG.uniform(800, 1000), DRNG.uniform(500, 600)], ["a", "o"], sr, breath=0.7, wobble=0.07, rate=10)
+        pad = np.zeros(int(DRNG.uniform(0.1, 0.9) * sr))
+        parts.append(np.concatenate([pad, np.tanh(v * 2)]))
+    L = max(len(p) for p in parts)
+    mix = sum(np.pad(p, (0, L - len(p))) for p in parts)
+    write_wav(os.path.join(d, "urla_lontane.wav"), far(mix, sr, 2000, 0.75), sr)
+    # convoglio militare: motore diesel grave e pulsante (loop di 4 s)
+    t = t_axis(4.0)
+    rumble = np.sin(2 * np.pi * 38 * t) * 0.6 + np.sin(2 * np.pi * 76 * t) * 0.3 + np.sin(2 * np.pi * 114.5 * t) * 0.15
+    rumble *= 0.75 + 0.25 * np.sin(2 * np.pi * 9.0 * t)
+    rumble += lowpass(DRNG.standard_normal(len(t)), 400, sr) * 0.25
+    write_wav(os.path.join(d, "convoglio.wav"), np.tanh(rumble * 1.3) * 0.8, sr)
+    print("rumori del declino: 5")
+
+
+# =============================================================================
 #  MUSICA DEL MENÙ
 # =============================================================================
 def midi(n):
@@ -574,8 +677,121 @@ def menu_music():
     print(f"musica: menu.ogg, {L:.1f} s")
 
 
+# =============================================================================
+#  MUSICHE DI COMPRA E COSTRUISCI (lounge rilassata, con qualche nota storta)
+# =============================================================================
+MRNG = np.random.default_rng(1999)
+
+
+def epiano(freq, dur, sr, vel=1.0):
+    """Piano elettrico: FM morbida con decadimento, un filo di tremolo."""
+    t = t_axis(dur)
+    mod = np.sin(2 * np.pi * freq * 1.0 * t) * (1.6 * np.exp(-t * 4.0) + 0.2)
+    y = np.sin(2 * np.pi * freq * t + mod) * np.exp(-t * 1.6)
+    y += 0.25 * np.sin(2 * np.pi * freq * 2 * t) * np.exp(-t * 3.0)
+    y *= np.minimum(1, t / 0.004) * (1 + 0.08 * np.sin(2 * np.pi * 5.0 * t))
+    return y * vel
+
+
+def pluck_bass(freq, dur, sr):
+    t = t_axis(dur)
+    y = np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(4 * np.pi * freq * t) * np.exp(-t * 6)
+    return y * np.minimum(1, t / 0.01) * np.exp(-t * 2.2)
+
+
+def mode_music(name, bpm, chords, scale_top, swing=0.58, seed_shift=0):
+    sr = SSR
+    beat = 60 / bpm
+    bar = beat * 4
+    cycles = 4
+    L = cycles * len(chords) * bar
+    n = int((L + 4.0) * sr)
+    keys = np.zeros(n)
+    bass = np.zeros(n)
+    drums = np.zeros(n)
+    lead = np.zeros(n)
+    rng = np.random.default_rng(1999 + seed_shift)
+
+    def add(buf, start, y, g=1.0):
+        i = int(start * sr)
+        j = min(n, i + len(y))
+        if 0 <= i < n:
+            buf[i:j] += y[: j - i] * g
+
+    hat = highpass(rng.standard_normal(int(0.06 * sr)), 6000, sr) * np.exp(-np.arange(int(0.06 * sr)) / sr * 60)
+    kick_t = t_axis(0.3)
+    kick = np.sin(2 * np.pi * (90 - 40 * np.minimum(kick_t / 0.12, 1)) * kick_t) * np.exp(-kick_t * 12)
+    brush = bandpass(rng.standard_normal(int(0.25 * sr)), 1500, 7000, sr) * np.exp(-np.arange(int(0.25 * sr)) / sr * 14)
+    for c in range(cycles):
+        for b, (ch, root) in enumerate(chords):
+            t0 = (c * len(chords) + b) * bar
+            # accordi "comping" sui tempi in levare
+            for hit in ([0, 2.5] if b % 2 == 0 else [0.5, 2, 3.5]):
+                for k, m in enumerate(ch):
+                    add(keys, t0 + hit * beat + k * 0.012, epiano(midi(m), 1.6, sr, 0.5), 0.22)
+            # basso a passeggio
+            walk = [root, root + 7, root + 12 if rng.random() < 0.5 else root + 5, root + 4]
+            for k, m in enumerate(walk):
+                add(bass, t0 + k * beat, pluck_bass(midi(m - 12), beat * 1.1, sr), 0.45)
+            # batteria con le spazzole, ritmo swing
+            for k in range(4):
+                add(drums, t0 + k * beat, hat, 0.12)
+                add(drums, t0 + (k + swing) * beat, hat, 0.07)
+                if k in (1, 3):
+                    add(drums, t0 + k * beat, brush, 0.18)
+            add(drums, t0, kick, 0.35)
+            add(drums, t0 + 2 * beat + (0.5 * beat if rng.random() < 0.3 else 0), kick, 0.25)
+            # melodia a frasi, più fitta nel secondo e terzo giro
+            if c > 0 and rng.random() < 0.8:
+                pos = 0.0
+                while pos < 4:
+                    if rng.random() < 0.7:
+                        m = rng.choice(ch) + 12 + rng.choice([0, 0, 2, -1, 12 if scale_top else 0])
+                        det = rng.uniform(-8, 8)
+                        if rng.random() < 0.06:
+                            m += 1   # la nota storta
+                            det += 25
+                        add(lead, t0 + pos * beat, bell(midi(m), 1.4, sr, det, 0.9), 0.3)
+                    pos += rng.choice([0.5, 0.5, 1.0, 1.5])
+    mix = reverb(keys + lead, sr, 0.3, 1.2) + bass + drums
+    nl = int(L * sr)
+    out = mix[:nl].copy()
+    out[: n - nl] += mix[nl:]
+    tt = np.arange(nl) / sr
+    pos = np.cumsum(1 + 0.002 * np.sin(2 * np.pi * tt * 7 / L)) / sr
+    pos = pos / pos[-1] * (nl - 1) / sr
+    out = np.interp(pos * sr, np.arange(nl), out)
+    out += lowpass(rng.standard_normal(nl), 5000, sr) * 0.004
+    out = lowpass(out, 10000, sr)
+    out /= np.max(np.abs(out)) + 1e-9
+    out *= 0.75
+    d = os.path.join(OUT, "musica")
+    os.makedirs(d, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        w = os.path.join(tmp, name + ".wav")
+        write_wav(w, out, sr)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", w, "-c:a", "libvorbis", "-q:a", "4", os.path.join(d, name + ".ogg")], check=True)
+    print(f"musica: {name}.ogg, {L:.1f} s")
+
+
+def buildbuy_music():
+    # Compra: bossa lounge in Re (ii-V-I con settime e none)
+    mode_music("compra", 96, [
+        ([64, 67, 71, 74], 52), ([62, 66, 69, 72], 57), ([62, 66, 69, 73], 50), ([59, 62, 66, 69], 59),
+        ([64, 67, 71, 74], 52), ([61, 65, 68, 71], 57), ([62, 66, 69, 73], 50), ([62, 66, 69, 73], 50),
+    ], False)
+    # Costruisci: più brillante e saltellante in Fa
+    mode_music("costruisci", 118, [
+        ([65, 69, 72, 76], 53), ([62, 65, 69, 72], 50), ([58, 62, 65, 69], 46), ([60, 64, 67, 70], 48),
+        ([65, 69, 72, 76], 53), ([57, 60, 64, 67], 57), ([58, 62, 65, 69], 46), ([60, 64, 67, 70], 48),
+    ], True, seed_shift=7)
+
+
 if __name__ == "__main__":
     build_voice()
     sfx()
     menu_music()
     horror_sfx()
+    clock_sfx()
+    decline_sfx()
+    buildbuy_music()

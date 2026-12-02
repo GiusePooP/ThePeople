@@ -35,6 +35,14 @@ const EVENT_NEWS := {
 			"Più famiglie raccontano di una voce identica a quella di un parente che chiedeva di entrare. Il parente, però, era in casa. Il consiglio della polizia: non aprite. Mai."],
 	],
 }
+## Quando il mondo comincia a crollare (Game.society() scende).
+const DECLINE := [
+	["SIRENE TUTTA LA NOTTE: «NESSUN MOTIVO DI ALLARME»", "Il sindaco invita a restare in casa dopo il tramonto «per semplice prudenza». Non ha voluto rispondere alle domande sui camion militari visti sulla provinciale."],
+	["CHIUSE LE SCUOLE E IL MERCATO: «SOLO PER QUALCHE GIORNO»", "Il comune parla di una misura temporanea. I negozi del centro hanno abbassato le serrande senza appendere cartelli."],
+	["I TELEFONI SQUILLANO A VUOTO: GUASTO O ALTRO?", "Sempre più famiglie non riescono a contattare parenti e vicini. La compagnia telefonica assicura che le linee funzionano. Le linee funzionano."],
+	["COPRIFUOCO DALLE 20: CHI ESCE LO FA A PROPRIO RISCHIO", "L'ordinanza è stata affissa nella notte. Nessuno ha visto chi l'ha attaccata ai pali. In fondo al foglio, a penna: «non aprite a nessuno»."],
+	["ULTIMA EDIZIONE?", "La redazione è rimasta in tre. Stampiamo finché c'è carta. Se state leggendo, chiudete bene la porta e accendete tutte le luci."],
+]
 const WEIRD := [
 	["GATTO ELETTO RAPPRESENTANTE DI CONDOMINIO", "Ha vinto con il 63% dei voti. «Ha più buon senso di tutti noi», commenta un inquilino. Primo provvedimento: abolire il lunedì."],
 	["SAGRA DEL PAESE: RECORD DI SCONTRINI IN UN'ORA", "Merito delle nuove casse automatiche, dicono gli organizzatori. Le code per la porchetta sono durate meno della porchetta stessa."],
@@ -159,7 +167,11 @@ func _fill(sim, director) -> void:
 	var main: Array
 	var last: String = director.last_event if director else ""
 	var recent: bool = director != null and last != "" and Game.minutes - director.last_event_at < 3.5 * 1440.0
-	if recent and EVENT_NEWS.has(last):
+	var soc := Game.society()
+	if soc < 0.8 and rng.randf() < 0.75:
+		var k := clampi(int((1.0 - soc) * DECLINE.size()), 0, DECLINE.size() - 1)
+		main = DECLINE[mini(k, DECLINE.size() - 1)]
+	elif recent and EVENT_NEWS.has(last):
 		main = EVENT_NEWS[last][rng.randi() % EVENT_NEWS[last].size()]
 	else:
 		main = WEIRD[rng.randi() % WEIRD.size()]
@@ -226,7 +238,7 @@ func _col(parent: Control) -> VBoxContainer:
 
 func _text(t: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, parent: Control = null) -> void:
 	var l := Label.new()
-	l.text = t
+	l.text = Lang.t(t)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = align
 	l.add_theme_font_size_override("font_size", size)

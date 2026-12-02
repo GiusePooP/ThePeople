@@ -375,7 +375,7 @@ func _show_tab(t: String) -> void:
 
 func _small(text: String, color: Color) -> Label:
 	var l := Label.new()
-	l.text = text
+	l.text = Lang.t(text)
 	l.add_theme_font_size_override("font_size", 13)
 	l.add_theme_color_override("font_color", color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -395,7 +395,7 @@ func _refresh_life(sim: Sim) -> void:
 			if not sim.job.is_empty():
 				var sk: String = Catalog.JOBS[sim.job.career].skill
 				st += "Promozione: serve %s %d" % [SimLife.skill_label(sk), sim.promotion_skill_needed()]
-			_stats_label.text = st
+			_stats_label.text = Lang.t(st)
 		"desideri":
 			var sig: String = str(sim.get_instance_id()) + str(sim.wishes) + str(sim.fears)
 			if sig == _life_sig:
@@ -424,8 +424,8 @@ func _refresh_life(sim: Sim) -> void:
 
 ## Riquadro grande quando muore un Sim: chi, e perché.
 func show_death(sim_name: String, cause: String) -> void:
-	_death_title.text = "%s è morto" % sim_name
-	_death_sub.text = cause[0].to_upper() + cause.substr(1)
+	_death_title.text = Lang.t("%s è morto" % sim_name)
+	_death_sub.text = Lang.t(cause[0].to_upper() + cause.substr(1))
 	_death.visible = true
 	_death.modulate.a = 1.0
 	var tw := _death.create_tween()
@@ -578,7 +578,7 @@ func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 	var t := PanelContainer.new()
 	t.add_theme_stylebox_override("panel", UiTheme.box(Color.WHITE, UiTheme.EDGE, 16, 2, 5))
 	var tl := Label.new()
-	tl.text = title
+	tl.text = Lang.t(title)
 	tl.add_theme_color_override("font_color", UiTheme.PANEL)
 	t.add_child(tl)
 	_pie.add_child(t)
@@ -605,8 +605,8 @@ func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 
 
 func show_game_over(title: String, sub: String) -> void:
-	_over_title.text = title
-	_over_sub.text = sub
+	_over_title.text = Lang.t(title)
+	_over_sub.text = Lang.t(sub)
 	_over.visible = true
 
 
@@ -621,7 +621,7 @@ func close_pie() -> void:
 
 
 func set_hint(text: String) -> void:
-	_hint.text = text
+	_hint.text = Lang.t(text)
 
 
 func set_icon(id: String, tex: Texture2D) -> void:
@@ -632,11 +632,11 @@ func set_icon(id: String, tex: Texture2D) -> void:
 
 func update_buy_selection(selected: Furniture, info: String, holding: String) -> void:
 	if selected and is_instance_valid(selected):
-		_sel_label.text = "%s\nValore di rivendita: %s" % [selected.def.name, Game.format_money(int(selected.price() * BuyMode.SELL_RATE))]
+		_sel_label.text = Lang.t("%s\nValore di rivendita: %s" % [selected.def.name, Game.format_money(int(selected.price() * BuyMode.SELL_RATE))])
 	elif info != "":
-		_sel_label.text = info
+		_sel_label.text = Lang.t(info)
 	else:
-		_sel_label.text = "Scegli un oggetto dal catalogo, oppure clicca un mobile in casa per venderlo o spostarlo."
+		_sel_label.text = Lang.t("Scegli un oggetto dal catalogo, oppure clicca un mobile in casa per venderlo o spostarlo.")
 	_sell_btn.disabled = selected == null
 	_move_btn.disabled = selected == null
 	for id in _item_btns:
@@ -648,20 +648,20 @@ func set_ps1_button(_on: bool) -> void:
 
 
 func set_walls_button(mode: String) -> void:
-	_walls_btn.text = "Muri: " + {"cut": "tagliati", "up": "alti", "down": "bassi"}.get(mode, mode)
+	_walls_btn.text = Lang.t("Muri: " + {"cut": "tagliati", "up": "alti", "down": "bassi"}.get(mode, mode))
 
 
 # --- aggiornamento -----------------------------------------------------------
 
 func refresh() -> void:
-	_clock.text = Game.clock_text()
+	_clock.text = Lang.t(Game.clock_text())
 	if event_title != "":
-		_day.text = "● " + event_title
+		_day.text = Lang.t("● " + event_title)
 		_day.add_theme_color_override("font_color", Color("#ff5a4a") if Time.get_ticks_msec() % 1400 < 900 else Color("#a33a30"))
 	else:
-		_day.text = "Giorno %d · %s" % [Game.day() + 1, Game.DAY_NAMES[Game.day() % 7]]
+		_day.text = Lang.t("Giorno %d · %s" % [Game.day() + 1, Game.DAY_NAMES[Game.day() % 7]])
 		if Game.auto_ultra and Game.speed > 0:
-			_day.text = "Ultra automatica >>>>"
+			_day.text = Lang.t("Ultra automatica >>>>")
 		_day.add_theme_color_override("font_color", UiTheme.DIM)
 	_money.text = Game.format_money(Game.money)
 	_money.add_theme_color_override("font_color", UiTheme.GOLD if Game.money >= 0 else Color("#ff8a7a"))
@@ -702,9 +702,10 @@ func _refresh_live() -> void:
 	if sim == null:
 		return
 	_name.text = sim.sim_name
-	_trait.text = SimLook.TRAITS.get(sim.look.get("trait", "normale"), "")
+	_trait.text = Lang.t(SimLook.TRAITS.get(sim.look.get("trait", "normale"), ""))
 	_set_bar(_mood_bar, (sim.mood() + 100.0) * 0.5)
-	_sanity_box.visible = event_title != ""
+	# durante gli eventi, o quando la mente del Sim è già scossa (specchio, medicine...)
+	_sanity_box.visible = event_title != "" or sim.sanity < 95.0
 	if _sanity_box.visible:
 		_set_bar(_sanity_bar, sim.sanity)
 	if _tab == "bisogni":
@@ -736,12 +737,12 @@ func _refresh_live() -> void:
 			_queue.add_child(b)
 
 	if sim.at_work:
-		_job.text = "%s è al lavoro come %s. Torna alle 17:00." % [sim.sim_name, sim.job_title()]
+		_job.text = Lang.t("%s è al lavoro come %s. Torna alle 17:00." % [sim.sim_name, sim.job_title()])
 	elif sim.job.is_empty():
-		_job.text = "Disoccupato. Usa il computer (si compra in modalità Compra) per cercare lavoro."
+		_job.text = Lang.t("Disoccupato. Usa il computer (si compra in modalità Compra) per cercare lavoro.")
 	else:
-		_job.text = "%s · %s al giorno · 9-17, lun-ven\nGiornate buone %d/4 per la promozione · Note negative %d/3" % [
-			sim.job_title(), Game.format_money(sim.job_pay()), sim.job.good, sim.job.bad]
+		_job.text = Lang.t("%s · %s al giorno · 9-17, lun-ven\nGiornate buone %d/4 per la promozione · Note negative %d/3" % [
+			sim.job_title(), Game.format_money(sim.job_pay()), sim.job.good, sim.job.bad])
 
 
 func _set_bar(b: ProgressBar, v: float) -> void:
@@ -846,7 +847,7 @@ func _on_notify(text: String) -> void:
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = text
+	b.text = Lang.t(text)
 	b.focus_mode = Control.FOCUS_NONE
 	Audio.hook(b)
 	b.pressed.connect(cb)

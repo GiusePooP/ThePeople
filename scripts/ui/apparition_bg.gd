@@ -10,6 +10,7 @@ const BG := Color("#07070a")
 var look_provider: Callable      # restituisce l'aspetto del Sim da mostrare come sosia
 
 var _vp: SubViewport
+var cam: Camera3D
 var _env: Environment
 var _light: SpotLight3D
 var _apparition: Node3D
@@ -21,7 +22,7 @@ var _flash_phase := "on"
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vp = SubViewport.new()
@@ -46,7 +47,7 @@ func _ready() -> void:
 	ground.material_override = Ps1.mat(Color("#1a1916"))
 	ground.position = Vector3(0, 0, -30)
 	_vp.add_child(ground)
-	var cam := Camera3D.new()
+	cam = Camera3D.new()
 	cam.fov = 50.0
 	_vp.add_child(cam)
 	cam.look_at_from_position(Vector3(0, 1.6, 0), Vector3(0, 1.2, -20))
@@ -60,6 +61,25 @@ func _ready() -> void:
 	_vp.add_child(CameraRig.make_post())
 	_last_input = _now()
 	_next_flash = _now() + IDLE_BEFORE_FLASH + randf_range(2.0, 5.0)
+
+
+## Mondo 3D dello sfondo: chi lo usa (la creazione della famiglia) ci mette
+## dentro la propria scena, così c'è un'unica scena e un'unica telecamera.
+func world() -> SubViewport:
+	return _vp
+
+
+func set_view(from: Vector3, to: Vector3) -> void:
+	cam.look_at_from_position(from, to)
+
+
+## Punto del pavimento (y = 0) che si vede in un certo punto dello schermo.
+func ground_at(screen_pos: Vector2) -> Vector3:
+	var o := cam.project_ray_origin(screen_pos)
+	var d := cam.project_ray_normal(screen_pos)
+	if absf(d.y) < 0.0001:
+		return o + d * 5.0
+	return o + d * (-o.y / d.y)
 
 
 func _now() -> float:
@@ -106,10 +126,10 @@ func _set_flash(on: bool) -> void:
 	_env.fog_light_color = Color("#4a4f5c") if on else Color("#14161d")
 
 
-func show_apparition() -> void:
+func show_apparition(force_kind: String = "") -> void:
 	if _apparition:
 		_apparition.queue_free()
-	var kind: String = ["figura", "figura", "folla", "fantasma", "alieno", "sosia"].pick_random()
+	var kind: String = force_kind if force_kind != "" else ["figura", "figura", "folla", "fantasma", "alieno", "sosia"].pick_random()
 	var root3 := Node3D.new()
 	# zone laterali dello schermo, dove di solito non c'è testo
 	var dist := randf_range(9.0, 17.0)

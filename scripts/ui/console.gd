@@ -14,6 +14,7 @@ const EVENT_ALIASES := {
 	"alieni": "alien_invasion", "invasione": "alien_invasion", "alien_invasion": "alien_invasion",
 	"fantasma": "haunting", "infestata": "haunting", "haunting": "haunting",
 	"sosia": "doppelganger", "doppelganger": "doppelganger",
+	"mezzanotte": "mezzanotte", "orologio": "mezzanotte",
 }
 
 const HELP := [

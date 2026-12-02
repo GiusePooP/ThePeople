@@ -10,7 +10,8 @@ extends HorrorEvent
 ## Lamenti, rumori e apparizioni vanno a tempo reale (secondi veri), così
 ## restano spaventosi anche a velocità x6; si fermano in pausa.
 
-const DURATION := 7.0 * 60.0       # da mezzanotte alle 7
+const DURATION := 3.0 * 60.0       # qualche ora, sempre e solo di notte (mezzanotte - 3)
+const DAWN := 5.5 * 60.0            # alle 5:30 se ne va comunque
 const HUNT_WINDOW := 72.0
 const MAX_JUMPSCARES := 3
 const JUMPSCARE_GAP := 40.0        # secondi reali tra un jumpscare e l'altro
@@ -41,11 +42,14 @@ func start(resume_until: float = -1.0) -> void:
 	id = "haunting"
 	title = "Casa infestata"
 	ends_at = resume_until if resume_until > 0.0 else Game.minutes + DURATION
-	# la caccia è alle 3 di notte, se cade dentro l'evento; altrimenti a metà
-	var three := floorf(Game.minutes / 1440.0) * 1440.0 + 180.0
-	if three < Game.minutes:
-		three += 1440.0
-	_hunt_at = three if three < ends_at - 60.0 else Game.minutes + (ends_at - Game.minutes) * 0.5
+	# mai oltre l'alba
+	var dawn := floorf(Game.minutes / 1440.0) * 1440.0 + DAWN
+	if dawn <= Game.minutes:
+		dawn += 1440.0
+	if Game.hour_f() >= 20.0 or Game.hour_f() < 5.5:
+		ends_at = minf(ends_at, dawn)
+	# la caccia è a metà dell'evento (verso le 2 se arriva a mezzanotte)
+	_hunt_at = Game.minutes + (ends_at - Game.minutes) * 0.55
 	ghost = HorrorFactory.ghost(lot)
 	add_child(ghost)
 	ghost.position = _random_floor_point()
@@ -76,7 +80,7 @@ func tick(dm: float) -> void:
 			_scared[s] = Game.minutes
 			s.scare(ghost.global_position, 1.0, "ghost")
 		elif ghost.dist_to(s) < 3.5:
-			s.lose_sanity(0.3 * dm, "è impazzito: diceva che la donna pallida non smetteva di fissarlo.")
+			s.lose_sanity(0.12 * dm, "è impazzito: diceva che la donna pallida non smetteva di fissarlo.")
 	if randf() < dm * 0.02:
 		director.poltergeist()
 

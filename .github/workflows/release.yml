@@ -1,5 +1,5 @@
 # Pubblica una release ogni volta che cambia la versione in project.godot.
-# Esporta il gioco per Windows e Linux, crea il pacchetto di aggiornamento
+# Esporta il gioco per Windows, Linux e macOS, crea il pacchetto di aggiornamento
 # automatico (ThePeople-update.pck) e lo allega alla release v<versione>.
 # Le note vengono da docs/release/v<versione>.md, se esiste.
 name: Release
@@ -48,7 +48,7 @@ jobs:
           wget -q "https://github.com/godotengine/godot/releases/download/$G/Godot_v${G}_export_templates.tpz"
           T="$HOME/.local/share/godot/export_templates/${G/-/.}"
           mkdir -p "$T"
-          unzip -qj "Godot_v${G}_export_templates.tpz" templates/linux_release.x86_64 templates/windows_release_x86_64.exe templates/version.txt -d "$T"
+          unzip -qj "Godot_v${G}_export_templates.tpz" templates/linux_release.x86_64 templates/windows_release_x86_64.exe templates/macos.zip templates/version.txt -d "$T"
           rm -f *.zip *.tpz
           godot --version
 
@@ -77,5 +77,6 @@ jobs:
           gh release create "v$V" \
             "build/release-$V/ThePeople-v$V-windows.zip" \
             "build/release-$V/ThePeople-v$V-linux.zip" \
+            "build/release-$V/ThePeople-v$V-macos.zip" \
             "build/release-$V/ThePeople-update.pck" \
             --title "The People v$V" --notes-file "$NOTES" --latest --target "$GITHUB_SHA"

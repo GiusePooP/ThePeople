@@ -756,6 +756,16 @@ func _build_wall(e: Vector3i, w: Dictionary) -> void:
 		_:
 			_piece(seg, Vector3(L, h, WALL_T), Vector3(0, h * 0.5, 0), mat)
 
+	# muro tagliato: la parte mancante resta invisibile ma continua a fare ombra,
+	# così le luci di casa non illuminano il giardino attraverso i muri
+	if h < WALL_H - 0.01:
+		var sh := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(L, WALL_H - h, WALL_T)
+		sh.mesh = bm
+		sh.position = Vector3(0, h + (WALL_H - h) * 0.5, 0)
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		seg.add_child(sh)
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_WALLS
 	body.collision_mask = 0
@@ -834,6 +844,8 @@ func deserialize(d: Dictionary) -> void:
 			var fu := place_furniture(str(f[0]), Vector2i(int(f[1]), int(f[2])), int(f[3]))
 			if f.size() > 4 and str(f[4]) != "":
 				fu.set_label(str(f[4]))
+			if f.size() > 5 and f[5] is Dictionary and not f[5].is_empty():
+				fu.set_painting(f[5])
 	for p in d.get("puddles", []):
 		add_puddle(Vector2i(int(p[0]), int(p[1])))
 	for p in d.get("plates", []):

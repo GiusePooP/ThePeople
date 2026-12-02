@@ -17,6 +17,29 @@ Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lav
 
 La partita si salva da sola quando chiudi la finestra. Si salva anche con il pulsante **Salva** o con **F5** durante il gioco.
 
+## Numerazione delle versioni
+
+Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
+
+## Novità della versione 0.8.1: il mondo che crolla, skinwalker, quadri e Signor Mezzanotte
+
+- **Casa infestata** più breve: arriva solo di notte (se capita di giorno aspetta la mezzanotte), dura al massimo 3 ore e se ne va prima dell'alba; la donna pallida logora meno chi le sta vicino.
+- **Fine partita**: quando muoiono tutti il gioco resta in pausa e ogni suono si ferma; tornando al menù principale non si sente più niente della partita.
+- **Sonno** più rapido (letto singolo circa 5 ore, matrimoniale 4) e nuovo **letto a baldacchino** che ricarica in circa 3 ore.
+- In Compra una **freccia gialla** indica il lato frontale dell'oggetto mentre lo si piazza o lo si sposta.
+- **Pittura**: nuovo cavalletto con tela vera. Un quadro richiede molte ore e si fa in più sessioni (continua, ricomincia da capo); sulla tela compare davvero il dipinto, uno di 10 quadri inquietanti dipinti a pennellate (setole visibili, rilievo dell'olio e trama della tela). Il valore dipende da Creatività e Manualità; si vende dal cavalletto.
+- **Orologio a pendolo**: il pendolo oscilla e a mezzanotte batte dodici rintocchi gravi e stonati.
+- **Il Signor Mezzanotte** (evento raro e breve): dopo i rintocchi esce dall'orologio una figura altissima e ingobbita, con le ginocchia al contrario, un cilindro ammaccato, un quadrante crepato al posto della faccia (da una crepa guarda un occhio iniettato di sangue), un sorriso cucito e dita come lancette; si muove a scatti a tempo col ticchettio. Fa dispetti che tolgono parte dei bisogni. Se ne va all'una e mezza, oppure prima se un Sim "ferma le lancette".
+- Con i **muri tagliati** la luce delle lampade non esce più in giardino.
+- **Il mondo fuori crolla**: dopo circa una settimana si sentono in lontananza (a volume basso) sirene, allarmi, incidenti e urla, sempre più spesso. Per qualche giorno passano convogli militari, poi mai più. Le macchine passano sempre più veloci e sempre più rare, finché non passa più nessuno. Il giornale ne parla, poi smette di arrivare.
+- **Vicini e amicizia**: i vicini sono sempre gli stessi e chiacchierandoci cresce l'amicizia. Al telefono si possono chiamare solo gli amici (e solo se rispondono) o invitarli a casa, ma non di notte, non mentre lavorano e non durante un evento. Col passare dei giorni rispondono sempre meno, a volte rifiutano di uscire, poi non rispondono più, a prescindere dall'amicizia.
+- **Specchio, sonno e medicine**: parlare col proprio riflesso dà socialità ma toglie sanità mentale; dormire la fa recuperare. Nuovo **armadietto dei medicinali**: ridà sanità mentale ma toglie fame, energia e socialità, e troppe dosi ravvicinate possono uccidere. La barra della sanità mentale compare durante gli eventi e quando la mente del Sim è già scossa.
+- **Lo skinwalker** (al posto del Sim sbagliato): se un Sim con la mente fragile parla troppo a lungo con lo specchio, il riflesso esce con la sua faccia (può anche bussare di notte o "tornare" dopo un rapimento alieno). Non si controlla ma vive come un Sim (mangia, dorme...), perseguita chi copia, lo deride con la sua voce e sporca la casa; stare nella sua stanza logora la mente. Se ne va dopo un paio di giorni, oppure lo si può uccidere con Fisico, Creatività, Logica e Manualità alti; se non basta, si infuria.
+- **Musiche di Compra e Costruisci**, con dissolvenze incrociate tra una modalità e l'altra (mai due brani insieme).
+- **Lingua**: nelle opzioni si sceglie italiano o inglese.
+- **Menù**: le apparizioni sullo sfondo ora compaiono davvero (prima restavano invisibili per un errore) e, nella creazione della famiglia, il Sim sta nella stessa scena dello sfondo, tra nebbia, lampi e apparizioni.
+- **Versione per Mac** (Intel e Apple Silicon): nella release c'è anche `ThePeople-vX-macos.zip`. L'app non è firmata da Apple: al primo avvio fai clic destro sull'app → **Apri** (oppure Impostazioni di Sistema → Privacy e sicurezza → "Apri comunque"). Se macOS dice che l'app è danneggiata, apri il Terminale ed esegui `xattr -cr "/Applications/The People.app"`.
+
 ## Novità della versione 0.8: sanità mentale, quartiere e vita del Sim
 
 **Eventi più chiari e più paurosi**

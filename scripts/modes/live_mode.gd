@@ -75,9 +75,9 @@ func _click_sim(other: Sim, pos: Vector2) -> void:
 	if sim and (other.abduct > 0.0 or other.is_stunned()):
 		labels.append("Tira giù!")
 		cbs.append(func(): sim.enqueue(_special_action("rescue", "Tira giù %s" % other.sim_name, other)))
-	if sim and ev == "doppelganger" and other.npc:
-		labels.append("Caccia via di casa")
-		cbs.append(func(): sim.enqueue(_special_action("banish", "Caccia via %s" % other.sim_name, other)))
+	if sim and ev == "doppelganger" and other.is_fake and Game.director.active.phase == "inside":
+		labels.append("Uccidi lo skinwalker")
+		cbs.append(func(): sim.enqueue(_special_action("kill", "Uccidi lo skinwalker", other)))
 	if sim:
 		for ad in Catalog.SOCIAL_ACTIONS:
 			labels.append(ad.label)
@@ -112,6 +112,59 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 		if seated:
 			labels.append(seated.label)
 			makers.append(func(): return Interazioni.tv_seat_action(lot, f, sim))
+	if f.def_id == "telefono":
+		# si chiamano solo gli amici (vicini conosciuti), e solo se rispondono
+		var base: Dictionary = f.def.actions[0]
+		var keep_l: Array = []
+		var keep_m: Array = []
+		for i in labels.size():
+			if not labels[i].begins_with("Chiama un amico"):
+				keep_l.append(labels[i])
+				keep_m.append(makers[i])
+		labels = keep_l
+		makers = keep_m
+		var friends := Game.neighbors.filter(func(e): return float(e.friend) >= 20.0)
+		if friends.is_empty():
+			labels.push_front("Nessun amico da chiamare")
+			makers.push_front(func():
+				Game.notify("Non avete ancora amici da chiamare: chiacchierate con i vicini quando passano.")
+				return null)
+		for e in friends:
+			var call := base.duplicate()
+			call.friend = e.name
+			call.label = "Chiama %s" % e.name
+			labels.append("Chiama %s (amicizia %d)" % [e.name, int(e.friend)])
+			makers.append(func(): return SimAction.use(f, call))
+			var inv := base.duplicate()
+			inv.friend = e.name
+			inv.special = "invite_friend"
+			inv.label = "Invita %s" % e.name
+			inv.dur = 10.0
+			labels.append("Invita %s a casa" % e.name)
+			makers.append(func(): return SimAction.use(f, inv))
+	if f.def_id == "cavalletto":
+		# il quadro si fa in più sessioni: continua, ricomincia o vendi
+		labels.clear()
+		makers.clear()
+		var paint: Dictionary = f.def.actions[0]
+		if f.painting.is_empty():
+			labels.append("Dipingi un nuovo quadro")
+			makers.append(func(): return SimAction.use(f, paint))
+		elif not f.painting_done():
+			labels.append("Continua il quadro (%d%%)" % int(f.painting_progress() * 100.0))
+			makers.append(func(): return SimAction.use(f, paint))
+			labels.append("Ricomincia da capo")
+			makers.append(func():
+				f.clear_painting()
+				return SimAction.use(f, paint))
+		else:
+			var sell := {"id": "vendi_quadro", "label": "Vendi il quadro", "dur": 5.0, "fx": {}, "use": "near", "pose": "use", "special": "sell_painting"}
+			labels.append("Vendi «%s» (%s)" % [f.painting_title(), Game.format_money(int(f.painting.get("value", 0)))])
+			makers.append(func(): return SimAction.use(f, sell))
+			labels.append("Toglilo e inizia un nuovo quadro")
+			makers.append(func():
+				f.clear_painting()
+				return SimAction.use(f, paint))
 	if f.def_id == "cassetta_posta" and not Game.bills.is_empty():
 		var pay := {"id": "paga", "label": "Paga le bollette (%s)" % Game.format_money(Interazioni.bills_total()), "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "pay_bills"}
 		labels.append(pay.label)

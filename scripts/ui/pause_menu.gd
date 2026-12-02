@@ -78,7 +78,7 @@ func close() -> void:
 		_back()
 		return
 	visible = false
-	Audio.stop_music(1.0)
+	Audio.mode_music(Game.mode, 1.2)      # torna la musica della modalità (o il silenzio)
 	Game.set_speed(_was_speed)
 	resume_requested.emit()
 
@@ -151,6 +151,12 @@ func _page_options() -> Control:
 	c.add_child(_toggle("traduzione nei fumetti", Game.subtitles, func(on):
 		Game.subtitles = on
 		Game.save_setting("gioco", "sottotitoli", on)))
+	# lingua: un pulsante che passa da italiano a inglese e viceversa
+	var lang_b := RetroUi.button("lingua: italiano" if Lang.current == "it" else "lingua: inglese", func(): pass)
+	lang_b.pressed.connect(func():
+		Lang.set_language("en" if Lang.current == "it" else "it")
+		lang_b.text = "lingua: italiano" if Lang.current == "it" else "lingua: inglese")
+	c.add_child(lang_b)
 	c.add_child(_toggle("jumpscare (spaventi improvvisi)", Game.jumpscares, func(on):
 		Game.jumpscares = on
 		Game.save_setting("gioco", "jumpscare", on)))

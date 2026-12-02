@@ -22,6 +22,7 @@ var is_fake: bool = false         # il sosia dell'evento "Il Sim sbagliato"
 var dead: bool = false
 var abduct: float = 0.0           # avanzamento del rapimento alieno (0..1)
 var npc: bool = false             # vicino di passaggio / sosia: non fa parte della famiglia
+var wild: bool = false            # PNG con bisogni e libero arbitrio (lo skinwalker)
 ## Sanità mentale: la "vita" durante gli eventi paranormali (a 0 il Sim muore).
 var sanity: float = 100.0
 var skills: Dictionary = {}
@@ -31,6 +32,7 @@ var memories: Array = []          # [{"d": giorno, "t": testo, "g": bello?}]
 var stats: Dictionary = {}
 var mood_mods: Array = []         # [[valore, fino_a_minuto]]
 var _sanity_warn := 100.0
+var mirror_talk := 0.0           # minuti di fila passati a parlare col riflesso
 var _life_t := 0.0
 
 var body: SimBody
@@ -208,8 +210,8 @@ func available_for_social() -> bool:
 func tick(dm: float) -> void:
 	if dm <= 0.0 or dead:
 		return
-	if npc:
-		_update_action(dm)   # vicini e sosia: niente bisogni, niente libero arbitrio
+	if npc and not wild:
+		_update_action(dm)   # vicini: niente bisogni, niente libero arbitrio
 		return
 	_decay(dm)
 	if at_work:
@@ -219,9 +221,10 @@ func tick(dm: float) -> void:
 
 
 func _decay(dm: float) -> void:
-	if is_fake:
+	if is_fake and not wild:
 		return   # i bisogni del sosia non si muovono mai: è un indizio
-	_life(dm)
+	if not npc:
+		_life(dm)
 	var doing := current != null and current.state == "do"
 	var sleeping := doing and current.fx.has("energia") and current.pose in ["lie", "doze"]
 	var seated := doing and current.pose in ["sit", "lie", "doze"]
@@ -243,12 +246,14 @@ func _decay(dm: float) -> void:
 ## Sanità mentale, umore temporaneo, desideri: aggiornati col passare del tempo.
 func _life(dm: float) -> void:
 	var event_on: bool = Game.director != null and Game.director.active != null
-	if not event_on:
-		sanity = move_toward(sanity, 100.0, 0.1 * dm)   # fuori dagli eventi torna piano piano
-		if sanity > 60.0:
-			_sanity_warn = 100.0
-	elif current and current.state == "do" and current.kind in ["social", "talk"]:
+	if is_sleeping():
+		sanity = minf(100.0, sanity + 0.12 * dm)        # dormire rimette in sesto la mente
+	elif not event_on:
+		sanity = move_toward(sanity, 100.0, 0.015 * dm)  # da svegli torna piano piano
+	if current and current.state == "do" and current.kind in ["social", "talk"] and event_on:
 		sanity = minf(100.0, sanity + 0.25 * dm)        # stare vicini aiuta a non impazzire
+	if sanity > 60.0:
+		_sanity_warn = 100.0
 	if not mood_mods.is_empty():
 		mood_mods = mood_mods.filter(func(mm): return Game.minutes < float(mm[1]))
 	_life_t += dm
@@ -263,7 +268,7 @@ func _update_action(dm: float) -> void:
 	if current == null:
 		if queue.is_empty():
 			_idle += dm
-			if Game.free_will and _idle > 12.0 and not npc:
+			if (Game.free_will or wild) and _idle > 12.0 and (not npc or wild):
 				_idle = 0.0
 				Autonomy.choose(self)
 			return
@@ -318,7 +323,7 @@ func _begin(a: SimAction) -> void:
 			goals = [Lot.STOP_CELL]
 		"flee":
 			goals = [a.target_cell]
-		"rescue", "banish", "let_in":
+		"rescue", "banish", "let_in", "kill":
 			var t: Sim = a.target_sim
 			if not is_instance_valid(t) or t.dead:
 				_end()
@@ -405,7 +410,7 @@ func _arrive() -> void:
 	match a.kind:
 		"goto", "flee":
 			_end()
-		"rescue", "banish", "let_in":
+		"rescue", "banish", "let_in", "kill":
 			var target: Sim = a.target_sim
 			_end()
 			if is_instance_valid(target) and Game.director:
@@ -414,6 +419,9 @@ func _arrive() -> void:
 				elif a.kind == "let_in":
 					if Game.director.active is EventDoppelganger:
 						Game.director.active.let_in(self)
+				elif a.kind == "kill":
+					if Game.director.active is EventDoppelganger:
+						Game.director.active.try_kill(self)
 				else:
 					Game.director.on_banish(self, target)
 		"work":
@@ -459,6 +467,12 @@ func _arrive() -> void:
 
 
 func _enter_do(a: SimAction) -> void:
+	# telefonate: prima bisogna che qualcuno risponda
+	var sp: String = a.adef.get("special", "")
+	if sp == "call_friend" or sp == "invite_friend":
+		if not _phone_call(a):
+			_end()
+			return
 	a.owner = self
 	a.state = "do"
 	a.elapsed = 0.0
@@ -540,6 +554,24 @@ func _do(dm: float) -> void:
 	a.elapsed += dm
 	for k in a.fx:
 		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm, 0.0, 100.0)
+	if a.adef.get("paint", false) and is_instance_valid(a.furniture):
+		# il quadro avanza a ogni sessione; più creatività = più veloce
+		var f: Furniture = a.furniture
+		f.add_painting_progress(dm / PAINT_TIME * (1.0 + skills.get("creativita", 0.0) * 0.1))
+		if f.painting_done():
+			_painting_finished(f)
+			_finish()
+			return
+	if a.adef.get("mirror_talk", false):
+		mirror_talk += dm
+		lose_sanity(0.06 * dm, "è impazzito parlando per ore con il proprio riflesso.")
+		if dead:
+			return
+		if sanity < 55.0 and mirror_talk >= 40.0 and Game.director and Game.director.active == null:
+			mirror_talk = 0.0
+			Game.director.skinwalker_from_mirror(self, a.furniture)
+			_end()
+			return
 	var sk: String = a.adef.get("skill", "")
 	if sk != "":
 		SimLife.train(self, sk, float(a.adef.get("skill_rate", 0.01)) * dm)
@@ -572,14 +604,21 @@ func _finish() -> void:
 		return
 	elif special == "mail":
 		Interazioni.check_mail(self)
-	elif special == "paint":
-		var gain := 15 + int(skills.get("creativita", 0.0) * 30.0)
+	elif special == "sell_painting" and is_instance_valid(a.furniture) and a.furniture.painting_done():
+		var gain := int(a.furniture.painting.get("value", 50))
+		var t: String = a.furniture.painting_title()
 		Game.earn(gain)
-		Game.notify("%s ha venduto il suo quadro per %s." % [sim_name, Game.format_money(gain)])
+		a.furniture.clear_painting()
+		Game.notify("%s ha venduto «%s» per %s. Il compratore non ha voluto guardarlo." % [sim_name, t, Game.format_money(gain)])
 	elif special == "repair":
 		var gain := 10 + int(skills.get("manualita", 0.0) * 20.0)
 		Game.earn(gain)
 		Game.notify("%s ha aggiustato una vecchia radio e l'ha rivenduta: %s." % [sim_name, Game.format_money(gain)])
+	elif special == "stop_clock":
+		if Game.director and Game.director.active is EventMezzanotte:
+			Game.director.active.stop_clock(self)
+	elif special == "medicine":
+		_take_medicine()
 	elif special == "pay_bills":
 		Interazioni.pay_bills(self)
 	elif special == "newspaper":
@@ -592,7 +631,7 @@ func _finish() -> void:
 		Game.director.on_special(self, special)
 	if a.kind == "clean":
 		lot.remove_puddle(a.target_cell)
-	if a.kind == "use":
+	if a.kind == "use" and not (a.adef.get("paint", false) and is_instance_valid(a.furniture) and not a.furniture.painting_done()):
 		SimLife.deed(self, "use", a.adef.get("id", ""))
 		if a.adef.get("id", "") == "cucina":
 			SimLife.bump(self, "pasti")
@@ -618,6 +657,8 @@ func _end() -> void:
 		if others.is_empty() and a.extra.user == null:
 			a.extra.set_active(false)
 	body.set_prop("")
+	if a.adef.get("mirror_talk", false):
+		mirror_talk = 0.0
 	if a.adef.has("voice") or a.kind in ["social", "talk"]:
 		# chiamata o chiacchierata interrotta: smette subito di parlare
 		if _voice:
@@ -735,6 +776,78 @@ func come_home() -> void:
 
 
 ## Livello di abilità necessario per la prossima promozione (come in The Sims).
+const PAINT_TIME := 600.0     # minuti di pittura per un quadro (a creatività 0)
+
+
+func _painting_finished(f: Furniture) -> void:
+	var v: float = 50.0 + skills.get("creativita", 0.0) * 60.0 + skills.get("manualita", 0.0) * 30.0
+	f.painting.value = int(v * randf_range(0.9, 1.1))
+	SimLife.remember(self, "Ha finito il quadro «%s»." % f.painting_title(), true)
+	Game.notify("%s ha finito il quadro «%s». Vale %s: puoi venderlo dal cavalletto." % [sim_name, f.painting_title(), Game.format_money(f.painting.value)])
+
+
+## Chiama un vicino (a.adef.friend). Restituisce false se la telefonata non parte.
+func _phone_call(a: SimAction) -> bool:
+	var n: String = a.adef.get("friend", "")
+	var e := Game.neighbor(n)
+	if e.is_empty():
+		var friends := Game.neighbors.filter(func(x): return float(x.friend) >= 20.0)
+		if friends.is_empty():
+			Game.notify("%s non ha nessun amico da chiamare. Prima bisogna conoscere i vicini." % sim_name)
+			return false
+		e = friends.pick_random()
+		n = e.name
+	var invite: bool = a.adef.get("special", "") == "invite_friend"
+	if invite:
+		var why := Quartiere.invite_block(e)
+		if why != "":
+			Game.notify(why)
+			return false
+	match Quartiere.phone_answer(e, invite):
+		"squilla":
+			needs.sociale = maxf(0.0, needs.sociale - 3.0)
+			Game.notify("Il telefono di %s squilla a vuoto." % n if Game.society() > 0.3 else "Il telefono di %s squilla a vuoto. Poi cade la linea." % n)
+			return false
+		"rifiuta":
+			Game.notify("%s risponde, ma dice che non se la sente di uscire di casa. «Non di questi tempi», dice." % n)
+			Game.add_friendship(n, 1.0)
+			a.dur = 8.0
+			return true
+	Game.add_friendship(n, 5.0)
+	if invite:
+		Game.notify("%s arriva tra poco!" % n)
+		a.dur = 6.0
+		if Game.quartiere:
+			Game.quartiere.invite(e)
+	SimLife.deed(self, "social", "vicino")
+	return true
+
+
+## Un po' di medicine: la mente si calma, il corpo paga. Troppe, troppo vicine, uccidono.
+var med_log: Array = []
+
+
+func _take_medicine() -> void:
+	med_log = med_log.filter(func(t): return Game.minutes - float(t) < 12.0 * 60.0)
+	med_log.append(Game.minutes)
+	sanity = minf(100.0, sanity + 25.0)
+	needs.fame = maxf(0.0, needs.fame - 15.0)
+	needs.energia = maxf(0.0, needs.energia - 20.0)
+	needs.sociale = maxf(0.0, needs.sociale - 15.0)
+	var n := med_log.size()
+	if n == 2:
+		Game.notify("%s ha già preso i medicinali poco fa. Meglio non esagerare." % sim_name)
+	elif n >= 3:
+		if randf() < 0.35 + (n - 3) * 0.25:
+			die("ha preso troppi medicinali tutti insieme. Il cuore si è fermato.")
+			return
+		needs.energia = maxf(0.0, needs.energia - 40.0)
+		needs.vescica = maxf(0.0, needs.vescica - 40.0)
+		Game.notify("%s ha preso troppi medicinali e sta malissimo. Un'altra dose potrebbe ucciderlo." % sim_name)
+	else:
+		Game.notify("%s prende i medicinali. La testa si fa più leggera, il resto più pesante." % sim_name)
+
+
 func promotion_skill_needed() -> int:
 	if job.is_empty():
 		return 0
@@ -767,7 +880,7 @@ func speak(key: String, minutes: float = 6.0, imitate: bool = false) -> void:
 		return
 	var rev := is_fake and not imitate     # quando imita una voce, il sosia parla "giusto"
 	_shout_text = Lingua.display(ph, rev)
-	_shout_sub = "" if rev else "(%s)" % ph.get("ita", "")
+	_shout_sub = "" if rev else "(%s)" % Lang.t(ph.get("ita", ""))
 	_shout_until = Game.minutes + minutes
 	if _voice and visible:
 		_voice.stream = Lingua.stream_for(ph, rev)
@@ -1044,7 +1157,8 @@ func serialize() -> Dictionary:
 	return {"name": sim_name, "look": SimLook.to_save(look), "needs": needs.duplicate(), "cell": [cell.x, cell.y],
 		"job": job.duplicate(), "at_work": at_work, "leave_mood": leave_mood, "is_fake": is_fake,
 		"sanity": sanity, "skills": skills.duplicate(), "wishes": wishes.duplicate(true), "fears": fears.duplicate(true),
-		"memories": memories.duplicate(true), "stats": stats.duplicate(), "mood_mods": mood_mods.duplicate(true)}
+		"memories": memories.duplicate(true), "stats": stats.duplicate(), "mood_mods": mood_mods.duplicate(true),
+		"med_log": med_log.duplicate()}
 
 
 static func decode_look(d: Dictionary) -> Dictionary:
@@ -1066,6 +1180,7 @@ func apply_saved(d: Dictionary) -> void:
 	memories = d.get("memories", [])
 	stats = d.get("stats", {})
 	mood_mods = d.get("mood_mods", [])
+	med_log = d.get("med_log", [])
 	leave_mood = float(d.get("leave_mood", 0.0))
 	if d.get("is_fake", false):
 		make_fake()

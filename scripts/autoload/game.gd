@@ -32,11 +32,20 @@ var free_will: bool = true
 var sims: Array = []
 var selected_sim = null
 var director = null                 # HorrorDirector
+var quartiere = null                # Quartiere (vicini, strada, declino)
 var clock_glitch: bool = false
 var mail_day: int = -1
 var mail_waiting: bool = false      # il postino ha lasciato posta nella cassetta
 var bills: Array = []               # [{"amount": int, "day": int}] bollette da pagare
-var auto_ultra: bool = false        # impostata da main: tutti dormono o sono fuori
+var auto_ultra: bool = false
+var game_over: bool = false
+## Vicini di casa: [{"name", "seed", "friend" 0..100, "works", "met"}].
+var neighbors: Array = []
+
+## Il mondo fuori crolla piano piano: 1 = tutto normale, 0 = non c'è più nessuno.
+const DECLINE_START := 6        # dal giorno 7 si sentono le prime sirene
+const DECLINE_DAYS := 20        # al giorno 26 fuori non c'è più nessuno
+const NEIGHBOR_NAMES := ["Ornella", "Pasquale", "Rita", "Tonino", "Graziella", "Vito", "Assunta", "Cosimo"]        # impostata da main: tutti dormono o sono fuori
 var start_kind: String = "casa"     # "casa" (arredata) o "vuoto" (lotto vuoto, più soldi)
 
 
@@ -90,6 +99,7 @@ func reset() -> void:
 	clock_glitch = false
 	mail_waiting = false
 	bills.clear()
+	game_over = false
 	money_changed.emit(money)
 
 
@@ -132,8 +142,48 @@ func advance(dm: float) -> void:
 
 
 func set_speed(s: int) -> void:
+	if game_over and s > 0:
+		return   # a partita finita il mondo resta fermo
 	speed = clampi(s, 0, SPEEDS.size() - 1)
 	speed_changed.emit(speed)
+
+
+func society() -> float:
+	return clampf(1.0 - (minutes / 1440.0 - DECLINE_START) / DECLINE_DAYS, 0.0, 1.0)
+
+
+func init_neighbors() -> void:
+	neighbors.clear()
+	var names := NEIGHBOR_NAMES.duplicate()
+	names.shuffle()
+	for i in 6:
+		neighbors.append({"name": names[i], "seed": randi(), "friend": 0.0, "works": randf() < 0.5, "met": false})
+
+
+func neighbor(n: String) -> Dictionary:
+	for e in neighbors:
+		if e.name == n:
+			return e
+	return {}
+
+
+## Aspetto del vicino, sempre lo stesso (generato dal suo seme).
+func neighbor_look(e: Dictionary) -> Dictionary:
+	seed(int(e.seed))
+	var look := SimLook.random()
+	randomize()
+	return look
+
+
+func add_friendship(n: String, amount: float) -> void:
+	var e := neighbor(n)
+	if e.is_empty():
+		return
+	var before := float(e.friend)
+	e.met = true
+	e.friend = clampf(before + amount, 0.0, 100.0)
+	if before < 50.0 and e.friend >= 50.0:
+		notify("%s ora è un amico di famiglia." % n)
 
 
 func set_mode(m: String) -> void:
@@ -184,7 +234,7 @@ static func format_money(v: int) -> String:
 
 
 func notify(text: String) -> void:
-	notified.emit(text)
+	notified.emit(Lang.t(text))
 
 
 # --- salvataggio (4 slot) ------------------------------------------------------

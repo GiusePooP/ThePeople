@@ -58,6 +58,7 @@ var _respawn: Callable                # (name, look, cell) -> Sim, fornita da ma
 var _postponed := false
 var jumpscare: Jumpscare
 var followup_data: Dictionary = {}     # per il sosia che "torna" dopo gli alieni
+var mirror_data: Dictionary = {}       # per lo skinwalker che esce dallo specchio
 
 
 func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
@@ -96,6 +97,8 @@ func reset() -> void:
 # --- orologio ----------------------------------------------------------------
 
 func on_hour(day: int, hour: int) -> void:
+	if hour == 0:
+		_midnight_chime(day)
 	if active:
 		active.on_hour(day, hour)
 		return
@@ -130,7 +133,8 @@ func tick(dm: float) -> void:
 	if active:
 		active.tick(dm)
 		# rete di sicurezza: ogni evento si chiude da solo, anche se qualcosa va storto
-		if not active.over and (Game.minutes >= active.ends_at + 30.0 or Game.minutes - active_since >= MAX_EVENT_MIN):
+		var cap: float = active.max_minutes() if active.has_method("max_minutes") else MAX_EVENT_MIN
+		if not active.over and (Game.minutes >= active.ends_at + 30.0 or Game.minutes - active_since >= cap):
 			active.over = true
 		if active.over:
 			end_event()
@@ -175,6 +179,13 @@ func start_event(id: String, resume_until: float = -1.0, force: bool = false) ->
 		pending = id
 		_postponed = true
 		return
+	# il fantasma arriva solo di notte: se è giorno aspetta la mezzanotte
+	if id == "haunting" and resume_until < 0.0 and not force:
+		var h := Game.hour_f()
+		if h >= 2.5 and h < 22.0:
+			pending = id
+			_postponed = false
+			return
 	var ev: HorrorEvent
 	var returned: Dictionary = followup_data
 	followup_data = {}
@@ -188,6 +199,11 @@ func start_event(id: String, resume_until: float = -1.0, force: bool = false) ->
 		"doppelganger":
 			ev = EventDoppelganger.new()
 			(ev as EventDoppelganger).returned = returned
+			if not mirror_data.is_empty():
+				(ev as EventDoppelganger).mirror_sim = mirror_data.sim
+				(ev as EventDoppelganger).mirror = mirror_data.mirror
+		"mezzanotte":
+			ev = EventMezzanotte.new()
 		_:
 			return
 	pending = ""
@@ -197,7 +213,8 @@ func start_event(id: String, resume_until: float = -1.0, force: bool = false) ->
 	active = ev
 	active_since = Game.minutes
 	if resume_until > 0.0:
-		resume_until = minf(resume_until, Game.minutes + MAX_EVENT_MIN)
+		var cap: float = ev.max_minutes() if ev.has_method("max_minutes") else MAX_EVENT_MIN
+		resume_until = minf(resume_until, Game.minutes + cap)
 	ev.start(resume_until)
 	if not used.has(id):
 		used.append(id)
@@ -233,8 +250,25 @@ func end_event() -> void:
 	event_ended.emit(id)
 
 
+## A mezzanotte ogni orologio a pendolo batte dodici rintocchi. Raramente,
+## all'ultimo, esce il Signor Mezzanotte.
+const MEZZANOTTE_CHANCE := 0.07
+
+
+func _midnight_chime(day: int) -> void:
+	var clocks := lot.furniture.filter(func(f): return f.def_id == "pendolo")
+	if clocks.is_empty():
+		return
+	for c in clocks:
+		var ch := ClockChime.new()
+		add_child(ch)
+		ch.global_position = c.global_position + Vector3(0, 1.6, 0)
+	if active == null and day >= 2 and Game.minutes >= cooldown_until and randf() < MEZZANOTTE_CHANCE and someone_home():
+		start_event("mezzanotte", -1.0, true)
+
+
 func _survived(id: String) -> void:
-	var names := {"eternal_night": "Notte eterna", "alien_invasion": "Invasione aliena", "haunting": "Casa infestata", "doppelganger": "Il Sim sbagliato"}
+	var names := {"eternal_night": "Notte eterna", "alien_invasion": "Invasione aliena", "haunting": "Casa infestata", "doppelganger": "Lo skinwalker", "mezzanotte": "Il Signor Mezzanotte"}
 	for s in Game.sims:
 		if not s.dead and not s.is_fake and not s.npc:
 			SimLife.bump(s, "eventi")
@@ -281,6 +315,15 @@ func on_rescue(by: Sim, target: Sim) -> void:
 	elif target.is_stunned():
 		target.interrupt()
 	by.speak("hold", 10.0)
+
+
+## Il riflesso esce dallo specchio: lo skinwalker prende la faccia di chi ci parlava.
+func skinwalker_from_mirror(sim: Sim, mirror: Furniture) -> void:
+	if active:
+		return
+	mirror_data = {"sim": sim, "mirror": mirror}
+	start_event("doppelganger", -1.0, true)
+	mirror_data = {}
 
 
 func on_banish(by: Sim, target: Sim) -> void:

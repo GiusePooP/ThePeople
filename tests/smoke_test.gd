@@ -364,7 +364,12 @@ func _run() -> void:
 
 	print("== Telefono: chiamata interrotta")
 	var phone: Furniture = main.lot.place_furniture("telefono", Vector2i(20, 17), 0)
-	g2.enqueue(SimAction.use(phone, phone.def.actions[0]))
+	if Game.neighbors.is_empty():
+		Game.init_neighbors()
+	Game.neighbors[0].friend = 100.0
+	var callme: Dictionary = phone.def.actions[0].duplicate()
+	callme.friend = Game.neighbors[0].name
+	g2.enqueue(SimAction.use(phone, callme))
 	for i in 40:
 		if g2.current and g2.current.state == "do":
 			break
@@ -425,7 +430,10 @@ func _run() -> void:
 	d.end_event()
 	main.hud.event_title = ""
 	main.hud.refresh()
-	check(not main.hud._sanity_box.visible, "fuori dagli eventi la barra non c'è")
+	if Game.selected_sim:
+		Game.selected_sim.sanity = 100.0
+	main.hud.refresh()
+	check(not main.hud._sanity_box.visible, "fuori dagli eventi (e con la mente a posto) la barra non c'è")
 
 	print("== Quartiere: postino, giornale, vicini, auto")
 	var q: Quartiere = main.quartiere
@@ -453,9 +461,10 @@ func _run() -> void:
 	Game.set_speed(1)
 	q._neighbor()
 	main._simulate(30.0)
-	check(q._walkers.any(func(w): return w.role == "vicino"), "un vicino passa a trovare la famiglia")
-	main._simulate(200.0)
-	check(not q._walkers.any(func(w): return w.role == "vicino"), "dopo un po' il vicino se ne va")
+	var visit: Array = q._walkers.filter(func(w): return w.role == "vicino")
+	check(not visit.is_empty(), "un vicino passa a trovare la famiglia")
+	main._simulate(220.0)
+	check(not visit.is_empty() and not q._walkers.has(visit[0]), "dopo un po' il vicino se ne va")
 	q._spawn_car()
 	check(q._cars.size() >= 1, "le macchine passano sulla strada")
 
@@ -471,6 +480,127 @@ func _run() -> void:
 	check(Game.SPEEDS[3] >= 18.0, "ultra a %.0f minuti al secondo" % Game.SPEEDS[3])
 	Game.sims[0].current = null
 	check(not main._everyone_resting(), "con qualcuno sveglio niente ultra automatica")
+
+	print("== Sonno, freccia, quadri, muri")
+	Game.minutes = (Game.day() - Game.day() % 7 + 12) * 1440.0 + 9.0 * 60.0   # sabato
+	var sl: Sim = Game.sims[0]
+	sl.interrupt()
+	sl.at_work = false
+	sl.visible = true
+	sl.needs.energia = 0.0
+	var bed2: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "letto")[0]
+	var dormi: Dictionary = bed2.def.actions[0]
+	check(float(dormi.fx.energia) * 6.0 * 60.0 >= 100.0, "un letto singolo ricarica l'energia in meno di 6 ore")
+	check(Catalog.DEFS.has("letto_lusso") and float(Catalog.DEFS.letto_lusso.actions[0].fx.energia) > float(dormi.fx.energia), "il letto a baldacchino fa dormire più in fretta")
+	Game.set_mode("buy")
+	main.modes.buy.hold("sedia")
+	check(main.modes.buy._ghost._arrow != null and main.modes.buy._ghost._arrow.visible, "freccia del lato frontale quando si piazza un oggetto")
+	Game.set_mode("live")
+	var easel: Furniture = main.lot.place_furniture("cavalletto", Vector2i(20, 15), 0)
+	check(easel._canvas_mat != null, "il cavalletto ha una tela vera")
+	sl.skills.creativita = 0.0
+	for k in sl.needs:
+		sl.needs[k] = 90.0
+	Game.free_will = false
+	sl.enqueue(SimAction.use(easel, easel.def.actions[0]))
+	for i in 60:
+		if sl.current and sl.current.state == "do":
+			break
+		sim_minutes(1.0)
+	sim_minutes(120.0)
+	var prog1 := easel.painting_progress()
+	check(prog1 > 0.03 and prog1 < 0.5, "il quadro avanza piano (%d%% dopo 2 ore)" % int(prog1 * 100.0))
+	sl.interrupt()
+	check(easel.painting_progress() == prog1, "interrotto, il quadro resta a metà")
+	sl.skills.creativita = 6.0
+	sl.skills.manualita = 4.0
+	sl.enqueue(SimAction.use(easel, easel.def.actions[0]))
+	for i in 40:
+		sim_minutes(30.0)
+		if easel.painting_done():
+			break
+		for k in sl.needs:
+			sl.needs[k] = 90.0
+		if sl.current == null:
+			sl.enqueue(SimAction.use(easel, easel.def.actions[0]))
+	check(easel.painting_done() and int(easel.painting.value) > 400, "quadro finito in più sessioni, vale %s" % Game.format_money(int(easel.painting.get("value", 0))))
+	var mp := Game.money
+	var sell := {"id": "vendi_quadro", "label": "Vendi", "dur": 5.0, "fx": {}, "use": "near", "pose": "use", "special": "sell_painting"}
+	sl.interrupt()
+	sl.enqueue(SimAction.use(easel, sell))
+	sim_minutes(30.0)
+	check(Game.money > mp and easel.painting.is_empty(), "il quadro si vende e la tela torna bianca")
+	main.lot.remove_furniture(easel)
+	main.lot.set_wall_mode("cut")
+	var proxies: Array = main.lot._walls_root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+	check(not proxies.is_empty(), "i muri tagliati continuano a fare ombra (luce di casa chiusa dentro)")
+
+	print("== Il mondo che crolla")
+	Game.minutes = 0.0
+	check(Game.society() == 1.0, "all'inizio il mondo è normale")
+	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS + 1) * 1440.0
+	check(Game.society() == 0.0, "dopo qualche settimana fuori non c'è più nessuno")
+	var e0: Dictionary = Game.neighbors[0]
+	e0.friend = 100.0
+	check(Quartiere.phone_answer(e0, false) == "squilla", "a quel punto nessuno risponde più al telefono, neanche gli amici")
+	var nc := q._cars.size()
+	q._rt = 0.0
+	q._next_car = 0.0
+	q._process(0.1)
+	check(q._cars.size() == nc, "e non passano più macchine")
+	Game.minutes = (Game.DECLINE_START + 4) * 1440.0 + 11.0 * 60.0
+	q._spawn_convoy()
+	check(q._cars.size() >= nc + 4, "per qualche giorno passano i convogli militari")
+	Game.minutes = (Game.day() - Game.day() % 7 + 5) * 1440.0 + 23.0 * 60.0
+	check(Quartiere.invite_block(e0) != "", "di notte non si invita nessuno")
+	Game.minutes = (Game.day() - Game.day() % 7 + 5) * 1440.0 + 11.0 * 60.0
+	check(Quartiere.invite_block(e0) == "", "il sabato mattina sì")
+
+	print("== Specchio, sonno e medicine")
+	var ms: Sim = Game.sims[0]
+	ms.interrupt()
+	ms.sanity = 80.0
+	ms.needs.energia = 5.0
+	var bed3: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "letto")[0]
+	ms.enqueue(SimAction.use(bed3, bed3.def.actions[0]))
+	for i in 30:
+		if ms.is_sleeping():
+			break
+		sim_minutes(2.0)
+	sim_minutes(60.0)
+	check(ms.sanity > 80.0, "dormire fa recuperare sanità mentale (%d)" % int(ms.sanity))
+	ms.interrupt()
+	var med: Furniture = main.lot.place_furniture("medicinali", Vector2i(21, 14), 0)
+	check(med != null, "armadietto dei medicinali in vendita")
+	ms.sanity = 40.0
+	ms.needs.fame = 80.0
+	ms.med_log.clear()
+	ms._take_medicine()
+	check(ms.sanity >= 64.0 and ms.needs.fame < 80.0, "le medicine ridanno sanità ma tolgono fame, sonno e socialità")
+	var died2 := false
+	for i in 6:
+		ms._take_medicine()
+		if ms.dead:
+			died2 = true
+			break
+	check(died2, "troppe medicine possono uccidere")
+	main.new_game()
+
+	print("== Lingua")
+	Lang.set_language("en")
+	check(Lang.t("Fame") == "Hunger" and Lang.t("Gino è morto di paura: il cuore non ha retto.") == "Gino died of fright: their heart gave out.", "traduzione inglese (anche delle frasi composte)")
+	check(Lang.t("Chiama Rita (amicizia 45)") == "Call Rita (friendship 45)", "frasi con nomi e numeri")
+	Lang.set_language("it")
+	check(Lang.t("Fame") == "Fame", "si torna all'italiano")
+	check(FileAccess.file_exists("res://assets/audio/musica/compra.ogg") and FileAccess.file_exists("res://assets/audio/musica/costruisci.ogg"), "musiche di Compra e Costruisci")
+
+	print("== Fine partita: tutto fermo")
+	for s2 in Game.sims.duplicate():
+		s2.die("test.")
+	Game.set_speed(2)
+	check(Game.speed == 0 and Game.game_over, "morti tutti, il gioco resta in pausa")
+	main.new_game()
+	check(not Game.game_over, "nuova partita: si riparte")
 
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true

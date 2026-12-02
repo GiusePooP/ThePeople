@@ -19,10 +19,10 @@ var current: int = 0
 var _font: Font
 var _list: VBoxContainer
 var _opts: VBoxContainer
-var _preview_vp: SubViewport
+var _preview_area: Control          # zona dello schermo dove sta il Sim (e dove lo si trascina)
 var _preview_body: SimBody
 var _preview_pivot: Node3D
-var _preview_post: CanvasLayer
+var _stage: Node3D                  # pedana e luci del Sim, dentro la scena dello sfondo
 var _name_edit: LineEdit
 var _caption: Label
 var _drag := false
@@ -105,16 +105,14 @@ func _build() -> void:
 	# anteprima
 	var pv := VBoxContainer.new()
 	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var svc := SubViewportContainer.new()
-	svc.stretch = true
-	svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	svc.custom_minimum_size = Vector2(420, 440)
-	svc.gui_input.connect(_on_preview_input)
-	pv.add_child(svc)
-	_preview_vp = SubViewport.new()
-	_preview_vp.own_world_3d = true
-	_preview_vp.msaa_3d = Viewport.MSAA_DISABLED
-	svc.add_child(_preview_vp)
+	# il Sim sta nella stessa scena 3D dello sfondo (nebbia, lampi, apparizioni):
+	# qui c'è solo la zona dello schermo dove compare e dove lo si trascina
+	_preview_area = Control.new()
+	_preview_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview_area.custom_minimum_size = Vector2(420, 440)
+	_preview_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	_preview_area.gui_input.connect(_on_preview_input)
+	pv.add_child(_preview_area)
 	_build_stage()
 	_caption = _label("", 30, INK)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -172,32 +170,31 @@ func _build() -> void:
 
 
 func _build_stage() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#0b0b10")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.45, 0.45, 0.55)
-	env.ambient_light_energy = 0.55
-	env.fog_enabled = true
-	env.fog_light_color = Color("#0b0b10")
-	env.fog_density = 0.05
-	var we := WorldEnvironment.new()
-	we.environment = env
-	_preview_vp.add_child(we)
+	var w: SubViewport = _bg.world()
+	_bg.set_view(Vector3(0, 0.9, 0), Vector3(0, 0.85, -20))
+	_stage = Node3D.new()
+	w.add_child(_stage)
 	var key := SpotLight3D.new()
 	key.light_color = Color("#ffd9a8")
 	key.light_energy = 6.0
 	key.spot_range = 8.0
 	key.spot_angle = 32.0
 	key.shadow_enabled = true
-	_preview_vp.add_child(key)
-	key.look_at_from_position(Vector3(1.4, 2.6, 2.2), Vector3(0, 0.9, 0))
+	_stage.add_child(key)
+	key.position = Vector3(1.4, 2.6, 2.2)
+	key.look_at_from_position(key.position, Vector3(0, 0.9, 0))
 	var rim := OmniLight3D.new()
 	rim.position = Vector3(-1.2, 1.8, -1.4)
 	rim.light_color = Color("#6a8cff")
 	rim.light_energy = 2.0
 	rim.omni_range = 4.0
-	_preview_vp.add_child(rim)
+	_stage.add_child(rim)
+	var fill := OmniLight3D.new()
+	fill.position = Vector3(0, 1.4, 1.6)
+	fill.light_color = Color("#a8a0b8")
+	fill.light_energy = 0.6
+	fill.omni_range = 3.5
+	_stage.add_child(fill)
 	var floor_mi := MeshInstance3D.new()
 	var fm := CylinderMesh.new()
 	fm.top_radius = 0.75
@@ -206,19 +203,27 @@ func _build_stage() -> void:
 	fm.radial_segments = 12
 	floor_mi.mesh = fm
 	floor_mi.material_override = Ps1.mat(Color("#2a2622"))
-	floor_mi.position.y = -0.03
-	_preview_vp.add_child(floor_mi)
+	floor_mi.position.y = 0.0
+	_stage.add_child(floor_mi)
 	_preview_pivot = Node3D.new()
-	_preview_vp.add_child(_preview_pivot)
+	_preview_pivot.position.y = 0.03
+	_stage.add_child(_preview_pivot)
 	_preview_body = SimBody.new()
 	_preview_pivot.add_child(_preview_body)
-	var cam := Camera3D.new()
-	cam.fov = 30.0
-	_preview_vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0, 1.05, 3.6), Vector3(0, 0.88, 0))
-	cam.current = true
-	_preview_post = CameraRig.make_post()
-	_preview_vp.add_child(_preview_post)
+
+
+## Mette la pedana nel punto della scena che cade sotto la zona del Sim.
+func _place_stage() -> void:
+	if _preview_area == null or not _preview_area.is_inside_tree():
+		return
+	var r := _preview_area.get_global_rect()
+	if r.size.x < 2.0:
+		return
+	var feet := Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y * 0.9)
+	var p := _bg.ground_at(feet)
+	_stage.position = Vector3(p.x, 0.0, p.z)
+	# la pedana guarda sempre la telecamera
+	_stage.rotation.y = atan2(-p.x, -p.z)
 
 
 # --- elenco membri -----------------------------------------------------------
@@ -411,7 +416,7 @@ func _intro() -> void:
 	var ph := Lingua.phrase("intro_" + tr)
 	if ph.is_empty():
 		return
-	_phrase.text = "%s\n(%s)" % [ph.pop, ph.ita]
+	_phrase.text = "%s\n(%s)" % [ph.pop, Lang.t(ph.ita)]
 	_voice.stream = Lingua.stream_for(ph)
 	_voice.pitch_scale = Lingua.voice_pitch(_look(), members[current].name)
 	_voice.play()
@@ -430,7 +435,7 @@ func _process(delta: float) -> void:
 		_spin += delta * 0.35
 	_preview_pivot.rotation.y = _spin
 	_preview_body.animate(delta)
-	CameraRig.update_post(_preview_post, Vector2(_preview_vp.size))
+	_place_stage()
 
 
 func _on_preview_input(ev: InputEvent) -> void:

@@ -41,6 +41,8 @@ func setup(id: String, a: Vector2i, r: int, is_ghost: bool = false) -> void:
 	ghost = is_ghost
 	_build()
 	set_placement(a, r)
+	if ghost:
+		show_front(true)
 
 
 func set_placement(a: Vector2i, r: int) -> void:
@@ -162,7 +164,61 @@ func price() -> int:
 
 
 func serialize() -> Array:
-	return [def_id, anchor.x, anchor.y, rot, label_text]
+	return [def_id, anchor.x, anchor.y, rot, label_text, painting.duplicate()]
+
+
+# --- quadro sul cavalletto -----------------------------------------------------
+
+const PAINTINGS := 10
+const PAINTING_TITLES := ["La famiglia", "Alla finestra", "Il bosco ci guarda", "Il sorriso", "Luna rossa",
+	"Il raggio", "Chi ti guarda dormire", "Dalla porta", "Allo specchio", "Il Signor Mezzanotte"]
+var painting: Dictionary = {}          # {"img": 1..10, "progress": 0..1, "value": int}
+var _canvas_mat: ShaderMaterial
+
+
+func painting_progress() -> float:
+	return float(painting.get("progress", 0.0))
+
+
+func painting_done() -> bool:
+	return not painting.is_empty() and painting_progress() >= 1.0
+
+
+func start_painting() -> void:
+	painting = {"img": randi_range(1, PAINTINGS), "progress": 0.0, "value": 0}
+	_update_canvas()
+
+
+func clear_painting() -> void:
+	painting = {}
+	_update_canvas()
+
+
+func painting_title() -> String:
+	return PAINTING_TITLES[clampi(int(painting.get("img", 1)) - 1, 0, PAINTINGS - 1)]
+
+
+func set_painting(d: Dictionary) -> void:
+	painting = d.duplicate()
+	_update_canvas()
+
+
+func _update_canvas() -> void:
+	if _canvas_mat == null:
+		return
+	if painting.is_empty():
+		_canvas_mat.set_shader_parameter("progress", 0.0)
+		_canvas_mat.set_shader_parameter("tex", null)
+		return
+	_canvas_mat.set_shader_parameter("tex", load("res://assets/quadri/quadro_%02d.png" % int(painting.img)))
+	_canvas_mat.set_shader_parameter("progress", painting_progress())
+
+
+func add_painting_progress(amount: float) -> void:
+	if painting.is_empty():
+		start_painting()
+	painting.progress = minf(1.0, painting_progress() + amount)
+	_update_canvas()
 
 
 func set_label(text: String) -> void:
@@ -227,9 +283,58 @@ func set_ghost_valid(ok: bool) -> void:
 func set_highlight(on: bool) -> void:
 	for m in _meshes:
 		m.material_overlay = _highlight if on else null
+	show_front(on and Game.mode == "buy")
+
+
+## Freccia gialla sul pavimento davanti all'oggetto: indica il suo lato frontale
+## (quello da cui si usa) mentre lo si piazza o lo si sposta.
+var _arrow: MeshInstance3D
+
+
+func show_front(on: bool) -> void:
+	if not on:
+		if _arrow:
+			_arrow.visible = false
+		return
+	if _arrow == null:
+		var half: float = def.size.y * 0.5
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var z0 := half + 0.08
+		var pts := [
+			# asta
+			Vector3(-0.07, 0, z0), Vector3(0.07, 0, z0), Vector3(0.07, 0, z0 + 0.28),
+			Vector3(-0.07, 0, z0), Vector3(0.07, 0, z0 + 0.28), Vector3(-0.07, 0, z0 + 0.28),
+			# punta
+			Vector3(-0.2, 0, z0 + 0.28), Vector3(0.2, 0, z0 + 0.28), Vector3(0, 0, z0 + 0.55),
+		]
+		for p in pts:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p)
+		_arrow = MeshInstance3D.new()
+		_arrow.mesh = st.commit()
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1.0, 0.85, 0.15, 0.95)
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.no_depth_test = true
+		m.render_priority = 10
+		_arrow.material_override = m
+		_arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_arrow.position.y = 0.06
+		add_child(_arrow)
+	_arrow.visible = true
+
+
+var _swing: Array = []
 
 
 func _process(delta: float) -> void:
+	if not _swing.is_empty():
+		var a := sin(Time.get_ticks_msec() / 1000.0 * PI * (0.5 if Game.speed == 0 else 1.0)) * 0.22
+		for pv in _swing:
+			pv.rotation.z = a
 	if not _active or _screen_mat == null:
 		return
 	_flicker += delta * maxf(Game.SPEEDS[Game.speed], 0.5)
@@ -268,6 +373,13 @@ func _build() -> void:
 			gm.emission_energy_multiplier = 2.5
 			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			mi.material_override = gm
+		elif p.get("canvas", false):
+			_canvas_mat = ShaderMaterial.new()
+			_canvas_mat.shader = load("res://shaders/canvas_paint.gdshader")
+			var q := QuadMesh.new()
+			q.size = Vector2(p.size.x, p.size.y)
+			mi.mesh = q
+			mi.material_override = _canvas_mat
 		elif p.get("lampshade", false):
 			_shade_mat = StandardMaterial3D.new()
 			_shade_mat.albedo_color = p.color
@@ -284,6 +396,15 @@ func _build() -> void:
 		if p.get("blanket", false):
 			_blanket = mi
 			_blanket_rest = mi.transform
+		if p.has("swing") and not ghost:
+			# pendolo: la parte oscilla attorno a un perno
+			var pivot := Node3D.new()
+			pivot.position = p.swing
+			add_child(pivot)
+			remove_child(mi)
+			pivot.add_child(mi)
+			mi.position = p.pos - p.swing
+			_swing.append(pivot)
 
 	if ghost:
 		return
