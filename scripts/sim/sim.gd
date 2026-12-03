@@ -319,7 +319,7 @@ func _life(dm: float) -> void:
 		_life_t = 0.0
 		var hh := Game.hour_f()
 		# molto raramente (circa 1 notte su 100) il sonno diventa il sogno del magazzino
-		if is_sleeping() and not is_fake and not Game.dreaming and Game.day() >= 2 and (hh >= 0.0 and hh < 6.0) \
+		if is_sleeping() and not is_fake and not Game.dreaming and Game.dreams_enabled and Game.day() >= 2 and (hh >= 0.0 and hh < 6.0) \
 				and Game.director and Game.director.active == null and randf() < 0.0008 \
 				and Game.minutes - float(get_meta("dream_at", -9999.0)) > 1200.0:
 			set_meta("dream_at", Game.minutes)

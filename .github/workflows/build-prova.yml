@@ -1,0 +1,46 @@
+# Build di prova dal branch del sogno FPS: niente release, solo file da scaricare
+# dalla pagina Actions (Artifacts). Così main e l'aggiornamento automatico non cambiano.
+name: Build di prova (sogno)
+
+on:
+  push:
+    branches: [sogno-fps]
+
+env:
+  GODOT_VERSION: 4.7.1-stable
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa Godot e i modelli di esportazione
+        run: |
+          G=$GODOT_VERSION
+          wget -q "https://github.com/godotengine/godot/releases/download/$G/Godot_v${G}_linux.x86_64.zip"
+          unzip -q "Godot_v${G}_linux.x86_64.zip"
+          sudo mv "Godot_v${G}_linux.x86_64" /usr/local/bin/godot
+          wget -q "https://github.com/godotengine/godot/releases/download/$G/Godot_v${G}_export_templates.tpz"
+          T="$HOME/.local/share/godot/export_templates/${G/-/.}"
+          mkdir -p "$T"
+          unzip -qj "Godot_v${G}_export_templates.tpz" templates/linux_release.x86_64 templates/windows_release_x86_64.exe templates/macos.zip templates/version.txt -d "$T"
+          rm -f *.zip *.tpz
+      - name: Test automatici
+        run: |
+          godot --headless --path . --import || true
+          godot --headless --path . res://tests/smoke_test.tscn
+          godot --headless --path . res://tests/horror_test.tscn
+      - name: Esporta
+        run: tools/prepara_release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThePeople-sogno-prova-windows
+          path: build/release-*/ThePeople-*-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThePeople-sogno-prova-linux
+          path: build/release-*/ThePeople-*-linux.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThePeople-sogno-prova-macos
+          path: build/release-*/ThePeople-*-macos.zip

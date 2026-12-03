@@ -52,6 +52,7 @@ var deep_thefts: int = 0            # furti subiti navigando nel deep web
 var day_light: bool = false        # Compra/Costruisci: luce di mezzogiorno anche di notte
 var auto_ultra: bool = false
 var dreaming: bool = false           # il Sim sta facendo il sogno del magazzino
+var dreams_enabled: bool = true      # i test lo spengono: il sogno casuale fermerebbe il mondo
 ## Il giocatore ha scelto una velocità mentre l'ultra automatica era attiva
 ## (es. il Sim è al lavoro): la si rispetta finché la situazione non cambia.
 var ultra_off: bool = false

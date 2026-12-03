@@ -309,6 +309,7 @@ func _shelf(st: SurfaceTool, xf: Transform3D, a: AABB, rnd: RandomNumberGenerato
 	var mx := a.end
 	var blue := Color("#2e4f8f")
 	var orange := Color("#c8742a")
+	var deck := Color("#5e5a54")
 	var t := 0.05
 	for px in [mn.x, mx.x - t]:
 		for py in [mn.y, mx.y - t]:
@@ -316,7 +317,10 @@ func _shelf(st: SurfaceTool, xf: Transform3D, a: AABB, rnd: RandomNumberGenerato
 	var levels := 4
 	for i in levels:
 		var z := mn.z + 0.08 + (mx.z - mn.z - 0.1) * float(i) / float(levels - 1)
-		_lbox(st, xf, Vector3(mn.x, mn.y, z - 0.03), Vector3(mx.x, mx.y, z), orange)
+		# ripiano grigio, traversi arancioni davanti e dietro
+		_lbox(st, xf, Vector3(mn.x + t, mn.y, z - 0.02), Vector3(mx.x - t, mx.y, z), deck)
+		for ex in [mn.x, mx.x - t]:
+			_lbox(st, xf, Vector3(ex, mn.y, z - 0.08), Vector3(ex + t, mx.y, z), orange)
 		# scatole e merce sugli scaffali
 		if i < levels - 1:
 			var y := mn.y + 0.05
@@ -324,7 +328,10 @@ func _shelf(st: SurfaceTool, xf: Transform3D, a: AABB, rnd: RandomNumberGenerato
 				var w := rnd.randf_range(0.2, 0.5)
 				if rnd.randf() < 0.75:
 					var hgt := rnd.randf_range(0.12, 0.32)
-					var cc := Color.from_hsv(rnd.randf(), rnd.randf_range(0.2, 0.6), rnd.randf_range(0.45, 0.85))
+					# soprattutto cartoni, ogni tanto una confezione colorata
+					var cc := Color.from_hsv(rnd.randf_range(0.07, 0.1), rnd.randf_range(0.35, 0.55), rnd.randf_range(0.45, 0.7))
+					if rnd.randf() < 0.25:
+						cc = Color.from_hsv(rnd.randf(), rnd.randf_range(0.25, 0.5), rnd.randf_range(0.4, 0.7))
 					_lbox(st, xf, Vector3(mn.x + 0.08, y, z), Vector3(mx.x - 0.08, y + w - 0.03, z + hgt), cc)
 				y += w
 

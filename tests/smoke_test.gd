@@ -8,6 +8,7 @@ var failures := 0
 
 
 func _ready() -> void:
+	Game.dreams_enabled = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	main.dismiss_menus()
@@ -817,6 +818,27 @@ func _run() -> void:
 			break
 	check(Game.bills.is_empty() and l5.furniture.size() < n_furn, "pignoramento: portano via oggetti e la bolletta è saldata")
 	Game.money = 5000
+
+	print("== Sogno del magazzino")
+	var dreamer: Sim = Game.sims[0]
+	var san0: float = dreamer.sanity
+	check(main.start_dream(dreamer, "normale") and Game.dreaming and main.dream != null, "il Sim entra nel sogno del magazzino")
+	check(Game.speed == 0, "durante il sogno il mondo del Sim è fermo")
+	for _i in 30:
+		await get_tree().physics_frame
+	var dr: Sogno = main.dream
+	check(dr.player != null and dr.player.health == 100.0, "in prima persona, con tutta la vita")
+	dr._spawn_enemy("figura")
+	check(dr._alive() == 1, "arrivano i mostri")
+	var en: NemicoSogno = dr._enemies[0]
+	en.on_shot(500.0, en.global_position, Vector3.FORWARD)
+	check(dr.kills == 1, "i mostri si possono abbattere")
+	main._end_dream(false)
+	check(not Game.dreaming and main.dream == null and Game.speed > 0, "al risveglio il mondo riparte")
+	check(dreamer.sanity < san0, "morire nel sogno costa sanità mentale")
+	check(main.start_dream(dreamer, "fine"), "si può sognare di nuovo (variante finale)")
+	main._abort_dream()
+	check(not Game.dreaming, "il sogno si interrompe senza conseguenze")
 
 	print("== Lingua")
 	Lang.set_language("en")
