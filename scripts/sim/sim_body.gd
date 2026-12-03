@@ -233,6 +233,18 @@ func animate(dt: float) -> void:
 			arms_z = [-0.12, 0.12]
 			elbows = [-0.3, -0.3]
 			_head.rotation.x = -0.15
+		"bench":
+			# panca: sdraiato sulla schiena, spinge il bilanciere su e giù; ogni tanto riprende fiato
+			rotation.x = -PI * 0.5
+			position = Vector3(0, lie_h + 0.16, HIP_Y * _height)
+			var cyc := fmod(_t, 22.0)
+			var k := 0.0 if cyc > 18.0 else (0.5 - 0.5 * cos(cyc * 2.4))
+			arms = [-1.15 - k * 0.42, -1.15 - k * 0.42]
+			arms_z = [-0.42 + k * 0.25, 0.42 - k * 0.25]
+			elbows = [-1.25 + k * 1.2, -1.25 + k * 1.2]
+			legs = [-1.4, -1.4]
+			knees = [1.6, 1.6]
+			_head.rotation.x = -0.1
 		"dance":
 			_hips.position.y = HIP_Y + absf(sin(_t * 6.0)) * 0.07
 			_hips.rotation.y = sin(_t * 3.0) * 0.4
@@ -241,7 +253,7 @@ func animate(dt: float) -> void:
 			elbows = [-0.6, -0.6]
 			legs = [sin(_t * 6.0) * 0.25, -sin(_t * 6.0) * 0.25]
 			knees = [0.2, 0.2]
-		"sit_eat", "sit_type", "sit_tv":
+		"sit_eat", "sit_type", "sit_tv", "sit_piano":
 			_hips.position.y = seat_h / _height + 0.03
 			legs = [-PI * 0.5, -PI * 0.5]
 			knees = [PI * 0.5, PI * 0.5]
@@ -251,6 +263,12 @@ func animate(dt: float) -> void:
 					arms = [-0.55, -0.35 - 0.5 * k]
 					elbows = [-1.3, -0.7 - 1.3 * k]
 					_head.rotation.x = 0.2 - 0.15 * k
+				"sit_piano":
+					# mani sulla tastiera, che si spostano lungo i tasti
+					arms = [-0.85 + sin(_t * 7.0) * 0.05, -0.85 - sin(_t * 9.0) * 0.05]
+					arms_z = [-0.12 + sin(_t * 1.3) * 0.12, 0.12 + sin(_t * 1.1) * 0.12]
+					elbows = [-0.75, -0.75]
+					_head.rotation.x = 0.12 + sin(_t * 0.8) * 0.05
 				"sit_type":
 					arms = [-0.7 + sin(_t * 11.0) * 0.04, -0.7 - sin(_t * 13.0) * 0.04]
 					elbows = [-0.95, -0.95]
@@ -273,9 +291,11 @@ func animate(dt: float) -> void:
 			elbows = [-0.75, -0.6 - k * 0.25]
 			_head.rotation.x = 0.45
 		"water":
-			arms = [-0.3, -0.9]
-			elbows = [-0.3, -0.5]
-			_head.rotation.x = 0.4
+			# avanti e indietro per bagnare tutta la pianta
+			arms = [-0.25, -0.85 + sin(_t * 1.6) * 0.12]
+			arms_z = [0.0, sin(_t * 1.6) * 0.15]
+			elbows = [-0.3, -0.35]
+			_head.rotation.x = 0.45
 		"harvest":
 			var k2 := absf(sin(_t * 3.0))
 			arms = [-0.9 - k2 * 0.2, -0.9 + k2 * 0.2]
@@ -302,6 +322,66 @@ func animate(dt: float) -> void:
 			arms = [-0.3 + sin(_t * 4.0) * 0.3, -0.1]
 			elbows = [-0.9 + sin(_t * 4.0) * 0.3, -0.2]
 			_head.rotation.y = sin(_t * 2.0) * 0.15
+		"hug":
+			# abbraccio vero: entrambe le braccia attorno alla schiena dell'altro
+			arms = [-1.35, -1.35]
+			arms_z = [0.35, -0.35]
+			elbows = [-1.25, -1.25]
+			_hips.rotation.y = sin(_t * 1.5) * 0.08
+			_head.rotation.z = 0.25
+			_head.rotation.x = 0.1
+		"highfive":
+			var k := clampf(_t * 1.5, 0.0, 1.0)
+			arms = [-0.1, -0.4 - k * 2.4]
+			elbows = [-0.1, -0.3 * (1.0 - k)]
+			arms_z = [-0.06, 0.15]
+		"tickle":
+			arms = [-1.1 + sin(_t * 14.0) * 0.15, -1.1 - sin(_t * 14.0) * 0.15]
+			arms_z = [0.25, -0.25]
+			elbows = [-0.8, -0.8]
+		"laugh":
+			_hips.rotation.x = 0.12 + sin(_t * 12.0) * 0.06
+			arms = [-0.4, -0.4]
+			arms_z = [-0.25, 0.25]
+			elbows = [-1.4, -1.4]
+			_head.rotation.x = -0.3 + sin(_t * 12.0) * 0.1
+		"rps":
+			var shake := absf(sin(_t * 6.0))
+			arms = [-0.2, -1.1 + shake * 0.4]
+			elbows = [-0.2, -0.6]
+		"armwrestle":
+			arms = [-0.2, -1.2 + sin(_t * 2.0) * 0.1]
+			arms_z = [-0.06, -0.25]
+			elbows = [-0.3, -1.5]
+			_hips.rotation.x = 0.25
+			_head.rotation.x = 0.2
+		"console":
+			arms = [-0.9, -0.2]
+			arms_z = [0.3, 0.06]
+			elbows = [-0.5, -0.2]
+			_head.rotation.z = 0.2
+			_head.rotation.x = 0.15
+		"argue":
+			arms = [-0.9 + sin(_t * 9.0) * 0.4, -0.9 - sin(_t * 9.0) * 0.4]
+			elbows = [-1.2, -1.2]
+			_head.rotation.x = -0.1 + sin(_t * 9.0) * 0.08
+		"slap":
+			var k2 := clampf(_t * 3.0, 0.0, 1.0)
+			arms = [-0.1, -1.3]
+			arms_z = [-0.06, 0.8 - k2 * 1.5]
+			elbows = [-0.1, -0.3]
+		"hurt":
+			_hips.rotation.x = -0.12
+			arms = [-1.6, -0.2]
+			elbows = [-2.0, -0.2]
+			_head.rotation.y = 0.4
+			_head.rotation.x = 0.2
+		"reject":
+			# si tira indietro: mano alzata, testa che fa no
+			_hips.rotation.x = -0.1
+			arms = [-0.1, -1.4]
+			elbows = [-0.1, -0.4]
+			_head.rotation.y = sin(_t * 8.0) * 0.35
 		"shower":
 			arms = [-2.6, -2.6]
 			arms_z = [-0.5, 0.5]
@@ -377,7 +457,7 @@ func set_prop(name: String) -> void:
 	if name == "" or _forearms.size() < 2:
 		return
 	_prop = Node3D.new()
-	var right := name in ["mestolo", "coltello", "forchetta"]
+	var right := name in ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere"]
 	var hand: Node3D = _forearms[1] if right else _forearms[0]
 	hand.add_child(_prop)
 	_prop.position = Vector3(0, -0.33, 0.02)
@@ -400,6 +480,11 @@ func set_prop(name: String) -> void:
 			sheet.rotation.x = -0.5
 			for i in 4:
 				_part(sheet, MeshUtil.box(Vector3(0.16, 0.012, 0.002)), Vector3(-0.1 + (i % 2) * 0.19, 0.09 - int(i / 2.0) * 0.08, 0.006), Ps1.mat(Color("#55524a")))
+		"bilanciere":
+			# tenuto con entrambe le mani: lungo l'asse delle spalle
+			_part(_prop, HorrorEntity.cyl(0.025, 0.025, 1.2, 6), Vector3(-0.22, -0.34, 0.03), Ps1.mat(Color("#c9c9cf"))).rotation.z = PI * 0.5
+			_part(_prop, HorrorEntity.cyl(0.15, 0.15, 0.07, 10), Vector3(-0.76, -0.34, 0.03), Ps1.mat(Color("#1e1e22"))).rotation.z = PI * 0.5
+			_part(_prop, HorrorEntity.cyl(0.15, 0.15, 0.07, 10), Vector3(0.32, -0.34, 0.03), Ps1.mat(Color("#1e1e22"))).rotation.z = PI * 0.5
 		"coltello":
 			_prop.rotation.x = 1.2
 			_part(_prop, MeshUtil.box(Vector3(0.025, 0.09, 0.03)), Vector3(0, -0.02, 0.04), Ps1.mat(Color("#2b2b2b")))
@@ -417,10 +502,34 @@ func set_prop(name: String) -> void:
 			for i in 4:
 				_part(_prop, HorrorEntity.sphere(0.05, 0.05), Vector3(-0.08 + (i % 2) * 0.12, 0.02, 0.08 + int(i / 2.0) * 0.08), Ps1.mat([Color("#d63b2a"), Color("#e8c84a"), Color("#5aa84a"), Color("#d6702a")][i]))
 		"annaffiatoio":
-			_prop.rotation.x = 1.0
-			_part(_prop, HorrorEntity.cyl(0.08, 0.08, 0.16, 8), Vector3(0, -0.08, 0.08), Ps1.mat(Color("#3f7fbf")))
-			var spout := _part(_prop, MeshUtil.box(Vector3(0.02, 0.18, 0.02)), Vector3(0, -0.12, 0.2), Ps1.mat(Color("#3f7fbf")))
-			spout.rotation.x = -0.9
+			# inclinato in avanti, col beccuccio verso la terra
+			_prop.rotation.x = 1.2
+			_part(_prop, HorrorEntity.cyl(0.08, 0.08, 0.16, 8), Vector3(0, -0.1, 0.06), Ps1.mat(Color("#3f7fbf")))
+			_part(_prop, MeshUtil.box(Vector3(0.02, 0.1, 0.1)), Vector3(0, 0.0, -0.02), Ps1.mat(Color("#2f6aa5")))
+			var spout := _part(_prop, MeshUtil.box(Vector3(0.022, 0.24, 0.022)), Vector3(0, -0.13, 0.2), Ps1.mat(Color("#3f7fbf")))
+			spout.rotation.x = -1.1
+			var drops := CPUParticles3D.new()
+			drops.position = Vector3(0, -0.2, 0.31)
+			drops.amount = 28
+			drops.lifetime = 0.45
+			drops.direction = Vector3(0, -1, 0.3)
+			drops.spread = 8.0
+			drops.initial_velocity_min = 0.4
+			drops.initial_velocity_max = 0.8
+			drops.gravity = Vector3(0, -9.0, 0)
+			drops.local_coords = false
+			var dm := SphereMesh.new()
+			dm.radius = 0.012
+			dm.height = 0.03
+			dm.radial_segments = 4
+			dm.rings = 2
+			drops.mesh = dm
+			var wm := StandardMaterial3D.new()
+			wm.albedo_color = Color(0.55, 0.8, 1.0, 0.8)
+			wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			drops.material_override = wm
+			_prop.add_child(drops)
 		"patatine":
 			_part(_prop, MeshUtil.box(Vector3(0.13, 0.2, 0.05)), Vector3(0, -0.06, 0.05), Ps1.mat(Color("#e8c22a")))
 			_part(_prop, MeshUtil.box(Vector3(0.135, 0.05, 0.052)), Vector3(0, -0.04, 0.05), Ps1.mat(Color("#c9302c")))

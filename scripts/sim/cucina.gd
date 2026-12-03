@@ -159,7 +159,7 @@ static func meal_chain(sim: Sim, a: SimAction) -> Array:
 	var counter: Furniture = _nearest(lot, sim, ["piano_cucina"])
 	var meal: float = float(a.adef.get("meal", 1.5))
 	if counter:
-		var chop := {"id": "taglia", "label": "Taglia gli ingredienti", "dur": 10.0 if what != "pasto" else 8.0, "fx": {}, "use": "near", "pose": "chop", "prop": "coltello", "skill": "cucina", "skill_rate": 0.01}
+		var chop := {"id": "taglia", "label": "Taglia gli ingredienti", "dur": 10.0 if what != "pasto" else 8.0, "fx": {}, "use": "near", "pose": "chop", "prop": "coltello", "lean": 0.28, "skill": "cucina", "skill_rate": 0.01}
 		var c := SimAction.use(counter, chop, a.autonomous)
 		c.extra = counter
 		chain.append(c)
@@ -221,18 +221,22 @@ static func shop_return(sim: Sim) -> void:
 		return
 	sim.visible = true
 	sim.teleport(Lot.STOP_CELL)
+	var n := SHOP_UNITS
 	if soc >= 0.5:
-		add("spesa", SHOP_UNITS)
-		Game.notify("%s è tornato con le buste della spesa: il frigo è pieno." % sim.sim_name)
+		Game.notify("%s è tornato con le buste della spesa." % sim.sim_name)
 	else:
-		var n := int(randf_range(0.0, SHOP_UNITS * (soc + 0.25)))
+		n = int(randf_range(0.0, SHOP_UNITS * (soc + 0.25)))
 		if n <= 1:
 			Game.notify("%s torna a mani vuote. I negozi sono chiusi, alcuni sfondati. Non c'era più niente." % sim.sim_name)
 			sim.lose_sanity(6.0, "")
+			n = 0
 		else:
-			add("spesa", n)
 			Game.notify("%s torna con quello che ha trovato tra gli scaffali vuoti: %d porzioni." % [sim.sim_name, n])
 	SimLife.deed(sim, "use", "spesa")
+	if n > 0:
+		# prima di tutto la spesa va in frigo
+		sim.queue.push_front(store_action(sim, n, "spesa"))
+		sim.queue_changed.emit()
 
 
 ## Spesa al telefono o al computer: arriva dopo un paio d'ore. Smette di funzionare alla fine.
@@ -250,8 +254,33 @@ static func tick_deliveries() -> void:
 	for t in Game.deliveries.duplicate():
 		if Game.minutes >= float(t):
 			Game.deliveries.erase(t)
-			add("spesa", SHOP_UNITS)
-			Game.notify("È arrivata la spesa: il fattorino ha lasciato le buste davanti alla porta e le avete messe nel frigo.")
+			var lot: Lot = Game.quartiere.lot if Game.quartiere else null
+			if lot == null:
+				add("spesa", SHOP_UNITS)
+				continue
+			var door: Array = lot.front_door()
+			var c: Vector2i = door[0]
+			for n in lot.free_neighbors(door[0]):
+				if not lot.is_indoor(n):
+					c = n
+					break
+			lot.drop_groceries(c, SHOP_UNITS)
+			Game.notify("È arrivata la spesa: il fattorino ha lasciato le buste davanti alla porta. Vanno messe in frigo.")
+
+
+## Portare la spesa in frigo (con le buste in mano).
+static func store_action(sim: Sim, units: int, kind: String) -> SimAction:
+	var fridge: Furniture = null
+	for f in sim.lot.furniture:
+		if f.def_id == "frigorifero" and not sim.lot.access_cells_for(f).is_empty():
+			fridge = f
+	var ad := {"id": "riponi", "label": "Metti la spesa in frigo", "dur": 4.0, "fx": {}, "use": "near", "pose": "use",
+		"prop": "sacchetto", "carry": "sacchetto", "special": "store_harvest", "units": units, "produce": kind}
+	if fridge == null:
+		ad.special = ""
+		add(kind, units)
+		return SimAction.goto(sim.cell)
+	return SimAction.use(fridge, ad)
 
 
 # --- rifiuti ---------------------------------------------------------------------

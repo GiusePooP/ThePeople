@@ -250,7 +250,7 @@ func _run() -> void:
 	var bed: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "letto")[0]
 	viewer.enqueue(SimAction.use(bed, bed.def.actions[0]))
 	sim_minutes(15.0)
-	check(bed._blanket.position.y > 0.7, "a letto il Sim sta sotto le coperte")
+	check(not bed._sleepers.is_empty(), "a letto il Sim sta sotto le coperte (che prendono la forma del corpo)")
 	viewer.interrupt()
 	check(bed._blanket.position.y < 0.6, "alzandosi la coperta torna al suo posto")
 
@@ -529,7 +529,18 @@ func _run() -> void:
 	check(Cucina.fresh_units() == u1, "la spesa ordinata non arriva subito")
 	Game.minutes += Cucina.ORDER_DELAY
 	Cucina.tick_deliveries()
-	check(Cucina.fresh_units() == u1 + Cucina.SHOP_UNITS, "poi la consegnano")
+	var pk: Array = lot3.furniture.filter(func(f): return f.def_id == "pacco_spesa")
+	check(pk.size() == 1 and Cucina.fresh_units() == u1, "la consegnano davanti alla porta, come pacco")
+	chef.interrupt()
+	chef.enqueue(SimAction.use(pk[0], pk[0].def.actions[0]))
+	sim_minutes(60.0)
+	check(Cucina.fresh_units() == u1 + Cucina.SHOP_UNITS and lot3.furniture.filter(func(f): return f.def_id == "pacco_spesa").is_empty(), "il Sim porta il pacco in frigo")
+	chef.queue.push_front(Cucina.store_action(chef, 7, "spesa"))
+	sim_minutes(0.5)
+	chef.interrupt()
+	var dropped: Array = lot3.furniture.filter(func(f): return f.def_id == "pacco_spesa")
+	check(dropped.size() == 1 and int(dropped[0].get_meta("units", 0)) == 7, "interrotto mentre porta la spesa, la posa a terra")
+	lot3.remove_furniture(dropped[0])
 	Game.pantry.clear()
 	Cucina.add("spesa", 4)
 	Game.pantry[0].exp = Game.minutes + 100.0
@@ -601,6 +612,8 @@ func _run() -> void:
 	sim_minutes(20.0)
 	check(walker.is_sleeping(), "il Sim dorme")
 	walker.sanity = 20.0
+	for k in ["fame", "vescica", "igiene", "divertimento", "sociale", "comfort"]:
+		walker.needs[k] = 100.0   # niente fame: deve tornare a letto, non mettersi a cucinare
 	walker.sleepwalk()
 	check(walker.queue.size() >= 3 and walker.queue.back().furniture == bed4, "sonnambulo: vaga e poi torna a letto")
 	sim_minutes(240.0)
@@ -654,7 +667,8 @@ func _run() -> void:
 	sl.needs.energia = 0.0
 	var bed2: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "letto")[0]
 	var dormi: Dictionary = bed2.def.actions[0]
-	check(float(dormi.fx.energia) * 6.0 * 60.0 >= 100.0, "un letto singolo ricarica l'energia in meno di 6 ore")
+	var net := float(dormi.fx.energia) - 0.055
+	check(net * 7.5 * 60.0 < 100.0 and net * 8.5 * 60.0 >= 100.0, "un letto singolo ricarica l'energia in circa 8 ore")
 	check(Catalog.DEFS.has("letto_lusso") and float(Catalog.DEFS.letto_lusso.actions[0].fx.energia) > float(dormi.fx.energia), "il letto a baldacchino fa dormire più in fretta")
 	Game.set_mode("buy")
 	main.modes.buy.hold("sedia")
@@ -749,6 +763,60 @@ func _run() -> void:
 			break
 	check(died2, "troppe medicine possono uccidere")
 	main.new_game()
+
+	print("== Versione 0.8.3")
+	main.new_game()
+	var l5: Lot = main.lot
+	var we: Vector3i = l5.walls.keys().filter(func(e): return l5.walls[e].type == "wall")[0]
+	l5.paint_wall(we, 3, 0)
+	l5.paint_wall(we, 5, 1)
+	check(l5.wall_side_color(we, 0) == 3 and l5.wall_side_color(we, 1) == 5, "un muro con due colori, uno per lato")
+	var dump := l5.serialize()
+	l5.deserialize(dump)
+	check(l5.wall_side_color(we, 1) == 5, "i due colori restano nel salvataggio")
+	check(Meteo.season() == "Estate", "si comincia d'estate")
+	var sunt: Array = Meteo.sun_times()
+	check(sunt.size() == 2 and float(sunt[0]) < float(sunt[1]), "alba e tramonto della stagione")
+	var gs: Sim = Game.sims[0]
+	var ab := Socialita.action("abbraccia")
+	var stranger: Sim = Game.director.spawn_npc("Ugo", SimLook.random("uomo"), Vector2i(2, 2))
+	var ok_n := 0
+	for i in 40:
+		if Socialita.accepts(gs, stranger, ab):
+			ok_n += 1
+	check(ok_n == 0, "uno sconosciuto non si fa abbracciare")
+	check(not stranger.invited, "i vicini non entrano finché non li inviti")
+	stranger.queue_free()
+	Game.sims.erase(stranger)
+	# debito: le bollette non si pagano da sole, poi mora, telefonata, pignoramento
+	var q5: Quartiere = Game.quartiere
+	Game.bills.clear()
+	Game.money = 0
+	Game.bills.append({"amount": 200, "day": Game.day() - 3})
+	q5._debt_hour(Game.day(), 0)
+	check(Game.bills.size() == 1 and int(Game.bills[0].get("fee", 0)) > 0, "bolletta non pagata: arriva la mora, non si paga da sola")
+	q5._debt_hour(Game.day(), 10)
+	check(q5.debt_ringing and Game.bills[0].get("called", false), "poi chiama l'agenzia di recupero crediti")
+	var fee_before := int(Game.bills[0].fee)
+	q5._debt_hour(Game.day() + 1, 0)
+	check(int(Game.bills[0].fee) == fee_before, "dalla telefonata la mora si ferma")
+	q5.answer_debt(gs)
+	check(not q5.debt_ringing, "rispondere ferma gli squilli")
+	var n_furn := l5.furniture.size()
+	Game.bills[0].repo_day = Game.day()
+	Game.minutes = Game.day() * 1440.0 + 10 * 60.0
+	q5._debt_hour(Game.day(), 10)
+	check(q5._van != null, "arriva il furgone dei traslocatori")
+	for _i in 600:
+		Game.advance(0.5)
+		q5.tick(0.5)
+		for s9 in Game.sims:
+			if not s9.npc:
+				s9.tick(0.5)
+		if Game.bills.is_empty():
+			break
+	check(Game.bills.is_empty() and l5.furniture.size() < n_furn, "pignoramento: portano via oggetti e la bolletta è saldata")
+	Game.money = 5000
 
 	print("== Lingua")
 	Lang.set_language("en")

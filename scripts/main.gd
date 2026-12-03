@@ -25,6 +25,7 @@ var title: TitleScreen
 var quartiere: Quartiere
 var _food_t: float = 0.0
 var inquietudini: Inquietudini
+var meteo: Meteo
 var newspaper: NewspaperUi
 var _picker: SlotPicker
 
@@ -50,6 +51,11 @@ func _ready() -> void:
 	director.name = "Regista"
 	add_child(director)
 	director.setup(lot, camera, _spawn_sim)
+	meteo = Meteo.new()
+	meteo.name = "Meteo"
+	add_child(meteo)
+	meteo.setup(self)
+	Game.weather = meteo
 	inquietudini = Inquietudini.new()
 	inquietudini.name = "Inquietudini"
 	add_child(inquietudini)
@@ -60,6 +66,7 @@ func _ready() -> void:
 	add_child(quartiere)
 	quartiere.setup(lot, director)
 	Game.quartiere = quartiere
+	quartiere.carpool = car
 	Game.director = director
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
@@ -100,7 +107,7 @@ func _ready() -> void:
 	modes = {"live": live, "buy": buy, "build": build}
 
 	hud.mode_requested.connect(Game.set_mode)
-	hud.speed_requested.connect(Game.set_speed)
+	hud.speed_requested.connect(Game.user_speed)
 	Game.sim_died.connect(hud.show_death)
 	hud.walls_cycle.connect(_cycle_walls)
 	hud.save_requested.connect(save_game)
@@ -269,6 +276,7 @@ func new_game(family: Array = []) -> void:
 	else:
 		lot.build_starter_house()
 	Cucina.add("spesa", Cucina.START_UNITS)
+	meteo.reset()
 	for i in mini(family.size(), STARTS.size()):
 		var c: Vector2i = STARTS[i] if lot.is_walkable(STARTS[i]) else Lot.STOP_CELL + Vector2i(i, -1)
 		var s := _spawn_sim(str(family[i].name), family[i].look, c)
@@ -293,7 +301,7 @@ func save_game(slot: int = -1) -> void:
 		"horror": director.serialize(),
 		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true), "neighbors": Game.neighbors.duplicate(true),
 		"pantry": Game.pantry.duplicate(true), "deliveries": Game.deliveries.duplicate(),
-		"family": Game.family.duplicate(true), "departed": Game.departed.duplicate(), "emergency": Game.emergency_done,
+		"family": Game.family.duplicate(true), "departed": Game.departed.duplicate(), "departed_day": Game.departed_day.duplicate(), "emergency": Game.emergency_done, "deep_thefts": Game.deep_thefts, "meteo": meteo.serialize(),
 	}
 	if Game.write_save(data, slot):
 		Game.notify("Partita salvata nello slot %d." % Game.current_slot)
@@ -316,11 +324,17 @@ func load_game(slot: int = -1) -> void:
 	Game.mail_waiting = bool(d.get("mail", false))
 	Game.bills = d.get("bills", [])
 	Game.neighbors = d.get("neighbors", [])
+	for e in Game.neighbors:
+		if e.get("met", false) and float(e.get("friend", 0.0)) >= 5.0:
+			e.phone = true   # salvataggi vecchi: chi si conosce è in rubrica
 	Game.pantry = d.get("pantry", [])
 	Game.deliveries = d.get("deliveries", [])
 	Game.family = d.get("family", [])
 	Game.departed = d.get("departed", [])
+	Game.departed_day = d.get("departed_day", {})
 	Game.emergency_done = bool(d.get("emergency", false))
+	Game.deep_thefts = int(d.get("deep_thefts", 0))
+	meteo.deserialize(d.get("meteo", {}))
 	if Game.neighbors.is_empty():
 		Game.init_neighbors()
 	Game.money_changed.emit(Game.money)
@@ -393,12 +407,15 @@ func _on_sim_removed(s) -> void:
 
 func _process(delta: float) -> void:
 	Game.auto_ultra = _everyone_resting()
+	if not Game.auto_ultra:
+		Game.ultra_off = false   # la prossima volta riparte da sola
 	var dm := Game.game_delta(delta)
 	if dm > 0.0:
 		_simulate(dm)
 	if Game.mode == "buy" or (Game.mode == "build" and modes.build.tool == "plant"):
 		modes.buy.process_hold(delta)
 	_update_daylight()
+	_update_hover(delta)
 	var cd := camera.cam.global_position - camera.target
 	lot.update_cutaway(Vector2(cd.x, cd.z))
 	_hud_timer -= delta
@@ -444,6 +461,7 @@ func _simulate(dm: float) -> void:
 			Cucina.refresh_stink(lot)
 			Cucina.tick_deliveries()
 			Giardino.tick(lot, 10.0)
+			meteo.tick(10.0)
 		for s in Game.sims.duplicate():
 			s.tick(step)
 		left -= step
@@ -472,13 +490,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_ps1"):
 		_set_ps1(not Ps1.enabled)
 	elif event.is_action_pressed("toggle_pause"):
-		Game.set_speed(0 if Game.speed > 0 else 1)
+		Game.user_speed(0 if Game.speed > 0 else 1)
 	elif event.is_action_pressed("speed_1"):
-		Game.set_speed(1)
+		Game.user_speed(1)
 	elif event.is_action_pressed("speed_2"):
-		Game.set_speed(2)
+		Game.user_speed(2)
 	elif event.is_action_pressed("speed_3"):
-		Game.set_speed(3)
+		Game.user_speed(3)
 	elif event.is_action_pressed("mode_live"):
 		Game.set_mode("live")
 	elif event.is_action_pressed("mode_buy"):
@@ -588,25 +606,55 @@ func _build_environment() -> void:
 	add_child(sun)
 
 
+## Oggetto sotto il mouse: contorno sottile (in Vivi e in Compra).
+var _hovered: Furniture
+var _hover_t := 0.0
+
+
+func _update_hover(delta: float) -> void:
+	_hover_t += delta
+	if _hover_t < 0.05:
+		return
+	_hover_t = 0.0
+	var f: Furniture = null
+	if (Game.mode == "live" or (Game.mode == "buy" and modes.buy.holding_id == "")) and not pause_menu.visible:
+		var hit := camera.pick(get_viewport().get_mouse_position(), Furniture.LAYER_FURNITURE)
+		if not hit.is_empty() and hit.collider.get_parent() is Furniture:
+			f = hit.collider.get_parent()
+	if f != _hovered:
+		if is_instance_valid(_hovered):
+			_hovered.set_hover(false)
+		_hovered = f
+		if f:
+			f.set_hover(true)
+
+
 func _update_daylight() -> void:
-	var h := 0.5 if director.forced_night else Game.hour_f()
-	# elevazione del sole: alba alle 6, tramonto alle 20
-	var t := clampf((h - 6.0) / 14.0, 0.0, 1.0)
+	var preview := Game.day_light and Game.mode in ["buy", "build"]
+	var h := 13.0 if preview else (0.5 if director.forced_night else Game.hour_f())
+	# elevazione del sole: alba e tramonto cambiano con la stagione
+	var sun_t: Array = Meteo.sun_times()
+	var rise: float = sun_t[0]
+	var sett: float = sun_t[1]
+	var t := clampf((h - rise) / (sett - rise), 0.0, 1.0)
 	var day_amt := sin(t * PI)
-	var is_day := h > 6.0 and h < 20.0
+	var is_day := h > rise and h < sett
+	var wf: float = 1.0 if preview else meteo.light_factor()
 	sun.rotation = Vector3(-deg_to_rad(8.0 + 62.0 * day_amt), deg_to_rad(-40.0 + 80.0 * t), 0)
 	var warm := Color("#ffb070").lerp(Color("#fff4e0"), clampf(day_amt * 1.6, 0.0, 1.0))
 	sun.light_color = warm if is_day else Color("#7088d0")
-	sun.light_energy = (0.2 + 0.85 * day_amt) if is_day else 0.07
+	sun.light_energy = ((0.2 + 0.85 * day_amt) * wf if is_day else 0.07) + (0.0 if preview else meteo.flash * 2.5)
 	var night := 0.0 if is_day else 1.0
 	if is_day:
 		night = clampf(1.0 - day_amt * 3.0, 0.0, 1.0) * 0.6
-	sky_mat.sky_top_color = Color("#3d79c7").lerp(Color("#0b1433"), night)
+	if wf < 1.0:
+		night = maxf(night, (1.0 - wf) * 0.6)
+	sky_mat.sky_top_color = Color("#3d79c7").lerp(Color("#7d8794"), (1.0 - wf) * 1.5 if is_day else 0.0).lerp(Color("#0b1433"), night)
 	sky_mat.sky_horizon_color = Color("#b9d6f0").lerp(Color("#24305a"), night)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color("#3b4a2c").lerp(Color("#0d1220"), night)
 	env.ambient_light_energy = lerpf(0.6, 0.18, night)
-	var lamps := h >= 18.5 or h < 7.0
+	var lamps := h >= sett - 1.5 or h < rise + 1.0 or (wf < 0.6 and is_day and h > 16.0)
 	if director.is_blackout():
 		lot.set_lamps(randf() < 0.25)
 		_lamps_dirty = true
@@ -614,9 +662,9 @@ func _update_daylight() -> void:
 		_lamps_on = lamps
 		_lamps_dirty = false
 		lot.set_lamps(lamps)
-	env.fog_density = director.fog_density()
-	env.adjustment_saturation = director.saturation()
-	if director.forced_night:
+	env.fog_density = 0.0 if preview else maxf(director.fog_density(), meteo.fog())
+	env.adjustment_saturation = 1.0 if preview else director.saturation()
+	if director.forced_night and not preview:
 		sky_mat.sky_top_color = Color("#05060c")
 		sky_mat.sky_horizon_color = Color("#1a0d14")
 		env.ambient_light_energy = 0.22

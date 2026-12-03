@@ -27,6 +27,15 @@ func handle_input(event: InputEvent) -> bool:
 		return false
 	var pos: Vector2 = event.position
 	var sim: Sim = Game.selected_sim
+	# i piatti prima di tutto: stanno sopra tavoli e scrivanie, che altrimenti li "coprono"
+	var ph := camera.pick(pos, Lot.LAYER_PLATES)
+	if not ph.is_empty() and ph.collider.has_meta("plate"):
+		var pl: Node3D = ph.collider.get_meta("plate")
+		var n := lot.plate_stack(pl).size()
+		hud.show_pie(pos, "Piatti sporchi" if n > 1 else "Piatto sporco", ["Lava i piatti (%d)" % n if n > 1 else "Lava il piatto"], func(_i):
+			if sim:
+				sim.enqueue(SimAction.wash(pl)))
+		return true
 	var hit := camera.pick(pos, Furniture.LAYER_FURNITURE | Sim.LAYER_SIMS)
 	if not hit.is_empty():
 		var col: Object = hit.collider
@@ -71,20 +80,58 @@ func _click_sim(other: Sim, pos: Vector2) -> void:
 	var ev: String = Game.director.active_id() if Game.director else ""
 	if sim and other.is_fake and ev == "doppelganger" and Game.director.active.phase == "outside":
 		labels.append("Apri la porta")
-		cbs.append(func(): sim.enqueue(_special_action("let_in", "Apri la porta a %s" % other.sim_name, other)))
+		cbs.append(func(): sim.enqueue(_special_action("let_in", "Apri la porta a %s" % other.display_name(), other)))
 	if sim and (other.abduct > 0.0 or other.is_stunned()):
 		labels.append("Tira giù!")
 		cbs.append(func(): sim.enqueue(_special_action("rescue", "Tira giù %s" % other.sim_name, other)))
-	if sim and ev == "doppelganger" and other.is_fake and Game.director.active.phase == "inside":
-		labels.append("Uccidi lo skinwalker")
-		cbs.append(func(): sim.enqueue(_special_action("kill", "Uccidi lo skinwalker", other)))
-	if sim:
-		for ad in Catalog.SOCIAL_ACTIONS:
-			labels.append(ad.label)
-			cbs.append(func(): sim.enqueue(SimAction.social(other, ad)))
+	if sim and ev == "doppelganger" and other.is_fake and (Game.director.active.phase == "inside" or main_lot().is_indoor(other.cell)):
+		var miss: Array = []
+		for k in EventDoppelganger.KILL_NEED:
+			if sim.skills.get(k, 0.0) < EventDoppelganger.KILL_NEED[k]:
+				miss.append("%s %d" % [SimLife.skill_label(k), EventDoppelganger.KILL_NEED[k]])
+		var lab := "Uccidi %s" % other.display_name()
+		labels.append(lab if miss.is_empty() else "%s (servono %s)" % [lab, ", ".join(miss)])
+		cbs.append(func(): sim.enqueue(_special_action("kill", lab, other)))
+	if sim and other.npc and not other.is_fake and Game.quartiere and not Game.quartiere.visitor_of(other).is_empty():
+		if not other.invited:
+			labels.append("Invita a entrare")
+			cbs.append(func(): Game.quartiere.invite_in(other))
+			labels.append("Manda via")
+			cbs.append(func(): Game.quartiere.dismiss(other, true))
+		else:
+			labels.append("Congeda")
+			cbs.append(func(): Game.quartiere.dismiss(other, false))
+			labels.append("Offri da mangiare")
+			cbs.append(func(): Game.quartiere.offer_food(sim, other))
+			labels.append("Mostra la casa")
+			cbs.append(func(): Game.quartiere.show_house(sim, other))
+	if sim and not other.is_fake:
+		for cat in Socialita.CATS:
+			labels.append(cat)
+			cbs.append(func(): _social_menu(sim, other, cat, pos))
+	elif sim:
+		labels.append("Parla di…")
+		cbs.append(func(): _social_menu(sim, other, "Parla di…", pos))
 	if labels.is_empty():
 		return
-	hud.show_pie(pos, other.sim_name, labels, func(i): cbs[i].call())
+	hud.show_pie(pos, other.display_name(), labels, func(i): cbs[i].call())
+
+
+func main_lot() -> Lot:
+	return lot
+
+
+func _social_menu(sim: Sim, other: Sim, cat: String, pos: Vector2) -> void:
+	var items := Socialita.menu(sim, other, cat)
+	if items.is_empty():
+		Game.notify("Niente da fare qui, per ora.")
+		return
+	hud.show_pie(pos, cat, items.map(func(x): return x.label), func(i):
+		var ad: Dictionary = items[i]
+		if ad.has("blocked"):
+			Game.notify("%s: %s." % [Lang.t(Socialita.action(ad.id).get("label", ad.label)), Lang.t(ad.blocked)])
+			return
+		sim.enqueue(SimAction.social(other, ad)))
 
 
 func _special_action(kind: String, label: String, target: Sim) -> SimAction:
@@ -119,6 +166,10 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 		if seated:
 			labels.append(seated.label)
 			makers.append(func(): return Interazioni.tv_seat_action(lot, f, sim))
+	if f.def_id == "telefono" and Game.quartiere and Game.quartiere.debt_ringing:
+		labels.push_front("Rispondi al telefono")
+		var ansd := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "answer_debt"}
+		makers.push_front(func(): return SimAction.use(f, ansd))
 	if f.def_id == "telefono" and Game.inquietudini and Game.inquietudini.is_ringing():
 		labels.push_front("Rispondi al telefono")
 		var ans := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "answer_ghost"}
@@ -134,11 +185,11 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 				keep_m.append(makers[i])
 		labels = keep_l
 		makers = keep_m
-		var friends := Game.neighbors.filter(func(e): return float(e.friend) >= 20.0)
+		var friends := Game.neighbors.filter(func(e): return e.get("phone", false))
 		if friends.is_empty():
-			labels.push_front("Nessun amico da chiamare")
+			labels.push_front("Rubrica vuota")
 			makers.push_front(func():
-				Game.notify("Non avete ancora amici da chiamare: chiacchierate con i vicini quando passano.")
+				Game.notify("La rubrica è vuota: basta parlare una volta con un vicino per avere il suo numero.")
 				return null)
 		for e in friends:
 			var call := base.duplicate()

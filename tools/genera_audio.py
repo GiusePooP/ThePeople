@@ -198,15 +198,20 @@ def crossfade_concat(parts, fade=0.006):
     return out
 
 
+VOICE = {"pitch": 1.0, "formants": 1.0}   # cambiato da build_voice per la voce femminile
+
+
 def syllable(s, tone):
     base = 150.0
     curves = {"f": (152, 140), "r": (138, 205), "d": (178, 118)}
     fa, fb = curves[tone]
+    fa *= VOICE["pitch"]
+    fb *= VOICE["pitch"]
     onset, vowel, coda = parse(s)
     if onset == "mm":
         y = seg_voiced(0.32, fa, fb, (260, 1000, 2300), 0.6, 0.03, 0.08)
         return y
-    vf = VOWELS[vowel]
+    vf = tuple(x * VOICE["formants"] for x in VOWELS[vowel])
     parts = []
     if onset:
         parts.append(consonant(onset, fa, vf, True))
@@ -222,15 +227,23 @@ def syllable(s, tone):
 
 
 def build_voice():
+    """Due banchi di sillabe: maschile (voce/) e femminile (voce_f/), stesso ritmo,
+    altezza e risonanze diverse. Così nel gioco l'altezza si tocca appena e
+    tutti parlano alla stessa velocità."""
     with open(os.path.join(ROOT, "data", "lingua.json"), encoding="utf-8") as f:
         lingua = json.load(f)
     syll = sorted({s for w in lingua["parole"].values() for s in w["sillabe"]})
-    d = os.path.join(OUT, "voce")
-    os.makedirs(d, exist_ok=True)
-    for s in syll:
-        for tone in "frd":
-            write_wav(os.path.join(d, f"{s}_{tone}.wav"), syllable(s, tone), VSR)
-    print(f"voce: {len(syll)} sillabe x 3 toni")
+    for folder, pitch, form in [("voce", 0.8, 0.95), ("voce_f", 1.42, 1.16)]:
+        VOICE["pitch"] = pitch
+        VOICE["formants"] = form
+        d = os.path.join(OUT, folder)
+        os.makedirs(d, exist_ok=True)
+        for s in syll:
+            for tone in "frd":
+                write_wav(os.path.join(d, f"{s}_{tone}.wav"), syllable(s, tone), VSR)
+    VOICE["pitch"] = 1.0
+    VOICE["formants"] = 1.0
+    print(f"voce: {len(syll)} sillabe x 3 toni x 2 voci")
 
 
 # =============================================================================
@@ -826,6 +839,139 @@ def creepy_sfx():
     print("inquietudini: 5")
 
 
+def piano_sfx():
+    """Note di pianoforte (Do3, Do4, Do5): il gioco le traspone per suonare i brani."""
+    d = os.path.join(OUT, "sfx")
+    sr = SSR
+    for name, f0 in [("piano_c3", 130.81), ("piano_c4", 261.63), ("piano_c5", 523.25)]:
+        t = t_axis(2.2)
+        tone = np.zeros(len(t))
+        for k, a in enumerate([1.0, 0.55, 0.3, 0.18, 0.1, 0.06, 0.04]):
+            h = k + 1
+            fk = f0 * h * (1.0 + 0.0004 * h * h)          # leggera inarmonicità delle corde
+            tone += a * np.sin(2 * np.pi * fk * t) * np.exp(-t * (1.6 + h * 0.9))
+        hammer = np.exp(-t * 90) * bandpass(np.random.default_rng(3).standard_normal(len(t)), 800, 4000, sr) * 0.15
+        env = np.minimum(1.0, t / 0.004)
+        write_wav(os.path.join(d, name + ".wav"), lowpass((tone + hammer) * env, 6000, sr) * 0.5, sr)
+    print("pianoforte: 3")
+
+
+def ambient_sfx():
+    """Suoni d'ambiente (0.8.3): vento, pioggia, tuono, uccelli, grilli, cicale,
+    gufo, cane lontano, campane della domenica, motore, clacson, porte, cassa."""
+    rng = np.random.default_rng(8300)
+    d = os.path.join(OUT, "sfx")
+    sr = SSR
+
+    def loopify(x, fade=0.4):
+        n = int(fade * sr)
+        head = x[:n].copy()
+        x = x[n:]
+        x[-n:] = x[-n:] * np.linspace(1, 0, n) + head * np.linspace(0, 1, n)
+        return x
+
+    # vento (loop): rumore filtrato con raffiche lente
+    t = t_axis(8.4)
+    w = lowpass(rng.standard_normal(len(t)), 500, sr) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.13 * t + 1.0) ** 2)
+    w += bandpass(rng.standard_normal(len(t)), 700, 1600, sr) * 0.15 * (0.5 + 0.5 * np.sin(2 * np.pi * 0.21 * t) ** 4)
+    write_wav(os.path.join(d, "vento.wav"), loopify(w / np.max(np.abs(w)) * 0.5), sr)
+    # pioggia (loop)
+    t = t_axis(6.4)
+    r = bandpass(rng.standard_normal(len(t)), 900, 7000, sr) * 0.35
+    drops = np.zeros(len(t))
+    for k in range(900):
+        i = rng.integers(0, len(t) - 600)
+        drops[i:i + 600] += np.exp(-np.arange(600) / 60) * rng.uniform(0.1, 0.5) * np.sin(np.arange(600) * rng.uniform(0.3, 0.9))
+    write_wav(os.path.join(d, "pioggia.wav"), loopify(r + highpass(drops, 1500, sr) * 0.3), sr)
+    # tuono
+    t = t_axis(5.0)
+    th = lowpass(rng.standard_normal(len(t)), 180, sr) * np.exp(-t * 0.9) * (1 + 0.6 * np.sin(2 * np.pi * 1.3 * t))
+    th[:int(0.15 * sr)] += bandpass(rng.standard_normal(int(0.15 * sr)), 300, 3000, sr) * np.exp(-np.arange(int(0.15 * sr)) / (0.03 * sr))
+    write_wav(os.path.join(d, "tuono.wav"), reverb(th / np.max(np.abs(th)) * 0.9, sr, 0.4, 1.6), sr)
+    # uccelli (loop): cinguettii sparsi
+    t = t_axis(9.0)
+    b = np.zeros(len(t))
+    for k in range(26):
+        st = rng.integers(0, len(t) - int(0.5 * sr))
+        n = int(rng.uniform(0.06, 0.16) * sr)
+        tt = np.arange(n) / sr
+        f0 = rng.uniform(2800, 5200)
+        sweep = f0 + np.sin(2 * np.pi * rng.uniform(15, 40) * tt) * rng.uniform(300, 900)
+        chirp = np.sin(2 * np.pi * np.cumsum(sweep) / sr) * np.sin(np.pi * tt / tt[-1]) ** 2
+        for rep in range(rng.integers(1, 4)):
+            o = st + rep * int(0.13 * sr)
+            if o + n < len(b):
+                b[o:o + n] += chirp * rng.uniform(0.2, 0.6)
+    write_wav(os.path.join(d, "uccelli.wav"), loopify(reverb(b, sr, 0.2, 0.8) * 0.5), sr)
+    # grilli (loop)
+    t = t_axis(4.8)
+    g = np.sin(2 * np.pi * 4300 * t) * ((np.sin(2 * np.pi * 30 * t) > 0.3) * (np.sin(2 * np.pi * 1.6 * t) > -0.2))
+    g += np.sin(2 * np.pi * 3900 * t) * ((np.sin(2 * np.pi * 27 * t + 1) > 0.4) * (np.sin(2 * np.pi * 1.1 * t + 2) > 0.0)) * 0.6
+    write_wav(os.path.join(d, "grilli.wav"), loopify(lowpass(g, 6000, sr) * 0.18), sr)
+    # cicale (loop): ronzio pulsante
+    t = t_axis(6.0)
+    c = bandpass(rng.standard_normal(len(t)), 4500, 7500, sr) * (0.6 + 0.4 * np.sin(2 * np.pi * 85 * t)) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.25 * t))
+    write_wav(os.path.join(d, "cicale.wav"), loopify(c / np.max(np.abs(c)) * 0.3), sr)
+    # gufo: "uh... uh-uh-uuuh"
+    out = np.zeros(int(2.6 * sr))
+    for st, dur in [(0.0, 0.35), (0.7, 0.18), (0.95, 0.18), (1.2, 0.6)]:
+        n = int(dur * sr)
+        tt = np.arange(n) / sr
+        f = 380 - 40 * tt / dur
+        hoot = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.sin(np.pi * tt / dur) ** 1.5
+        hoot += bandpass(rng.standard_normal(n), 300, 900, sr) * 0.1
+        out[int(st * sr):int(st * sr) + n] += hoot
+    write_wav(os.path.join(d, "gufo.wav"), reverb(out * 0.5, sr, 0.35, 1.4), sr)
+    # cane lontano
+    out = np.zeros(int(2.0 * sr))
+    for st in [0.0, 0.45, 1.2]:
+        n = int(0.22 * sr)
+        tt = np.arange(n) / sr
+        bark = np.tanh(3 * np.sin(2 * np.pi * (480 - 600 * tt) * tt)) * np.exp(-tt * 12) + bandpass(rng.standard_normal(n), 600, 2500, sr) * np.exp(-tt * 20) * 0.5
+        out[int(st * sr):int(st * sr) + n] += bark
+    write_wav(os.path.join(d, "cane.wav"), reverb(lowpass(out, 2200, sr) * 0.3, sr, 0.5, 2.0), sr)
+    # campane della domenica
+    t = t_axis(7.0)
+    bell = np.zeros(len(t))
+    for k, f0 in enumerate([392, 330, 392, 262, 330, 392]):
+        st = int(k * 1.0 * sr)
+        tt = np.arange(len(t) - st) / sr
+        tone = sum(a * np.sin(2 * np.pi * f0 * m * tt) for a, m in [(1, 1), (0.6, 2.0), (0.4, 2.76), (0.25, 5.4)])
+        bell[st:] += tone * np.exp(-tt * 1.4)
+    write_wav(os.path.join(d, "campane.wav"), reverb(lowpass(bell, 3000, sr) / 6.0, sr, 0.5, 2.2), sr)
+    # motore d'auto (loop): armoniche basse con ruvidità
+    t = t_axis(3.0)
+    f0 = 46.0
+    eng = sum(a * np.sin(2 * np.pi * f0 * h * t + h) for h, a in [(1, 1.0), (2, 0.6), (3, 0.4), (4, 0.25), (6, 0.15)])
+    eng *= 1 + 0.25 * np.sin(2 * np.pi * f0 * 0.5 * t)
+    eng += lowpass(rng.standard_normal(len(t)), 900, sr) * 0.4
+    write_wav(os.path.join(d, "motore.wav"), loopify(lowpass(eng, 1800, sr) / 3.0 * 0.6, 0.2), sr)
+    # clacson da utilitaria: due colpi
+    t = t_axis(0.9)
+    gate = ((t < 0.22) | ((t > 0.36) & (t < 0.62))).astype(float)
+    horn = (np.sign(np.sin(2 * np.pi * 420 * t)) + 0.7 * np.sign(np.sin(2 * np.pi * 520 * t))) * gate
+    write_wav(os.path.join(d, "clacson.wav"), lowpass(horn, 2600, sr) * 0.22, sr)
+    # porta che si apre e si chiude
+    t = t_axis(1.3)
+    creak = bandpass(rng.standard_normal(len(t)), 500, 1400, sr) * (np.sin(2 * np.pi * 22 * t) > 0.5) * np.exp(-((t - 0.25) / 0.18) ** 2) * 0.35
+    thump = np.zeros(len(t))
+    i = int(0.95 * sr)
+    n = int(0.25 * sr)
+    tt = np.arange(n) / sr
+    thump[i:i + n] = (np.sin(2 * np.pi * 85 * tt) + lowpass(rng.standard_normal(n), 900, sr) * 0.6) * np.exp(-tt * 25)
+    write_wav(os.path.join(d, "porta_passa.wav"), (creak + thump * 0.8) * 0.7, sr)
+    # registratore di cassa (uscita) e moneta (entrata)
+    t = t_axis(0.8)
+    ding = (np.sin(2 * np.pi * 2093 * t) + 0.5 * np.sin(2 * np.pi * 4186 * t)) * np.exp(-t * 6) * (t > 0.22)
+    clunk = lowpass(rng.standard_normal(len(t)), 1500, sr) * np.exp(-t * 30) * 0.6
+    drawer = bandpass(rng.standard_normal(len(t)), 1200, 4000, sr) * np.exp(-((t - 0.12) / 0.04) ** 2) * 0.4
+    write_wav(os.path.join(d, "cassa.wav"), (ding * 0.4 + clunk + drawer) * 0.6, sr)
+    t = t_axis(0.35)
+    coin = (np.sin(2 * np.pi * 2637 * t) + np.sin(2 * np.pi * 3520 * t) * (t > 0.08)) * np.exp(-t * 10)
+    write_wav(os.path.join(d, "moneta.wav"), coin * 0.25, sr)
+    print("ambiente: 15")
+
+
 if __name__ == "__main__":
     build_voice()
     sfx()
@@ -835,3 +981,5 @@ if __name__ == "__main__":
     decline_sfx()
     buildbuy_music()
     creepy_sfx()
+    piano_sfx()
+    ambient_sfx()

@@ -21,6 +21,78 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.8.3: debiti, meteo, relazioni e specchi veri
+
+**Casa: muri, pavimenti e luce**
+- Le texture di muri e finestre hanno la stessa grana (coordinate del mondo, niente più stacchi).
+- **Ogni muro ha due lati** e si dipingono separatamente. Con **Shift** si dipingono tutti i muri della stanza da quel lato, e si riempie di pavimento tutta la stanza; in entrambi i casi c'è l'anteprima.
+- Pulsante **"Luce: giorno/reale"** in Compra e Costruisci: si vede la casa come a mezzogiorno anche di notte.
+- La **foto di famiglia** e l'**armadietto dei medicinali** ora si appendono al muro (lo specchio resta da terra).
+- Le lampade non fanno più ombra sotto di sé. Passando col mouse su un oggetto compare un **sottile contorno**.
+- Passare da una porta fa il suono della porta che si apre e si chiude.
+
+**Specchio**
+- Riflesso vero, da molto più lontano, con i muri interi anche quando sono tagliati. Quello che sta dietro lo specchio (muri, porte, finestre) non finisce più nel riflesso.
+
+**Vita del Sim**
+- Doccia e vasca: il Sim si spoglia e viene **censurato a pixel**; al WC solo le gambe.
+- **Pianoforte**: il Sim si siede e suona brani veri (Fra Martino, Ah vous dirai-je maman, Inno alla gioia, Per Elisa), con più o meno errori in base alla Creatività.
+- **Panca pesi**: il Sim si sdraia e solleva davvero il bilanciere. È molto faticosa, mette fame, è scomoda e fa sudare.
+- **Abilità più lente**: servono circa 50 ore di attività per arrivare a 10 (vale per tutte).
+- **Sonno**: letto singolo 8 ore per un ciclo completo, matrimoniale circa 7, di lusso circa 6. Coperta nuova, che ricade sui lati e respira col Sim. Il sonnambulismo capita al massimo una volta per notte.
+- **Attività continue**: TV, PC, deep web, libro, radio, piano, cavalletto, scacchi, acquario e sonno vanno avanti anche oltre il 100 finché non c'è altro in coda.
+- **Deep web**: restando collegati a lungo si rischia di essere derubati, poche centinaia la prima volta e sempre di più.
+- Guardare la TV quando si è già seduti non fa più alzare il Sim per un attimo. Il fornello: il Sim sta più vicino e il mestolo entra nella padella. Annaffiare usa un **annaffiatoio** vero.
+- La libreria è in Hobby; "Studia meccanica" diventa **"Studia manualità"**.
+
+**Piatti**
+- Un piatto lasciato sulla scrivania resta cliccabile. I piatti sporchi si **impilano** (fino a 5) e "Lava i piatti" lava tutta la pila.
+- I tavoli sono raggiungibili da tutti i lati: il Sim prende il piatto dal lato più vicino.
+
+**Spesa**
+- Tornando dalla spesa a piedi, il Sim **mette per prima cosa la spesa in frigo**.
+- La spesa ordinata arriva come **pacco davanti alla porta**: va portato in frigo. Se si interrompe il Sim mentre la porta, posa le buste a terra lì dove si trova: non si perdono.
+
+**Vicini e relazioni**
+- I vicini (e non solo) **non entrano finché non li inviti**. Nuove opzioni: Invita a entrare, Chiacchiera, Manda via, Congeda, Offri da mangiare, Mostra la casa.
+- Quando conosci un vicino hai subito il suo numero di telefono.
+- **Abbraccio** rifatto (vicini, con tutte e due le braccia); chi non ti è abbastanza amico rifiuta. Sopra le teste compare **+ o −** dopo ogni interazione.
+- Nuove interazioni divise per tipo: **Parla di…, Chiedi di…, Gioca, Gentilezze, Scherzi e litigi** (complimenti, consolare, sasso-carta-forbice, braccio di ferro, scherzi, schiaffi...). I vicini hanno interessi e argomenti che non sopportano.
+- Nuova pagina **Relazioni**: lo stato di ogni amicizia; chi è morto resta, in grigio con la croce.
+- Nuova pagina **Lavoro**: posizione in carriera, requisiti per la promozione, orario e giorni.
+- **Voci**: banche diverse per maschi e femmine, stessa velocità per tutti, un timbro personale (roca, nasale, dolce); con la mente a pezzi la voce si incrina.
+
+**Debiti e pignoramento**
+- Le bollette **non si pagano più da sole**. Dal secondo giorno di ritardo arriva la mora, ogni giorno.
+- Poi chiama l'**agenzia di recupero crediti** (la mora si ferma): se non si risponde richiamano sempre più spesso; chi risponde viene avvisato che il pignoramento è imminente.
+- Uno o due giorni dopo (se non c'è un altro evento) un **furgone** si ferma davanti a casa e **due traslocatori** portano via oggetti fino a coprire la bolletta. Se non basta e il Sim è in casa, si portano via anche i suoi vestiti (resta in mutande fino al mattino dopo); se non c'è nessuno, tornano il giorno dopo.
+- Finché c'è il debito umore, socialità, divertimento e mente calano. Compra e Costruisci restano sempre usabili.
+- Ogni pagamento fa il suono del **registratore di cassa**, ogni entrata quello delle monete.
+
+**Strada e auto**
+- La macchina per il lavoro **suona il clacson** all'arrivo e al ritorno, e di nuovo se nessuno esce.
+- Le altre auto **si mettono in coda** dietro di lei (e dietro il furgone) e dopo pochi secondi suonano spazientite.
+- Tutti i veicoli hanno **modelli più dettagliati** e **due fari**; le auto che passano hanno il **rumore del motore con effetto Doppler**.
+- Marciapiede anche dall'altro lato, lampioni lungo tutta la via (anche fuori dal lotto, ma meno), linea tratteggiata dentro la strada.
+
+**Meteo e stagioni**
+- Ogni stagione dura una settimana e si comincia sempre d'**estate**. Le ore di luce cambiano con la stagione.
+- Sereno, nuvoloso, pioggia, temporale (con lampi), nebbia, neve. La pioggia annaffia le piante all'aperto. Le previsioni sono sul giornale.
+- Suoni ambientali: vento, uccelli (sempre più rari, spariscono nelle fasi finali), grilli, cicale, gufi, un cane lontano, le campane la domenica.
+
+**Interfaccia**
+- Orologio su tre righe, senza sovrapposizioni. Sotto la data non c'è più il nome dell'evento, solo un avviso vago: «Qualcosa non va.»
+- Le notifiche di inizio evento non svelano di che evento si tratta.
+- **Menu a torta** senza voci sovrapposte o sopra il centro.
+- **Giornale** impaginato meglio: titolo centrato, colonne, foto, carta invecchiata, necrologi che crescono col declino.
+- **Ultra automatica**: ora si può interrompere o rallentare (anche mentre il Sim è al lavoro) scegliendo una velocità o la pausa; con ">>>" riparte.
+
+**Horror**
+- **Skinwalker**: se entra da solo non dice più le frasi da dietro la porta; "Uccidi" c'è sempre quando è in casa, con le abilità che mancano; nelle notifiche è "l'altro"/"l'altra" + nome; niente notifiche di abilità o desideri per lui; le sue comparse finiscono nei ricordi dei Sim.
+- Il rumore statico all'inizio degli eventi è molto più basso.
+- Le **figure nere** compaiono solo nel menu di pausa, e sono molto più spaventose.
+- **Rapimento alieno**: ci si può divincolare dal raggio (più facile se forti e lucidi). Chi viene rapito di solito torna: non torna più solo nel 5% dei casi, di più con la mente fragile.
+
 ## Novità della versione 0.8.2: cibo vero, orto e inquietudini
 
 **Cibo, spesa e rifiuti**
@@ -281,6 +353,10 @@ scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa,
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi
 scripts/world/mirror_view.gd       specchi che riflettono (e riflessi che smettono di imitare)
 scripts/world/foto_famiglia.gd     la foto di famiglia disegnata a pixel
+scripts/world/meteo.gd             stagioni, meteo, suoni ambientali
+scripts/world/veicoli.gd           modelli dei veicoli, fari e motore (Doppler)
+scripts/sim/socialita.gd           interazioni sociali, amicizie, interessi dei vicini
+scripts/audio/pianista.gd          i brani suonati al pianoforte
 scripts/horror/event_*.gd    i quattro eventi maggiori
 scripts/horror/entities.gd   modelli di figure nere, alieni, fantasma, astronave
 scripts/horror/horror_entity.gd  movimento delle presenze

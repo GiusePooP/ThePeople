@@ -286,13 +286,19 @@ func _track(pos: Vector2) -> void:
 	var rs := s if rot % 2 == 0 else Vector2i(s.y, s.x)
 	var c := Lot.cell_at(gp)
 	var a := c - Vector2i(int((rs.x - 1) / 2.0), int((rs.y - 1) / 2.0))
-	_update_ghost(a)
+	_update_ghost(a, _ghost != null and _ghost.is_wall_item())
 
 
 func _update_ghost(a: Vector2i, force: bool = false) -> void:
 	if _ghost == null or (a == _anchor and not force):
 		return
 	_anchor = a
+	if _ghost.is_wall_item():
+		# si aggancia da solo al muro più vicino al mouse
+		var gp = camera.ground_point(get_viewport().get_mouse_position())
+		var wr := lot.wall_item_rotation(a, gp if gp != null else Lot.cell_center(a))
+		if wr >= 0:
+			rot = wr
 	_ghost.set_placement(a, rot)
 	_ghost.visible = true
 	if _ghost.def.has("garden"):

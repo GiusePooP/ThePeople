@@ -172,6 +172,9 @@ func state_data() -> Dictionary:
 	var d := {}
 	if has_meta("fill"):
 		d.fill = int(get_meta("fill"))
+	if has_meta("units"):
+		d.units = int(get_meta("units"))
+		d.kind = str(get_meta("kind", "spesa"))
 	if not plant.is_empty():
 		d.plant = plant.duplicate()
 	if potted:
@@ -182,6 +185,9 @@ func state_data() -> Dictionary:
 func apply_state(d: Dictionary) -> void:
 	if d.has("fill"):
 		set_meta("fill", int(d.fill))
+	if d.has("units"):
+		set_meta("units", int(d.units))
+		set_meta("kind", str(d.get("kind", "spesa")))
 	if d.has("plant"):
 		plant = d.plant.duplicate()
 	potted = bool(d.get("pot", false))
@@ -264,25 +270,122 @@ func has_screen() -> bool:
 
 # --- stato visivo ------------------------------------------------------------
 
+var _door_pivot: Node3D
+var _idle_parts: Array = []        # visibili solo quando nessuno usa l'oggetto (il bilanciere sul supporto)
+
+
 func set_active(on: bool) -> void:
 	_active = on
+	if _door_pivot:
+		_door_pivot.rotation.y = -1.7 if on else 0.0   # sportello aperto mentre lo si usa
 	for m in _active_parts:
 		m.visible = on
+	for m in _idle_parts:
+		m.visible = not on
 	if _screen_mat:
 		_screen_mat.emission_enabled = on
 		if not on:
 			_screen_mat.albedo_color = Color("#2f3a48")
 
 
-## La coperta del letto copre il Sim che dorme.
-func set_covered(on: bool) -> void:
+## La coperta del letto copre il Sim che dorme: una forma vera che segue il
+## corpo, scende oltre il bordo del materasso e ha il risvolto del lenzuolo.
+var _blanket_size := Vector2.ONE
+var _blanket_color := Color.WHITE
+var _sleepers: Array = []           # posizioni x (locali) di chi ci dorme sotto
+
+
+func set_covered(on: bool, sim_x: float = 0.0) -> void:
 	if _blanket == null:
 		return
-	_blanket.transform = _blanket_rest
 	if on:
-		_blanket.position.y = 0.74
-		_blanket.position.z = 0.2
-		_blanket.scale = Vector3(1.0, 1.6, 1.22)
+		if not _sleepers.has(sim_x):
+			_sleepers.append(sim_x)
+	elif not _sleepers.is_empty():
+		var best: float = _sleepers[0]
+		for x in _sleepers:
+			if absf(x - sim_x) < absf(best - sim_x):
+				best = x
+		_sleepers.erase(best)
+	_blanket.transform = _blanket_rest
+	_blanket.mesh = _blanket_mesh(_sleepers)
+
+
+func _blanket_mesh(sleepers: Array) -> ArrayMesh:
+	var w := _blanket_size.x
+	var L := _blanket_size.y
+	var over := 0.1                 # quanto scende oltre il bordo
+	var nx := 14
+	var nz := 14
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array = []
+	for iz in nz + 1:
+		var row: Array = []
+		for ix in nx + 1:
+			var u := float(ix) / nx
+			var v := float(iz) / nz
+			var x := lerpf(-w * 0.5 - over, w * 0.5 + over, u)
+			var z := lerpf(-L * 0.5, L * 0.5 + over * 0.6, v)
+			var y := 0.0
+			var ax := absf(x) - w * 0.5
+			if ax > 0.0:
+				y -= ax / over * 0.16                      # ricade sul fianco del materasso
+			if z > L * 0.5:
+				y -= (z - L * 0.5) / (over * 0.6) * 0.14   # e in fondo, sui piedi
+			for sx in sleepers:
+				# il corpo sotto: busto alto, gambe più basse, i piedi che alzano la punta
+				var prof := 0.12 * smoothstep(-L * 0.55, -L * 0.25, z) * (1.0 - smoothstep(L * 0.1, L * 0.45, z) * 0.45)
+				prof += 0.06 * exp(-pow((z - L * 0.38) / 0.08, 2.0))
+				y += prof * exp(-pow((x - float(sx)) / 0.24, 2.0))
+			y += sin(x * 9.0 + z * 4.0) * 0.006            # pieghe
+			row.append(Vector3(x, y, z))
+		pts.append(row)
+	var light: Color = _blanket_color
+	var dark: Color = _blanket_color.darkened(0.25)
+	var sheet := Color("#f4efe4")
+	for iz in nz:
+		for ix in nx:
+			var v := float(iz) / nz
+			var col: Color = light if (ix / 2 + iz / 2) % 2 == 0 else light.lerp(dark, 0.45)
+			if ix % 2 == 0 and iz % 2 == 0:
+				col = col.darkened(0.08)                  # cuciture della trapunta
+			if v < 0.11:
+				col = sheet                                 # risvolto del lenzuolo
+			var q := [pts[iz][ix], pts[iz][ix + 1], pts[iz + 1][ix + 1], pts[iz + 1][ix]]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				st.set_color(col)
+				st.set_uv(Vector2(q[idx].x, q[idx].z) * 2.0)
+				st.add_vertex(q[idx] + Vector3(0, 0.04, 0))
+	st.generate_normals()
+	return st.commit()
+
+
+## Oggetto da appendere: lo spigolo di muro su cui sta (dietro alla cella).
+func wall_edge() -> Vector3i:
+	var back := rotate_local(Vector2(0, -1)).round()
+	return Lot.edge_between(anchor, anchor + Vector2i(int(back.x), int(back.y)))
+
+
+func is_wall_item() -> bool:
+	return def.get("wall", false)
+
+
+## Contorno sottile quando ci si passa sopra col mouse.
+static var _outline: ShaderMaterial
+
+
+func set_hover(on: bool) -> void:
+	if _outline == null:
+		_outline = ShaderMaterial.new()
+		_outline.shader = preload("res://shaders/contorno.gdshader")
+	for mi in _meshes:
+		if is_instance_valid(mi):
+			# il vetro dello specchio (un quad) non ha contorno: lo coprirebbe tutto
+			if mi.mesh is QuadMesh or mi.material_override is ShaderMaterial and (mi.material_override as ShaderMaterial).shader.resource_path.ends_with("specchio.gdshader"):
+				mi.material_overlay = null
+				continue
+			mi.material_overlay = _outline if on else null
 
 
 func has_blanket() -> bool:
@@ -417,6 +520,9 @@ func has_stink() -> bool:
 
 
 func _process(delta: float) -> void:
+	if _blanket:
+		# respiro lento sotto la coperta
+		_blanket.scale.y = 1.0 + sin(Time.get_ticks_msec() / 1000.0 * 1.6) * 0.08 if not _sleepers.is_empty() else 1.0
 	if _stink:
 		var t := Time.get_ticks_msec() / 1000.0
 		for w in _stink.get_children():
@@ -505,12 +611,25 @@ func _build() -> void:
 			mv.setup(self, mi, Vector2(p.size.x, p.size.y))
 		if p.has("g"):
 			mi.set_meta("g", p.g)
+		if p.get("idle_only", false) and not ghost:
+			_idle_parts.append(mi)
 		if p.get("active_only", false) and not ghost:
 			mi.visible = false
 			_active_parts.append(mi)
+		if p.get("door_swing", false) and not ghost:
+			_door_pivot = Node3D.new()
+			_door_pivot.position = p.pos - Vector3(p.size.x * 0.5, 0, 0)
+			add_child(_door_pivot)
+			remove_child(mi)
+			_door_pivot.add_child(mi)
+			mi.position = Vector3(p.size.x * 0.5, 0, 0)
 		if p.get("blanket", false):
 			_blanket = mi
 			_blanket_rest = mi.transform
+			_blanket_size = Vector2(p.size.x, p.size.z)
+			_blanket_color = p.color
+			mi.mesh = _blanket_mesh([])
+			mi.material_override = Ps1.vertex_colored()
 		if p.has("swing") and not ghost:
 			# pendolo: la parte oscilla attorno a un perno
 			var pivot := Node3D.new()
@@ -536,6 +655,10 @@ func _build() -> void:
 	shape.size = Vector3(s.x * 0.92, h, s.y * 0.92)
 	cs.shape = shape
 	cs.position.y = h * 0.5
+	if def.get("wall", false):
+		# appeso: si clicca solo l'oggetto sul muro, non tutta la cella
+		shape.size = Vector3(0.75, 0.8, 0.25)
+		cs.position = Vector3(0, 1.45, -0.33)
 	body.add_child(cs)
 	add_child(body)
 
@@ -549,6 +672,9 @@ func _build() -> void:
 		_light.shadow_bias = 0.05
 		_light.visible = false
 		add_child(_light)
+		# il paralume e il palo non fanno ombra alla loro stessa luce (niente macchia scura sotto)
+		for mi in _meshes:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Intensità della luce (1 = normale): usata per farla tremolare quando passa il fantasma.

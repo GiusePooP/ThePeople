@@ -23,6 +23,7 @@ var is_fake: bool = false         # il sosia dell'evento "Il Sim sbagliato"
 var dead: bool = false
 var abduct: float = 0.0           # avanzamento del rapimento alieno (0..1)
 var npc: bool = false             # vicino di passaggio / sosia: non fa parte della famiglia
+var invited: bool = true           # PNG e sosia: entrano in casa solo se invitati
 var wild: bool = false            # PNG con bisogni e libero arbitrio (lo skinwalker)
 ## Sanità mentale: la "vita" durante gli eventi paranormali (a 0 il Sim muore).
 var sanity: float = 100.0
@@ -80,6 +81,9 @@ func setup(n: String, appearance: Dictionary, the_lot: Lot, start: Vector2i) -> 
 
 
 func teleport(c: Vector2i) -> void:
+	if not _seat_hold.is_empty():
+		_seat_hold = {}
+		body.set_pose("stand")
 	cell = c
 	position = Lot.cell_center(c)
 
@@ -227,11 +231,14 @@ func cancel(i: int) -> void:
 			return
 		i -= 1
 	if i >= 0 and i < queue.size():
+		_drop_groceries(queue[i])
 		queue.remove_at(i)
 		queue_changed.emit()
 
 
 func interrupt() -> void:
+	for q in queue:
+		_drop_groceries(q)
 	queue.clear()
 	if current:
 		_end()
@@ -311,15 +318,41 @@ func _life(dm: float) -> void:
 	if _life_t >= 30.0 and not npc:
 		_life_t = 0.0
 		var hh := Game.hour_f()
-		if is_sleeping() and sanity < 40.0 and (hh >= 23.5 or hh < 4.5) and not is_fake and randf() < 0.08:
-			sleepwalk()
+		if is_sleeping() and sanity < 40.0 and (hh >= 23.5 or hh < 4.5) and not is_fake and randf() < 0.08 \
+				and Game.minutes - float(get_meta("sleepwalk_at", -9999.0)) > 600.0:
+			sleepwalk()   # al massimo una volta per notte
 		if wishes.size() < 3:
 			SimLife.refresh(self)
 		SimLife.check(self)
 
 
+## Seduto che passa a un'altra azione sullo stesso posto (divano -> TV): resta
+## seduto, senza alzarsi per un fotogramma.
+var _seat_hold: Dictionary = {}
+
+
+func _release_seat_hold() -> void:
+	if _seat_hold.is_empty():
+		return
+	var c: Vector2i = _seat_hold.cell
+	_seat_hold = {}
+	teleport(c)
+	body.set_pose("stand")
+
+
 func _update_action(dm: float) -> void:
 	if current == null:
+		if not _seat_hold.is_empty() and not queue.is_empty():
+			var nx: SimAction = queue[0]
+			if nx.kind == "use" and nx.adef.get("use", "near") == "on" and nx.furniture == _seat_hold.f \
+					and is_instance_valid(nx.furniture) and nx.furniture.is_free_for(self, nx.adef.get("whole", false)):
+				cell = _seat_hold.cell
+				_seat_hold = {}
+				current = queue.pop_front()
+				queue_changed.emit()
+				_arrive()
+				return
+		_release_seat_hold()
 		if queue.is_empty():
 			_idle += dm
 			if (Game.free_will or wild) and _idle > 12.0 and (not npc or wild):
@@ -339,6 +372,7 @@ func _update_action(dm: float) -> void:
 
 
 func _begin(a: SimAction) -> void:
+	_release_seat_hold()
 	var goals: Array = []
 	match a.kind:
 		"use":
@@ -421,6 +455,11 @@ func _fail(msg: String, a: SimAction) -> void:
 
 
 func _plan(goals: Array) -> bool:
+	if not invited and (npc or is_fake):
+		# ospiti e sconosciuti restano fuori finché qualcuno non li fa entrare
+		goals = goals.filter(func(c): return not lot.is_indoor(c))
+		if goals.is_empty():
+			return false
 	var p = lot.find_path(cell, goals)
 	if p == null:
 		return false
@@ -458,7 +497,13 @@ func _walk(dm: float) -> void:
 		else:
 			position += to / length * dist
 			dist = 0.0
+	var prev_cell := cell
 	cell = Lot.cell_at(position)
+	if cell != prev_cell and visible and (cell - prev_cell).length_squared() == 1:
+		var e := Lot.edge_between(prev_cell, cell)
+		if lot.walls.has(e) and lot.walls[e].type == "door":
+			# la porta si apre e si chiude dietro di lui
+			Audio.sfx_at(self, global_position + Vector3(0, 1.0, 0), "porta_passa", -6.0, randf_range(0.92, 1.06))
 	if _path.is_empty():
 		_arrive()
 
@@ -507,8 +552,16 @@ func _arrive() -> void:
 					up = f.seat_pos(seat)
 				position = f.world_point(up)
 				rotation.y = f.rotation.y + float(a.adef.get("use_yaw", 0.0))
+			elif f.is_wall_item():
+				# davanti all'oggetto appeso, rivolto verso il muro
+				position = f.world_point(Vector3(0, 0, 0.12))
+				rotation.y = f.rotation.y + PI
 			else:
 				_face(Vector3(f.center().x, 0, f.center().y))
+				var lean := float(a.adef.get("lean", 0.0))
+				if lean > 0.0:
+					# si avvicina al mobile (fornello, piano di lavoro): non lavora a un braccio di distanza
+					position += Vector3(sin(rotation.y), 0, cos(rotation.y)) * lean
 			_enter_do(a)
 		"clean":
 			_face(Lot.cell_center(a.target_cell))
@@ -526,12 +579,33 @@ func _arrive() -> void:
 			if not is_instance_valid(t) or not t.available_for_social():
 				_fail("%s adesso non può." % sim_name, a)
 				return
+			var close := float(a.adef.get("close", 0.0))
+			if close > 0.0:
+				# abbraccio, cinque, schiaffo: si avvicinano davvero
+				var mid := (position + t.position) * 0.5
+				var dir := (t.position - position)
+				dir.y = 0.0
+				dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+				position = mid - dir * close * 0.5
+				t.position = mid + dir * close * 0.5
 			_face(t.position)
+			a.extra_cell = Vector2i(1 if Socialita.accepts(self, t, a.adef) else 0, 0)
+			if a.extra_cell.x == 0:
+				# rifiutato: l'altro si tira indietro
+				a.dur = 3.0
+				a.fx = {}
+				a.adef = a.adef.merged({"anim": ["talk", "reject"], "rejected": true}, true)
+				if a.adef.has("close"):
+					t.position += (t.position - position).normalized() * 0.25
+			var anims: Array = a.adef.get("anim", [])
+			if not anims.is_empty():
+				a.pose = anims[0]
 			t.receive_social(self, a)
 			_enter_do(a)
 
 
 func _enter_do(a: SimAction) -> void:
+	_release_seat_hold()
 	# telefonate: prima bisogna che qualcuno risponda
 	var sp: String = a.adef.get("special", "")
 	var cost := int(a.adef.get("food_cost", 0))
@@ -549,6 +623,13 @@ func _enter_do(a: SimAction) -> void:
 	a.elapsed = 0.0
 	body.set_pose(a.pose, float(a.adef.get("seat", 0.45)), float(a.adef.get("lie_h", 0.0)))
 	body.set_prop(str(a.adef.get("prop", "")))
+	if a.adef.has("undress"):
+		set_outfit(str(a.adef.undress))
+	if a.adef.get("piano", false) and is_instance_valid(a.furniture):
+		_piano = Pianista.new()
+		a.furniture.add_child(_piano)
+		_piano.position = Vector3(0, 0.9, 0)
+		_piano.setup(self)
 	if a.adef.has("table_plate"):
 		a.plate = lot.add_plate(a.adef.table_plate, true)
 	if a.adef.get("radio", false) and is_instance_valid(a.furniture):
@@ -556,7 +637,7 @@ func _enter_do(a: SimAction) -> void:
 	if a.furniture and is_instance_valid(a.furniture):
 		a.furniture.set_active(true)
 		if a.pose == "lie" and a.furniture.has_blanket():
-			a.furniture.set_covered(true)
+			a.furniture.set_covered(true, a.furniture.to_local(global_position).x)
 	if a.extra and is_instance_valid(a.extra):
 		a.extra.set_active(true)
 
@@ -564,10 +645,17 @@ func _enter_do(a: SimAction) -> void:
 ## Lavare un piatto: prima lo si raccoglie, poi lo si porta al lavandino.
 func _wash_step(a: SimAction) -> void:
 	if a.stage == 0:
+		var count := 1
 		if is_instance_valid(a.plate):
 			_face(a.plate.position)
-			lot.remove_plate(a.plate)
+			var stack := lot.plate_stack(a.plate)
+			count = maxi(1, stack.size())
+			for p in stack:
+				lot.remove_plate(p)
+			if lot.plates.has(a.plate):
+				lot.remove_plate(a.plate)
 		a.plate = null
+		a.extra_cell = Vector2i(count, 0)
 		body.set_prop("piatto_sporco")
 		var sinks := lot.furniture.filter(func(f): return f.def_id == "lavandino" and f.is_free_for(self))
 		var goals: Array = []
@@ -596,7 +684,7 @@ func _wash_step(a: SimAction) -> void:
 	_face(Vector3(f.center().x, 0, f.center().y))
 	a.adef = {"id": "lava", "prop": "piatto_sporco"}
 	a.fx = {"igiene": 0.3}
-	a.dur = 8.0
+	a.dur = 8.0 + 5.0 * maxi(0, a.extra_cell.x - 1)     # una pila richiede più tempo
 	a.pose = "wash"
 	_enter_do(a)
 
@@ -609,7 +697,8 @@ func receive_social(from: Sim, a: SimAction) -> void:
 	t.adef = a.adef
 	t.dur = a.dur
 	t.fx = a.fx
-	t.pose = "talk"
+	var anims: Array = a.adef.get("anim", [])
+	t.pose = anims[1] if anims.size() > 1 else "talk"
 	t.partner = a
 	a.partner = t
 	if current:
@@ -636,6 +725,10 @@ func _do(dm: float) -> void:
 		if f.painting_done():
 			_painting_finished(f)
 			_finish()
+			return
+	if a.adef.get("deepweb", false):
+		_deepweb_tick(a, dm)
+		if current != a:
 			return
 	if a.adef.get("radio", false) and a.elapsed >= float(a.stage) * 15.0:
 		a.stage += 1
@@ -670,12 +763,72 @@ func _do(dm: float) -> void:
 		for k in a.fx:
 			if a.fx[k] > 0 and needs[k] < 99.5:
 				full = false
+	if (a.elapsed >= a.dur or full) and _keep_going(a):
+		if a.elapsed >= a.dur:
+			a.elapsed = 0.0   # ricomincia: va avanti finché non arriva un altro ordine
+		return
 	if a.elapsed >= a.dur or full:
 		_finish()
 
 
+const DEEP_FINDS := [
+	"Una diretta da una cantina. Nessuno parla. Una lampadina oscilla. Il contatore dice 1 spettatore.",
+	"Un forum dove tutti scrivono il tuo indirizzo, ma con la grafia sbagliata.",
+	"Una mappa del quartiere con delle croci rosse sopra alcune case. Una è la tua.",
+	"Un video di qualcuno che dorme. La stanza somiglia molto alla tua.",
+	"Un annuncio: «Compro facce. Pago bene.»",
+	"Una chat in cui qualcuno scrive solo il nome di un vicino, all'infinito.",
+]
+
+
+## Deep web: più si resta collegati di seguito, più cresce il rischio di essere derubati.
+## Ogni furto è circa il doppio del precedente (e una parte di quello che hai), ma un
+## singolo furto non porta mai sotto zero.
+func _deepweb_tick(a: SimAction, dm: float) -> void:
+	a.dur = maxf(a.dur, a.elapsed + 30.0)
+	var before := int((a.elapsed - dm) / 30.0)
+	var now := int(a.elapsed / 30.0)
+	if now == before:
+		return
+	var hours := a.elapsed / 60.0
+	if Game.director:
+		Game.director.on_special(self, str(a.adef.get("special", "")))   # restare collegati attira cose
+	if randf() < 0.3:
+		Game.notify("%s, nel deep web: %s" % [sim_name, Lang.t(DEEP_FINDS.pick_random())])
+		lose_sanity(1.5, "")
+	if randf() < 0.03 + hours * 0.035 and Game.money > 0:
+		var amount := int(300.0 * pow(2.0, Game.deep_thefts) + Game.money * 0.1)
+		amount = mini(amount, Game.money)
+		Game.deep_thefts += 1
+		Game.money -= amount
+		Game.money_changed.emit(Game.money)
+		Audio.sfx("sting_2", -6.0, 0.7)
+		Game.notify("Qualcuno ha svuotato il conto mentre %s era collegato: spariti %s." % [sim_name, Game.format_money(amount)])
+		SimLife.remember(self, "Derubato nel deep web: %s." % Game.format_money(amount), true)
+		lose_sanity(4.0, "")
+		add_mood(-10.0, 600.0)
+		_finish()
+
+
+## Attività "continue" (TV, computer, libri, radio, pianoforte, scacchi, acquario, sonno):
+## arrivate al massimo vanno avanti se non c'è altro in coda e nessun bisogno è urgente.
+func _keep_going(a: SimAction) -> bool:
+	if not a.adef.get("continuous", false) or not queue.is_empty() or npc or at_work:
+		return false
+	if a.adef.get("paint", false) and is_instance_valid(a.furniture) and a.furniture.painting.is_empty():
+		return false
+	for k in needs:
+		if k != "ambiente" and not a.fx.has(k) and float(needs[k]) < 25.0:
+			return false
+	if a.pose == "lie" and Game.hour_f() >= 6.5 and Game.hour_f() < 9.0 and job.size() > 0 and Game.is_weekday():
+		return false   # giorno di lavoro: ci si sveglia
+	return true
+
+
 func _finish() -> void:
 	var a := current
+	if a.kind == "social" and is_instance_valid(a.target_sim) and a.adef.has("cat"):
+		Socialita.resolve(self, a.target_sim, a.adef, a.extra_cell.x == 1)
 	var special: String = a.adef.get("special", "")
 	if special == "job":
 		find_job()
@@ -723,8 +876,20 @@ func _finish() -> void:
 				queue_changed.emit()
 				return
 	elif special == "store_harvest":
+		a.set_meta("stored", true)
 		Cucina.add(str(a.adef.produce), int(a.adef.units))
-		Game.notify("%s ha messo in frigo %d porzioni dell'orto." % [sim_name, int(a.adef.units)])
+		if str(a.adef.produce) == "spesa":
+			Game.notify("%s ha messo la spesa in frigo (%d porzioni)." % [sim_name, int(a.adef.units)])
+		else:
+			Game.notify("%s ha messo in frigo %d porzioni dell'orto." % [sim_name, int(a.adef.units)])
+	elif special == "carry_groceries" and is_instance_valid(a.furniture):
+		var units := int(a.furniture.get_meta("units", 0))
+		var kind := str(a.furniture.get_meta("kind", "spesa"))
+		lot.remove_furniture(a.furniture)
+		_end()
+		queue.push_front(Cucina.store_action(self, units, kind))
+		queue_changed.emit()
+		return
 	elif special == "family_photo":
 		var gone := Game.family.filter(func(m): return Game.departed.has(m.name))
 		if gone.is_empty():
@@ -733,6 +898,9 @@ func _finish() -> void:
 			var m: Dictionary = gone.pick_random()
 			Game.notify("Nella foto, la faccia di %s è graffiata via. Nessuno in casa ricorda di averlo fatto." % m.name)
 			lose_sanity(3.0, "")
+	elif special == "answer_debt":
+		if Game.quartiere:
+			Game.quartiere.answer_debt(self)
 	elif special == "answer_ghost":
 		if Game.inquietudini:
 			Game.inquietudini.answer(self)
@@ -782,6 +950,7 @@ func _end() -> void:
 	if a == null:
 		return
 	current = null
+	_drop_groceries(a)
 	if a.adef.has("table_plate") and is_instance_valid(a.plate):
 		if a.elapsed > 2.0:
 			lot.set_plate_food(a.plate, false)   # resta il piatto sporco sul tavolo
@@ -791,14 +960,20 @@ func _end() -> void:
 		lot.add_plate(lot.plate_spot(global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.5))
 	if a.furniture and is_instance_valid(a.furniture) and a.furniture.occupants().has(self):
 		a.furniture.release(self)
+		if a.pose == "lie":
+			a.furniture.set_covered(false, a.furniture.to_local(global_position).x)
 		if a.furniture.occupants().is_empty():
 			a.furniture.set_active(false)
-			a.furniture.set_covered(false)
 	if a.extra and is_instance_valid(a.extra):
 		var others := Game.sims.filter(func(s): return s != self and s.current and s.current.extra == a.extra)
 		if others.is_empty() and a.extra.user == null:
 			a.extra.set_active(false)
 	body.set_prop("")
+	if a.adef.has("undress"):
+		set_outfit(base_outfit)
+	if _piano and is_instance_valid(_piano):
+		_piano.queue_free()
+	_piano = null
 	if a.adef.get("mirror_talk", false):
 		mirror_talk = 0.0
 	if a.adef.has("voice") or a.kind in ["social", "talk"]:
@@ -806,8 +981,11 @@ func _end() -> void:
 		if _voice:
 			_voice.stop()
 		_shout_until = 0.0
-	if a.on_object:
+	var hold := a.on_object and a.pose in ["sit", "sit_tv", "sit_eat", "doze"] and is_instance_valid(a.furniture) and not dead
+	if a.on_object and not hold:
 		teleport(_stand_cell)
+	elif hold:
+		_seat_hold = {"f": a.furniture, "cell": _stand_cell}
 	if a.partner:
 		var p := a.partner
 		a.partner = null
@@ -816,7 +994,8 @@ func _end() -> void:
 		if other and is_instance_valid(other) and other.current == p:
 			other._end()
 	_path.clear()
-	body.set_pose("stand")
+	if not hold:
+		body.set_pose("stand")
 	queue_changed.emit()
 
 
@@ -945,9 +1124,9 @@ func _phone_call(a: SimAction) -> bool:
 	var n: String = a.adef.get("friend", "")
 	var e := Game.neighbor(n)
 	if e.is_empty():
-		var friends := Game.neighbors.filter(func(x): return float(x.friend) >= 20.0)
+		var friends := Game.neighbors.filter(func(x): return x.get("phone", false))
 		if friends.is_empty():
-			Game.notify("%s non ha nessun amico da chiamare. Prima bisogna conoscere i vicini." % sim_name)
+			Game.notify("%s non ha nessun numero in rubrica. Basta parlare una volta con un vicino per averlo." % sim_name)
 			return false
 		e = friends.pick_random()
 		n = e.name
@@ -1037,8 +1216,11 @@ func speak(key: String, minutes: float = 6.0, imitate: bool = false) -> void:
 	_shout_sub = "" if rev else "(%s)" % Lang.t(ph.get("ita", ""))
 	_shout_until = Game.minutes + minutes
 	if _voice and visible:
-		_voice.stream = Lingua.stream_for(ph, rev)
+		_voice.stream = Lingua.stream_for(ph, rev, Lingua.is_female(look))
+		_voice.bus = Lingua.voice_bus(sim_name)
 		_voice.pitch_scale = _pitch * randf_range(0.97, 1.03)
+		if sanity < 35.0 and randf() < 0.25:
+			_voice.pitch_scale *= randf_range(0.78, 0.88)   # la voce si incrina
 		_voice.volume_db = 3.0 if str(ph.pop).contains("!") else 0.0
 		_voice.play()
 
@@ -1162,6 +1344,7 @@ func sleepwalk() -> void:
 		return
 	var bed: Furniture = current.furniture
 	var bed_ad: Dictionary = current.adef
+	set_meta("sleepwalk_at", Game.minutes)
 	_end()
 	queue.clear()
 	var cells: Array = lot.floors.keys().filter(func(c): return lot.is_walkable(c))
@@ -1193,10 +1376,113 @@ func sleepwalk() -> void:
 	SimLife.remember(self, "Si è svegliato con i piedi sporchi. Non ricorda di essersi alzato.", false)
 
 
+## Vestiti: "" normali, "nudo" (doccia, bagno), "gambe" (water), "mutande" (pignoramento).
+var outfit: String = ""
+var base_outfit: String = ""        # "mutande" finché non trova qualcosa nell'armadio
+var _censor: MeshInstance3D
+var _piano: Pianista
+
+
+func set_outfit(mode: String) -> void:
+	if mode == outfit:
+		return
+	outfit = mode
+	var lk: Dictionary = look.duplicate()
+	var skin: Color = SimLook.normalized(look).skin
+	match mode:
+		"nudo":
+			lk.top = "canottiera"
+			lk.top_color = skin
+			lk.bottom = "pantaloni"
+			lk.bottom_color = skin
+		"gambe":
+			lk.bottom = "pantaloni"
+			lk.bottom_color = skin
+		"mutande":
+			lk.top = "canottiera"
+			lk.top_color = skin
+			lk.bottom = "pantaloncini"
+			lk.bottom_color = Color("#f2f2ee")
+	var pose := body.pose
+	var prop := body.prop_name
+	var sh := body.seat_h
+	var lh := body.lie_h
+	body.build(lk)
+	body.set_pose(pose, sh, lh)
+	body.set_prop(prop)
+	# censura: tutto il corpo nudo, solo le gambe sul water
+	if _censor:
+		_censor.queue_free()
+		_censor = null
+	if mode in ["nudo", "gambe"]:
+		_censor = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.55, 0.8) if mode == "nudo" else Vector2(0.5, 0.42)
+		_censor.mesh = q
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/censura.gdshader")
+		_censor.material_override = m
+		_censor.position = Vector3(0, 0.22, 0.05) if mode == "nudo" else Vector3(0, -0.05, 0.15)
+		_censor.layers = MirrorView.SIM_LAYER
+		body._hips.add_child(_censor)
+
+
+## Simbolo sopra la testa dopo un'interazione: + verde, − rosso (doppio se conta molto).
+func show_reaction(sign: int, big: bool = false) -> void:
+	if not visible:
+		return
+	var l := Label3D.new()
+	l.text = ("++" if big else "+") if sign > 0 else ("−−" if big else "−")
+	l.modulate = Color("#46e05a") if sign > 0 else Color("#ff4a3a")
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.font_size = 96
+	l.outline_size = 18
+	l.pixel_size = 0.004
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = Vector3(0, 2.45, 0)
+	l.layers = MirrorView.SIM_LAYER
+	add_child(l)
+	var tw := l.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", 3.0, 2.2)
+	tw.tween_property(l, "modulate:a", 0.0, 2.2).set_delay(0.6)
+	tw.chain().tween_callback(l.queue_free)
+
+
+## Nome da mostrare: lo skinwalker è «l'altro Enzo» / «l'altra Maria».
+func display_name() -> String:
+	if is_fake:
+		return Sim.other_name(sim_name, look)
+	return sim_name
+
+
+static func other_name(n: String, lk: Dictionary, capital: bool = false) -> String:
+	var female: bool = lk.get("sex", "uomo") != "uomo"
+	var s := ("l'altra %s" if female else "l'altro %s") % n
+	return s.substr(0, 1).to_upper() + s.substr(1) if capital else s
+
+
+## Spesa interrotta mentre la si porta: le buste restano a terra lì dove si è.
+func _drop_groceries(a: SimAction) -> void:
+	if a == null or a.adef.get("special", "") != "store_harvest" or a.has_meta("stored") or a.has_meta("dropped"):
+		return
+	a.set_meta("dropped", true)
+	var c := cell
+	if not lot.is_walkable(c):
+		var fn := lot.free_neighbors(c)
+		if not fn.is_empty():
+			c = fn[0]
+	lot.drop_groceries(c, int(a.adef.units), str(a.adef.get("produce", "spesa")))
+	if visible:
+		Game.notify("%s posa a terra le buste della spesa." % sim_name)
+
+
 func _mark_departed() -> void:
 	if npc or is_fake or Game.departed.has(sim_name):
 		return
 	Game.departed.append(sim_name)
+	Game.departed_day[sim_name] = Game.day()
 	Game.family_changed.emit()
 
 
@@ -1356,7 +1642,7 @@ func _chatter(delta: float) -> void:
 
 func serialize() -> Dictionary:
 	return {"name": sim_name, "look": SimLook.to_save(look), "needs": needs.duplicate(), "cell": [cell.x, cell.y],
-		"job": job.duplicate(), "at_work": at_work, "away_until": away_until, "leave_mood": leave_mood, "is_fake": is_fake,
+		"job": job.duplicate(), "at_work": at_work, "away_until": away_until, "base_outfit": base_outfit, "leave_mood": leave_mood, "is_fake": is_fake,
 		"sanity": sanity, "skills": skills.duplicate(), "wishes": wishes.duplicate(true), "fears": fears.duplicate(true),
 		"memories": memories.duplicate(true), "stats": stats.duplicate(), "mood_mods": mood_mods.duplicate(true),
 		"med_log": med_log.duplicate()}
@@ -1374,6 +1660,9 @@ func apply_saved(d: Dictionary) -> void:
 		job = {"career": int(j.career), "level": int(j.level), "good": int(j.good), "bad": int(j.bad)}
 	at_work = d.get("at_work", false)
 	away_until = float(d.get("away_until", -1.0))
+	base_outfit = str(d.get("base_outfit", ""))
+	if base_outfit != "":
+		set_outfit.call_deferred(base_outfit)
 	sanity = float(d.get("sanity", 100.0))
 	for k in d.get("skills", {}):
 		skills[k] = float(d.skills[k])

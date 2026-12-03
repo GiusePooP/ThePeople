@@ -22,6 +22,9 @@ var _root: Control
 var _layout: VBoxContainer
 var _clock: Label
 var _day: Label
+var _event_l: Label
+var _event_alt := ""
+var _event_alt_until := 0
 var event_title := ""          # evento paranormale in corso (vuoto se nessuno)
 var _money: Label
 var _mode_btns: Dictionary = {}
@@ -143,14 +146,22 @@ func _build_top() -> void:
 	row.add_child(spacer)
 
 	var clock_box := VBoxContainer.new()
-	clock_box.add_theme_constant_override("separation", -4)
+	clock_box.add_theme_constant_override("separation", -5)
+	clock_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_clock = Label.new()
-	_clock.add_theme_font_size_override("font_size", 22)
+	_clock.add_theme_font_size_override("font_size", 19)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_day = Label.new()
 	_day.add_theme_color_override("font_color", UiTheme.DIM)
-	_day.add_theme_font_size_override("font_size", 13)
+	_day.add_theme_font_size_override("font_size", 11)
+	_day.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_l = Label.new()
+	_event_l.add_theme_font_size_override("font_size", 11)
+	_event_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_l.material = _glitch_mat(0.0)
 	clock_box.add_child(_clock)
 	clock_box.add_child(_day)
+	clock_box.add_child(_event_l)
 	row.add_child(clock_box)
 
 	var sgroup := ButtonGroup.new()
@@ -170,6 +181,13 @@ func _build_top() -> void:
 	row.add_child(_money)
 	row.add_child(VSeparator.new())
 
+	_light_btn = _button("Luce: reale", func():
+		Game.day_light = not Game.day_light
+		_light_btn.text = Lang.t("Luce: giorno" if Game.day_light else "Luce: reale"))
+	_light_btn.tooltip_text = Lang.t("In Compra e Costruisci: vedi la casa come a mezzogiorno anche di notte")
+	_light_btn.custom_minimum_size.x = 130
+	_light_btn.visible = false
+	row.add_child(_light_btn)
 	_walls_btn = _button("Muri: tagliati", func(): walls_cycle.emit())
 	_walls_btn.tooltip_text = "Tab: tagliati / alti / bassi"
 	_walls_btn.custom_minimum_size.x = 150
@@ -259,7 +277,7 @@ func _build_live() -> Control:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	var tg := ButtonGroup.new()
-	for t in [["bisogni", "Bisogni"], ["abilita", "Abilità"], ["desideri", "Desideri e paure"], ["ricordi", "Ricordi"]]:
+	for t in [["bisogni", "Bisogni"], ["abilita", "Abilità"], ["desideri", "Desideri e paure"], ["ricordi", "Ricordi"], ["relazioni", "Relazioni"], ["lavoro", "Lavoro"]]:
 		var tb := _button(t[1], func(): _show_tab(t[0]))
 		tb.toggle_mode = true
 		tb.button_group = tg
@@ -292,6 +310,10 @@ func _build_live() -> Control:
 	mid.add_child(_pages["desideri"])
 	_pages["ricordi"] = _build_scroll_page(false)
 	mid.add_child(_pages["ricordi"])
+	_pages["relazioni"] = _build_list_page("rel")
+	mid.add_child(_pages["relazioni"])
+	_pages["lavoro"] = _build_list_page("job")
+	mid.add_child(_pages["lavoro"])
 	_show_tab(_tab)
 	row.add_child(mid)
 	row.add_child(VSeparator.new())
@@ -367,6 +389,105 @@ func _build_scroll_page(wishes: bool) -> Control:
 	return sc
 
 
+var _rel_box: VBoxContainer
+var _jobp_box: VBoxContainer
+
+
+func _build_list_page(kind: String) -> Control:
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(560, 92)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	if kind == "rel":
+		_rel_box = v
+	else:
+		_jobp_box = v
+	return sc
+
+
+## Pagina Relazioni: famiglia e vicini conosciuti, con barra dell'amicizia.
+## Chi è morto resta in lista ma grigio; chi non dà più notizie col declino è "Nessuna notizia".
+func _refresh_relations(sim: Sim) -> void:
+	var sig := str(sim.get_instance_id()) + str(Game.neighbors.map(func(e): return [e.friend, e.get("met", false), e.get("phone", false), e.get("topics", [])])) + str(Game.departed)
+	if sig == _life_sig:
+		return
+	_life_sig = sig
+	for c in _rel_box.get_children():
+		c.queue_free()
+	for m in Game.family:
+		if m.name == sim.sim_name:
+			continue
+		var dead: bool = Game.departed.has(m.name)
+		_rel_row(m.name, "Famiglia" if not dead else "† Giorno %d" % int(Game.departed_day.get(m.name, 0)), 75.0, dead, false, "")
+	var any := false
+	for e in Game.neighbors:
+		if not e.get("met", false):
+			continue
+		any = true
+		var f := float(e.friend)
+		var lab := "Ostile" if f < 10.0 else ("Conoscente" if f < 30.0 else ("Amico" if f < 70.0 else "Migliore amico"))
+		var dead: bool = e.get("dead", false)
+		var silent := not dead and Game.society() < 0.3
+		if dead:
+			lab = "†"
+		elif silent:
+			lab = "Nessuna notizia"
+		var it := Socialita.interests(e.name)
+		var known: Array = e.get("topics", [])
+		var likes: Array = it.like.filter(func(k): return known.has(k)).map(func(k): return Lang.t(Socialita.TOPICS[k]))
+		_rel_row(e.name, lab, f, dead, e.get("phone", false), (Lang.t("Gli piace: ") + ", ".join(likes)) if not likes.is_empty() else "")
+	if not any:
+		_rel_box.add_child(_small("Non conosci ancora nessun vicino: quando passano, vai a salutarli.", UiTheme.DIM))
+
+
+func _rel_row(n: String, label: String, f: float, dead: bool, phone: bool, extra: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var name_l := _small(n + ("  ☎" if phone else ""), Color("#8a8a8a") if dead else Color.WHITE)
+	name_l.custom_minimum_size.x = 150
+	name_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(name_l)
+	var b := _bar(140)
+	b.value = f
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if dead:
+		b.modulate = Color(0.5, 0.5, 0.5, 0.6)
+	row.add_child(b)
+	row.add_child(_small(label, Color("#8a8a8a") if dead else (Color("#ff8a7a") if f < 10.0 else UiTheme.GOLD)))
+	if extra != "":
+		row.add_child(_small(extra, UiTheme.DIM))
+	_rel_box.add_child(row)
+
+
+## Pagina Lavoro: carriera, promozione, orario e giorni.
+func _refresh_job_page(sim: Sim) -> void:
+	var sig := str(sim.get_instance_id()) + str(sim.job) + str(sim.skills)
+	if sig == _life_sig:
+		return
+	_life_sig = sig
+	for c in _jobp_box.get_children():
+		c.queue_free()
+	if sim.job.is_empty():
+		_jobp_box.add_child(_small("Disoccupato. Cerca lavoro col computer o sul giornale.", UiTheme.DIM))
+		return
+	var car: Dictionary = Catalog.JOBS[sim.job.career]
+	_jobp_box.add_child(_small("Carriera: %s" % car.career, UiTheme.GOLD))
+	var levels: Array = car.levels
+	for i in levels.size():
+		var mark := "▶ " if i == int(sim.job.level) else ("✓ " if i < int(sim.job.level) else "   ")
+		_jobp_box.add_child(_small("%s%s · %s al giorno" % [mark, levels[i], Game.format_money(int(car.pay[i]))], Color.WHITE if i == int(sim.job.level) else UiTheme.DIM))
+	if int(sim.job.level) < levels.size() - 1:
+		var sk: String = car.skill
+		_jobp_box.add_child(_small("Promozione: 4 giornate buone (%d/4) e %s %d (ora %d)" % [int(sim.job.good), SimLife.skill_label(sk), sim.promotion_skill_needed(), int(sim.skills.get(sk, 0.0))], Color("#9be27a")))
+	else:
+		_jobp_box.add_child(_small("Sei al massimo della carriera.", Color("#9be27a")))
+	_jobp_box.add_child(_small("Orario: 9-17 · Giorni: lunedì-venerdì · La macchina passa alle 8 circa", UiTheme.DIM))
+	_jobp_box.add_child(_small("Note negative: %d/3 (alla terza si viene licenziati)" % int(sim.job.bad), Color("#ff8a7a") if int(sim.job.bad) > 0 else UiTheme.DIM))
+
+
 func _show_tab(t: String) -> void:
 	_tab = t
 	for k in _pages:
@@ -385,6 +506,10 @@ func _small(text: String, color: Color) -> Label:
 
 func _refresh_life(sim: Sim) -> void:
 	match _tab:
+		"relazioni":
+			_refresh_relations(sim)
+		"lavoro":
+			_refresh_job_page(sim)
 		"abilita":
 			for id in _skill_bars:
 				var v: float = sim.skills.get(id, 0.0)
@@ -609,11 +734,34 @@ func show_pantry() -> void:
 
 # --- API per le modalità -----------------------------------------------------
 
+## Menù a torta. Le voci si dispongono su un'ellisse abbastanza grande da non
+## toccarsi mai né coprire il titolo; con tante voci (o voci lunghe che non ci
+## stanno) diventa una colonna ordinata accanto al punto cliccato. Resta sempre
+## dentro lo schermo e sopra al pannello in basso.
 func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 	close_pie()
 	_pie_cb = cb
 	var vp := _root.get_viewport_rect().size
-	var center := Vector2(clampf(pos.x, 170, vp.x - 170), clampf(pos.y, 130, vp.y - 130))
+	var bottom_limit := vp.y - 260.0      # pannello in basso
+	var n := labels.size()
+	var empty := n == 0
+	if empty:
+		labels = ["Nessuna azione"]
+		n = 1
+	var btns: Array = []
+	for i in n:
+		var b := _button(_wrap_label(Lang.t(str(labels[i]))), func():
+			close_pie()
+			if _pie_cb.is_valid():
+				_pie_cb.call(i))
+		b.disabled = empty
+		var txt := str(labels[i])
+		if txt.ends_with(")") and txt.contains("(serve"):
+			b.modulate = Color(1, 1, 1, 0.55)   # voce non disponibile: grigia, col motivo
+		b.add_theme_stylebox_override("normal", UiTheme.box(UiTheme.BUTTON, Color.WHITE, 22, 2, 9))
+		_pie.add_child(b)
+		b.reset_size()
+		btns.append(b)
 	var t := PanelContainer.new()
 	t.add_theme_stylebox_override("panel", UiTheme.box(Color.WHITE, UiTheme.EDGE, 16, 2, 5))
 	var tl := Label.new()
@@ -622,25 +770,75 @@ func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 	t.add_child(tl)
 	_pie.add_child(t)
 	t.reset_size()
+	var maxw := 0.0
+	var maxh := 0.0
+	for b in btns:
+		maxw = maxf(maxw, b.size.x)
+		maxh = maxf(maxh, b.size.y)
+	if n > 6:
+		_pie_column(pos, t, btns, vp, bottom_limit)
+		_pie.visible = true
+		return
+	# ellisse: abbastanza larga per le voci più lunghe, abbastanza alta per non sovrapporle
+	var rx := maxf(maxw * 0.5 + t.size.x * 0.5 + 18.0, 90.0)
+	var ry := maxf(maxh * (1.2 + n * 0.25), 70.0)
+	if n <= 2:
+		ry = maxh + 24.0
+	var cx := clampf(pos.x, rx + maxw * 0.5 + 10.0, vp.x - rx - maxw * 0.5 - 10.0)
+	var cy := clampf(pos.y, ry + maxh + 10.0, bottom_limit - ry - maxh)
+	var center := Vector2(cx, cy)
 	t.position = center - t.size * 0.5
-	var n := labels.size()
-	if n == 0:
-		labels = ["Nessuna azione"]
-		n = 1
-	var radius := 70.0 if n <= 2 else 95.0 + n * 4.0
+	# le voci lunghe a destra e a sinistra, le corte in alto e in basso
+	var order: Array = range(n)
+	var angles: Array = []
 	for i in n:
-		var ang := -PI * 0.5 + TAU * i / n
-		var b := _button(labels[i], func():
-			close_pie()
-			if _pie_cb.is_valid():
-				_pie_cb.call(i))
-		if title != "" and labels[0] == "Nessuna azione":
-			b.disabled = true
-		b.add_theme_stylebox_override("normal", UiTheme.box(UiTheme.BUTTON, Color.WHITE, 22, 2, 9))
-		_pie.add_child(b)
-		b.reset_size()
-		b.position = center + Vector2(cos(ang), sin(ang)) * radius - b.size * 0.5
+		angles.append(-PI * 0.5 + TAU * i / n)
+	order.sort_custom(func(a, b): return btns[a].size.x > btns[b].size.x)
+	var slots: Array = range(n)
+	slots.sort_custom(func(a, b): return absf(cos(angles[a])) > absf(cos(angles[b])))
+	for k in n:
+		var b: Button = btns[order[k]]
+		var ang: float = angles[slots[k]]
+		b.position = center + Vector2(cos(ang) * rx, sin(ang) * ry) - b.size * 0.5
+	# controllo finale: se due voci si toccano, colonna
+	for i in n:
+		for j in range(i + 1, n):
+			if Rect2(btns[i].position, btns[i].size).grow(2).intersects(Rect2(btns[j].position, btns[j].size)):
+				_pie_column(pos, t, btns, vp, bottom_limit)
+				_pie.visible = true
+				return
 	_pie.visible = true
+
+
+func _pie_column(pos: Vector2, t: Control, btns: Array, vp: Vector2, bottom_limit: float) -> void:
+	var w := t.size.x
+	var h := t.size.y + 6.0
+	for b in btns:
+		w = maxf(w, b.size.x)
+		h += b.size.y + 4.0
+	var x := pos.x + 24.0
+	if x + w > vp.x - 10.0:
+		x = pos.x - 24.0 - w
+	var y := clampf(pos.y - h * 0.5, 70.0, maxf(70.0, bottom_limit - h))
+	t.position = Vector2(x, y)
+	y += t.size.y + 6.0
+	for b in btns:
+		b.custom_minimum_size.x = w
+		b.size.x = w
+		b.position = Vector2(x, y)
+		y += b.size.y + 4.0
+
+
+## Testi molto lunghi su due righe.
+func _wrap_label(t: String) -> String:
+	if t.length() <= 28 or t.contains("\n"):
+		return t
+	var mid := t.length() / 2
+	var best := -1
+	for i in t.length():
+		if t[i] == " " and (best < 0 or absi(i - mid) < absi(best - mid)):
+			best = i
+	return t if best < 0 else t.substr(0, best) + "\n" + t.substr(best + 1)
 
 
 func show_game_over(title: String, sub: String) -> void:
@@ -694,14 +892,28 @@ func set_walls_button(mode: String) -> void:
 
 func refresh() -> void:
 	_clock.text = Lang.t(Game.clock_text())
+	_day.text = Lang.t("Giorno %d · %s" % [Game.day() + 1, Game.DAY_NAMES[Game.day() % 7]])
+	var now := Time.get_ticks_msec()
 	if event_title != "":
-		_day.text = Lang.t("● " + event_title)
-		_day.add_theme_color_override("font_color", Color("#ff5a4a") if Time.get_ticks_msec() % 1400 < 900 else Color("#a33a30"))
+		# niente nome dell'evento: solo un segnale vago
+		var txt := "Qualcosa non va."
+		var sim: Sim = Game.selected_sim
+		if sim and is_instance_valid(sim) and sim.sanity < 40.0:
+			if now > _event_alt_until and randf() < 0.004:
+				_event_alt = ["Non sei solo.", "Non guardare fuori.", "Resta in casa."].pick_random()
+				_event_alt_until = now + 900
+			if now < _event_alt_until:
+				txt = _event_alt
+		_event_l.text = Lang.t(txt)
+		var k := 0.5 + 0.5 * sin(now / 400.0)
+		_event_l.add_theme_color_override("font_color", Color("#a32a24").lerp(Color("#ff4a3a"), k))
+		(_event_l.material as ShaderMaterial).set_shader_parameter("strength", 0.9 if now % 3000 < 160 else 0.05)
+	elif Game.auto_ultra and Game.speed > 0:
+		_event_l.text = Lang.t("Ultra automatica sospesa (>>> per riattivarla)") if Game.ultra_off else Lang.t("Ultra automatica >>>>")
+		_event_l.add_theme_color_override("font_color", UiTheme.DIM)
+		(_event_l.material as ShaderMaterial).set_shader_parameter("strength", 0.0)
 	else:
-		_day.text = Lang.t("Giorno %d · %s" % [Game.day() + 1, Game.DAY_NAMES[Game.day() % 7]])
-		if Game.auto_ultra and Game.speed > 0:
-			_day.text = Lang.t("Ultra automatica >>>>")
-		_day.add_theme_color_override("font_color", UiTheme.DIM)
+		_event_l.text = ""
 	_money.text = Game.format_money(Game.money)
 	_money.add_theme_color_override("font_color", UiTheme.GOLD if Game.money >= 0 else Color("#ff8a7a"))
 	for i in _speed_btns.size():
@@ -887,7 +1099,12 @@ func _set_bar(b: ProgressBar, v: float) -> void:
 
 # --- interni -----------------------------------------------------------------
 
+var _light_btn: Button
+
+
 func _on_mode(m: String) -> void:
+	if _light_btn:
+		_light_btn.visible = m in ["buy", "build"]
 	_live_box.visible = m == "live"
 	_buy_box.visible = m == "buy"
 	_build_box.visible = m == "build"

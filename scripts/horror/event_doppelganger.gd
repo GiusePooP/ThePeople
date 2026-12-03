@@ -27,6 +27,8 @@ var fake: Sim = null
 var copied: String = ""
 var victim_name: String = ""
 var phase := "outside"           # outside -> inside -> leaving
+var _sneaked := false
+var _stared: Array = []
 var door: Array = []
 var angry_until := 0.0
 var _rt := 0.0
@@ -72,6 +74,9 @@ func start(resume_until: float = -1.0) -> void:
 			copied = who.sim_name
 			look = who.look
 	victim_name = copied
+	for s in alive_sims():
+		if s.sim_name == copied:
+			SimLife.remember(s, "Ha visto %s per la prima volta. Aveva la sua faccia." % Sim.other_name(copied, look), false)
 	var spawn_cell: Vector2i = door[0]
 	if mode == "ritorno":
 		spawn_cell = Lot.STOP_CELL
@@ -88,6 +93,7 @@ func start(resume_until: float = -1.0) -> void:
 	for k in fake.needs:
 		fake.needs[k] = randf_range(40.0, 80.0)
 	fake.set_meta("doppelganger", true)
+	fake.invited = mode != "bussa"     # dalla porta entra solo se qualcuno gli apre
 	var now := Game.minutes
 	if mode == "bussa":
 		var dawn := floorf(now / 1440.0) * 1440.0 + KNOCK_UNTIL_HOUR * 60.0
@@ -102,11 +108,20 @@ func start(resume_until: float = -1.0) -> void:
 		ends_at = resume_until if resume_until > 0.0 else now + randf_range(STAY_MIN, STAY_MAX)
 		if mode == "ritorno":
 			fake.speak("home", 8.0, true)
-			Game.notify("%s è tornato. È in mezzo al prato, sorride. Non sbatte le palpebre. Non è lui." % copied)
+			Game.notify("%s è di nuovo qui. È in mezzo al prato, sorride. Non sbatte le palpebre." % other(true))
 		else:
 			Audio.sfx("sting_1", -2.0, 0.7)
 			Audio.sfx("respiro", 2.0)
 			Game.notify("Il riflesso di %s ha smesso di muovere la bocca insieme a lui. Poi è uscito dallo specchio. Ora in casa ci sono due %s." % [copied, copied])
+			var vm := _victim()
+			if vm:
+				SimLife.remember(vm, "Il suo riflesso è uscito dallo specchio.", false)
+
+
+## Come lo chiama il gioco: «l'altro Enzo», «l'altra Maria».
+func other(capital: bool = false) -> String:
+	var lk: Dictionary = fake.look if fake and is_instance_valid(fake) else {}
+	return Sim.other_name(copied, lk, capital)
 
 
 ## Il tetto massimo di durata per il regista: questo evento dura giorni.
@@ -128,17 +143,37 @@ func tick(dm: float) -> void:
 		return
 	if Game.minutes >= ends_at:
 		if phase == "outside":
-			_leave("All'alba %s non c'è più. Sul vialetto restano impronte di piedi nudi, troppo lunghe." % copied)
+			# di rado, con la mente fragile, la mattina lo si trova già in casa
+			var v := _victim()
+			if v and v.sanity < 40.0 and randf() < 0.15 and not _sneaked:
+				_sneaked = true
+				fake.teleport(door[1])
+				fake.invited = true
+				_enter_house()
+				ends_at = Game.minutes + randf_range(STAY_MIN, STAY_MAX)
+				Game.notify("La mattina %s è in cucina. Nessuno sa come abbia fatto a entrare." % other())
+				for s in alive_sims():
+					SimLife.remember(s, "La mattina %s era già in casa. Nessuno gli aveva aperto." % other(), false)
+				return
+			_leave("All'alba %s non c'è più. Sul vialetto restano impronte di piedi nudi, troppo lunghe." % other())
 		else:
-			_leave("%s esce dalla porta d'ingresso senza voltarsi. Cammina in mezzo alla strada finché non sparisce. Speriamo per sempre." % copied)
+			_leave("%s esce dalla porta d'ingresso senza voltarsi. Cammina in mezzo alla strada finché non sparisce. Speriamo per sempre." % other(true))
+			for s in alive_sims():
+				SimLife.remember(s, "%s non c'è più. Nessuno sa dove sia finito." % other(true), true)
 		return
+	# la fase segue sempre la posizione vera
+	if phase == "outside" and lot.is_indoor(fake.cell):
+		_enter_house()
 	var angry := Game.minutes < angry_until
 	# chi è nella stessa stanza perde la ragione
 	var room: int = lot.room_of(fake.cell) if lot.is_indoor(fake.cell) else -1
 	for s in alive_sims():
 		var same: bool = room >= 0 and lot.is_indoor(s.cell) and lot.room_of(s.cell) == room
 		if same or s.position.distance_to(fake.position) < 2.0:
-			s.lose_sanity((0.16 if angry else 0.08) * dm, "è impazzito: non sopportava più di vivere con la cosa che aveva la faccia di %s." % copied)
+			s.lose_sanity((0.16 if angry else 0.08) * dm, "è impazzito: non sopportava più di vivere con %s." % other())
+			if same and not _stared.has(s.sim_name) and s.sim_name != copied:
+				_stared.append(s.sim_name)
+				SimLife.remember(s, "%s lo fissava dalla sua stanza." % other(true), false)
 	match phase:
 		"outside":
 			if Game.minutes >= _next_window:
@@ -187,7 +222,7 @@ func _pester(angry: bool) -> void:
 		if r < 0.75 or angry:
 			_mock(v, angry)
 		else:
-			Game.notify("%s segue %s per casa, a due passi di distanza. Si ferma quando si ferma lui." % [copied, v.sim_name])
+			Game.notify("%s segue %s per casa, a due passi di distanza. Si ferma quando si ferma lui." % [other(true), v.sim_name])
 			v.lose_sanity(3.0, "")
 
 
@@ -203,8 +238,8 @@ func _make_mess(angry: bool) -> void:
 	if Cucina.fresh_units() > 0 and randf() < 0.6:
 		var eaten := Cucina.take(randi_range(2, 5) * (2 if angry else 1))
 		if eaten > 0:
-			Game.notify("Il frigo è aperto. %s ha mangiato %d porzioni con le mani, in piedi, al buio." % [copied, eaten])
-	Game.notify("%s ha rovesciato qualcosa per terra e ha lasciato il piatto sporco in giro. Sorride." % copied if not angry else "%s sta mettendo a soqquadro la casa." % copied)
+			Game.notify("Il frigo è aperto. %s ha mangiato %d porzioni con le mani, in piedi, al buio." % [other(true), eaten])
+	Game.notify("%s ha rovesciato qualcosa per terra e ha lasciato il piatto sporco in giro. Sorride." % other(true) if not angry else "%s sta mettendo a soqquadro la casa." % other(true))
 
 
 func _mock(v: Sim, angry: bool) -> void:
@@ -215,7 +250,7 @@ func _mock(v: Sim, angry: bool) -> void:
 	v.add_mood(-12.0 * k, 120.0)
 	v.lose_sanity(4.0 * k, "è impazzito sentendo la propria voce prenderlo in giro.")
 	fake.speak("fake", 4.0)
-	Game.notify("%s ripete tutto quello che dice %s, con la sua stessa voce, ma un attimo prima di lui." % [copied, v.sim_name])
+	Game.notify("%s ripete tutto quello che dice %s, con la sua stessa voce, ma un attimo prima di lui." % [other(true), v.sim_name])
 
 
 # --- interazioni dei Sim ---------------------------------------------------------
@@ -228,7 +263,9 @@ func let_in(by: Sim) -> void:
 	by.lose_sanity(10.0, "")
 	_enter_house()
 	ends_at = Game.minutes + randf_range(STAY_MIN, STAY_MAX)
-	Game.notify("%s apre la porta. Fuori c'è %s, che entra senza dire niente. Il vero %s è ancora in casa." % [by.sim_name, copied, copied])
+	fake.invited = true
+	Game.notify("%s apre la porta. Fuori c'è %s, che entra senza dire niente. Il vero %s è ancora in casa." % [by.sim_name, other(), copied])
+	SimLife.remember(by, "Ha aperto la porta a qualcuno che aveva la faccia di %s." % copied, false)
 
 
 ## Prova a uccidere lo skinwalker: servono abilità alte, altrimenti si infuria.
@@ -240,13 +277,13 @@ func try_kill(by: Sim) -> void:
 		if by.skills.get(k, 0.0) < KILL_NEED[k]:
 			missing.append("%s %d" % [SimLife.skill_label(k), KILL_NEED[k]])
 	if missing.is_empty():
-		by.lose_sanity(10.0, "è morto di terrore lottando con la cosa.")
+		by.lose_sanity(10.0, "è morto di terrore lottando con %s." % other())
 		if by.dead:
 			return
-		SimLife.remember(by, "Ha ucciso lo skinwalker che aveva la faccia di %s." % copied, true)
+		SimLife.remember(by, "Ha ucciso %s." % other(), true)
 		Audio.sfx("urlo", 0.0, 0.6)
 		director.scare_player()
-		Game.notify("%s affronta la cosa con la faccia di %s. È una lotta lunga e orribile. Alla fine, sul pavimento, resta solo una pelle vuota." % [by.sim_name, copied])
+		Game.notify("%s affronta %s. È una lotta lunga e orribile. Alla fine, sul pavimento, resta solo una pelle vuota." % [by.sim_name, other()])
 		fake.vanish()
 		over = true
 		return
@@ -257,13 +294,14 @@ func try_kill(by: Sim) -> void:
 	by.needs.energia = maxf(0.0, by.needs.energia - 15.0)
 	by.scare(fake.global_position, 1.0, "no")
 	Audio.sfx("urlo", -4.0, 0.8)
-	Game.notify("%s prova ad aggredire la cosa, ma non è abbastanza forte né abbastanza furbo. Lo skinwalker si infuria. (Servono: %s.)" % [by.sim_name, ", ".join(missing)])
+	Game.notify("%s prova ad aggredire %s, ma non è abbastanza forte né abbastanza furbo. %s si infuria. (Servono: %s.)" % [by.sim_name, other(), other(true), ", ".join(missing)])
+	SimLife.remember(by, "Ha provato ad affrontare %s. Ha perso." % other(), false)
 
 
 ## Compatibilità: "Caccia via" non basta con uno skinwalker.
 func banish(by: Sim, target: Sim) -> void:
 	if target == fake:
-		Game.notify("%s urla alla cosa di andarsene. Lei ride, con la voce di %s." % [by.sim_name, copied])
+		Game.notify("%s urla a %s di andarsene. Ride, con la voce di %s." % [by.sim_name, other(), copied])
 		by.lose_sanity(5.0, "")
 
 

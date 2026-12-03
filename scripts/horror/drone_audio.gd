@@ -12,6 +12,7 @@ var _phase_b := 0.0
 var _phase_c := 0.0
 var _noise := 0.0
 var _sting: float = 0.0
+var _sting_noise := 0.0
 var _playback: AudioStreamGeneratorPlayback
 
 
@@ -20,7 +21,8 @@ func _ready() -> void:
 	gen.mix_rate = RATE
 	gen.buffer_length = 0.25
 	stream = gen
-	volume_db = -6.0
+	volume_db = -8.0
+	bus = "Effetti"        # segue il volume degli effetti
 	play()
 	_playback = get_stream_playback() as AudioStreamGeneratorPlayback
 
@@ -45,8 +47,10 @@ func _process(_delta: float) -> void:
 		var hiss := _noise * 0.12 * _vol
 		var s := (drone + hiss) * _vol
 		if _sting > 0.0:
-			s += randf_range(-1.0, 1.0) * _sting * 0.5
-			s += sin(TAU * _phase_a * 9.0) * _sting * 0.3
-			_sting = maxf(0.0, _sting - 1.0 / (RATE * 0.9))
+			# scarica breve: fruscio smorzato e un colpo grave, non più un muro di statica
+			_sting_noise = lerpf(_sting_noise, randf_range(-1.0, 1.0), 0.25)
+			s += _sting_noise * _sting * _sting * 0.12
+			s += sin(TAU * _phase_a * 3.0) * _sting * 0.22
+			_sting = maxf(0.0, _sting - 1.0 / (RATE * 0.7))
 		s = clampf(s, -1.0, 1.0)
 		_playback.push_frame(Vector2(s, s))

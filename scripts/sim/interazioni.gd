@@ -130,7 +130,7 @@ static func tv_seat_action(lot: Lot, tv: Furniture, sim: Sim, auto: bool = false
 	var sa := seat_adef(seat)
 	var ad := {"id": "tv_seduto", "label": "Guarda la TV seduto", "dur": 120.0,
 		"fx": {"divertimento": 0.8, "comfort": 0.9}, "use": "on", "pose": "sit_tv",
-		"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO), "voice": "tv", "voice_rate": 0.3}
+		"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO), "voice": "tv", "voice_rate": 0.3, "continuous": true}
 	var a := SimAction.use(seat, ad, auto)
 	a.label = "Guarda la TV dal %s" % seat.def.name.to_lower()
 	a.extra = tv
@@ -174,12 +174,14 @@ static func check_mail(sim: Sim) -> void:
 static func bills_total() -> int:
 	var tot := 0
 	for b in Game.bills:
-		tot += int(b.amount)
+		tot += Quartiere.bill_due(b)
 	return tot
 
 
 static func pay_bills(sim: Sim) -> void:
-	var tot := bills_total()
+	var tot := 0
+	for b in Game.bills:
+		tot += Quartiere.bill_due(b)
 	if tot <= 0:
 		Game.notify("Non ci sono bollette da pagare.")
 		return
@@ -187,3 +189,5 @@ static func pay_bills(sim: Sim) -> void:
 		return
 	Game.bills.clear()
 	Game.notify("%s ha pagato le bollette: %s." % [sim.sim_name, Game.format_money(tot)])
+	if Game.quartiere:
+		Game.quartiere._stop_debt_ring()

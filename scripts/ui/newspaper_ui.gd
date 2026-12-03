@@ -90,6 +90,7 @@ const HOROSCOPE := [
 var _panel: PanelContainer
 var _body: VBoxContainer
 var _prev_speed := 1
+var _stain: TextureRect
 
 
 func _ready() -> void:
@@ -114,12 +115,17 @@ func _ready() -> void:
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_panel.custom_minimum_size = Vector2(860, 600)
-	_panel.rotation = -0.012
+	_panel.custom_minimum_size = Vector2(880, 0)    # l'altezza si adatta al contenuto
 	add_child(_panel)
+	_stain = TextureRect.new()
+	_stain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stain.stretch_mode = TextureRect.STRETCH_SCALE
+	_stain.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_panel.add_child(_stain)
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 6)
 	_panel.add_child(_body)
+	_panel.move_child(_stain, 0)
 	visible = false
 
 
@@ -132,6 +138,10 @@ func open_for(sim, director) -> void:
 	_prev_speed = Game.speed if Game.speed > 0 else 1
 	Game.set_speed(0)
 	visible = true
+	_panel.reset_size()
+	await get_tree().process_frame
+	_panel.reset_size()
+	_panel.position = (_panel.get_viewport_rect().size - _panel.size) * 0.5
 	_panel.pivot_offset = _panel.size * 0.5
 	_panel.scale = Vector2(0.92, 0.92)
 	var tw := _panel.create_tween()
@@ -154,20 +164,32 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- contenuto ---------------------------------------------------------------
 
+const FILLER := [
+	"I testimoni raccontano versioni diverse, ma tutti concordano su un dettaglio: è successo di notte.",
+	"La redazione ha provato a contattare le autorità, che hanno promesso di richiamare.",
+	"Chi sa qualcosa è pregato di scrivere al giornale. Le lettere anonime vengono lette lo stesso.",
+	"In paese non si parla d'altro, soprattutto a bassa voce.",
+	"Il bar della piazza ha già inventato un panino in onore della notizia.",
+]
+
+
 func _fill(sim, director) -> void:
 	for c in _body.get_children():
 		c.queue_free()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Game.day() * 7919 + 13
+	var soc := Game.society()
+	_paper_look(soc, rng)
 	var day_name: String = Game.DAY_NAMES[Game.day() % 7]
-	_text("LA GAZZETTA DEL POPOLO", 40, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_text("Notizie dal quartiere  ·  Giorno %d, %s  ·  Prezzo: 1 simoleon" % [Game.day() + 1, day_name], 13, FADED, HORIZONTAL_ALIGNMENT_CENTER)
+	# testata
+	_text("LA GAZZETTA DEL POPOLO", 42, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_rule(3)
+	_text("Notizie dal quartiere   ·   Anno I, numero %d   ·   Giorno %d, %s   ·   Prezzo: 1 simoleon" % [Game.day() + 1, Game.day() + 1, day_name], 12, FADED, HORIZONTAL_ALIGNMENT_CENTER)
+	_rule(1)
 	# notizia principale: l'ultimo evento, se recente; altrimenti una stranezza
 	var main: Array
 	var last: String = director.last_event if director else ""
 	var recent: bool = director != null and last != "" and Game.minutes - director.last_event_at < 3.5 * 1440.0
-	var soc := Game.society()
 	if soc < 0.8 and rng.randf() < 0.75:
 		var k := clampi(int((1.0 - soc) * DECLINE.size()), 0, DECLINE.size() - 1)
 		main = DECLINE[mini(k, DECLINE.size() - 1)]
@@ -175,18 +197,24 @@ func _fill(sim, director) -> void:
 		main = EVENT_NEWS[last][rng.randi() % EVENT_NEWS[last].size()]
 	else:
 		main = WEIRD[rng.randi() % WEIRD.size()]
-	_text(main[0], 26, INK)
-	_text(main[1], 15, INK)
+	_text(main[0], 28, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(main[1], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, null, true)
+	_text(FILLER[rng.randi() % FILLER.size()] + " " + FILLER[(rng.randi() + 2) % FILLER.size()], 13, INK, HORIZONTAL_ALIGNMENT_LEFT)
 	_rule(1)
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 22)
+	cols.add_theme_constant_override("separation", 12)
 	_body.add_child(cols)
 	var left := _col(cols)
+	_vline(cols)
 	var mid := _col(cols)
+	_vline(cols)
 	var right := _col(cols)
-	# colonna sinistra: due notizie brevi
+	# colonna sinistra: notizie brevi (e a volte una "foto")
+	if rng.randf() < 0.6:
+		_photo(left, rng, soc)
 	var used := [main[0]]
-	for i in 2:
+	var shorts := 2 if soc > 0.4 else 1
+	for i in shorts:
 		var w: Array = WEIRD[rng.randi() % WEIRD.size()]
 		if used.has(w[0]):
 			continue
@@ -194,59 +222,133 @@ func _fill(sim, director) -> void:
 		_text(w[0], 15, INK, HORIZONTAL_ALIGNMENT_LEFT, left)
 		_text(w[1], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, left)
 	# colonna centrale: annunci e lavoro
-	_text("PICCOLI ANNUNCI", 15, INK, HORIZONTAL_ALIGNMENT_LEFT, mid)
+	_heading("Piccoli annunci", mid)
 	var dread: float = director.dread if director else 0.0
-	for i in 3:
-		var pool: Array = CREEPY_ADS if dread > 35.0 and rng.randf() < 0.35 else ADS
+	for i in (3 if soc > 0.4 else 2):
+		var pool: Array = CREEPY_ADS if (dread > 35.0 or soc < 0.5) and rng.randf() < 0.4 else ADS
 		_text("· " + pool[rng.randi() % pool.size()], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, mid)
-	_text("OFFERTE DI LAVORO", 15, INK, HORIZONTAL_ALIGNMENT_LEFT, mid)
-	for j in 2:
-		var job: Dictionary = Catalog.JOBS[(Game.day() + j) % Catalog.JOBS.size()]
-		_text("· %s: cercasi %s, %s al giorno. Serve: %s." % [job.career, job.levels[0].to_lower(), Game.format_money(job.pay[0]), SimLife.skill_label(job.skill)], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, mid)
-	_text("(Raccogli il giornale e scegli «Cerca lavoro».)", 11, FADED, HORIZONTAL_ALIGNMENT_LEFT, mid)
+	if soc > 0.3:
+		_heading("Offerte di lavoro", mid)
+		for j in 2:
+			var job: Dictionary = Catalog.JOBS[(Game.day() + j) % Catalog.JOBS.size()]
+			_text("· %s: cercasi %s, %s al giorno. Serve: %s." % [job.career, job.levels[0].to_lower(), Game.format_money(job.pay[0]), SimLife.skill_label(job.skill)], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, mid)
+		_text("(Raccogli il giornale e scegli «Cerca lavoro».)", 11, FADED, HORIZONTAL_ALIGNMENT_LEFT, mid)
 	# colonna destra: oroscopo, meteo, necrologi
-	_text("OROSCOPO", 15, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
+	_heading("Oroscopo", right)
 	for i in 2:
 		_text(HOROSCOPE[rng.randi() % HOROSCOPE.size()], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
-	_text("METEO", 15, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
-	var meteo := ["Sereno. Stanotte cielo limpido: ottimo per guardare le stelle (ma da lontano).",
-		"Nuvoloso, con schiarite. Possibili cali di corrente in serata.",
-		"Nebbia al mattino. Visibilità ridotta: contate i vostri familiari prima di uscire.",
-		"Sole tutto il giorno. Nessuna anomalia prevista. Per ora."]
-	_text(meteo[0 if dread < 20.0 else rng.randi() % meteo.size()], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
-	var graves: Array = []
+	_heading("Meteo", right)
+	_text(Meteo.forecast_text() if Game.weather else "Sereno.", 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
+	var dead: Array = []
 	if sim and sim.lot:
 		for f in sim.lot.furniture:
 			if f.def_id == "lapide" and f.label_text != "":
-				graves.append(f.label_text.replace("R.I.P.\n", ""))
-	if not graves.is_empty():
-		_text("NECROLOGI", 15, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
-		for g in graves:
-			_text("Ci ha lasciati %s. La famiglia ringrazia. Qualcuno, di notte, lo chiama ancora per nome." % g, 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
+				dead.append(f.label_text.replace("R.I.P.\n", ""))
+	for e in Game.neighbors:
+		if e.get("dead", false):
+			dead.append(e.name)
+	# col declino i necrologi si allungano: anche gente che nessuno conosceva
+	var strangers := int((1.0 - soc) * 6.0)
+	var names := ["Ines Caputo", "Mario Fanelli", "la famiglia Russo, tutta", "Don Peppino", "il signor Cosimo", "Rita De Luca", "un bambino senza nome"]
+	for i in strangers:
+		dead.append(names[(rng.randi() + i) % names.size()])
+	if not dead.is_empty():
+		_heading("Necrologi", right)
+		for g in dead:
+			_text("† %s. La famiglia ringrazia. Qualcuno, di notte, lo chiama ancora per nome." % g if dead.size() < 4 else "† %s." % g, 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
 	_rule(1)
 	_text("Clicca fuori dalla pagina o premi Esc per chiudere.", 11, FADED, HORIZONTAL_ALIGNMENT_CENTER)
 
 
+## Carta: più gialla e macchiata col declino.
+func _paper_look(soc: float, rng: RandomNumberGenerator) -> void:
+	var st: StyleBoxFlat = _panel.get_theme_stylebox("panel")
+	st.bg_color = PAPER.lerp(Color("#d9c99a"), (1.0 - soc) * 0.7)
+	var img := Image.create(110, 80, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var n := 4 + int((1.0 - soc) * 14.0)
+	for k in n:
+		var c := Vector2(rng.randf_range(0, 110), rng.randf_range(0, 80))
+		var r := rng.randf_range(2.0, 6.0 + (1.0 - soc) * 8.0)
+		var col := Color("#8a6a3a") if rng.randf() < 0.8 else Color("#5a2a1a")
+		for y in range(int(c.y - r), int(c.y + r) + 1):
+			for x in range(int(c.x - r), int(c.x + r) + 1):
+				if x >= 0 and y >= 0 and x < 110 and y < 80 and Vector2(x, y).distance_to(c) < r * rng.randf_range(0.7, 1.0):
+					img.set_pixel(x, y, Color(col, 0.08 + (1.0 - soc) * 0.1))
+	_stain.texture = ImageTexture.create_from_image(img)
+
+
+func _heading(t: String, parent: Control) -> void:
+	_text(t.to_upper(), 14, INK, HORIZONTAL_ALIGNMENT_LEFT, parent)
+	var r := ColorRect.new()
+	r.color = INK
+	r.custom_minimum_size = Vector2(0, 1)
+	parent.add_child(r)
+
+
+func _vline(parent: Control) -> void:
+	var r := ColorRect.new()
+	r.color = Color(INK, 0.6)
+	r.custom_minimum_size = Vector2(1, 0)
+	parent.add_child(r)
+
+
+## "Foto" in bianco e nero a pixel: una casa del quartiere, a volte con qualcuno sullo sfondo.
+func _photo(parent: Control, rng: RandomNumberGenerator, soc: float) -> void:
+	var w := 64
+	var h := 40
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var g := 0.75 - float(y) / h * 0.3 + rng.randf_range(-0.06, 0.06)
+			img.set_pixel(x, y, Color(g, g, g))
+	var hx := rng.randi_range(8, 30)
+	for y in range(18, h):
+		for x in range(hx, hx + 24):
+			img.set_pixel(x, y, Color(0.3, 0.3, 0.3) if not ((x - hx) % 7 < 3 and y > 22 and y < 30) else Color(0.85, 0.85, 0.8))
+	for k in 12:
+		for x in range(hx - 2 + k, hx + 26 - k):
+			img.set_pixel(clampi(x, 0, w - 1), 18 - k, Color(0.2, 0.2, 0.2))
+	if soc < 0.8 or rng.randf() < 0.3:
+		var fx := rng.randi_range(44, 58)
+		for y in range(20, 34):
+			img.set_pixel(fx, y, Color(0.05, 0.05, 0.05))
+			img.set_pixel(fx + 1, y, Color(0.05, 0.05, 0.05))
+		for y in range(16, 20):
+			for x in range(fx - 1, fx + 3):
+				img.set_pixel(x, y, Color(0.05, 0.05, 0.05))
+	var tr := TextureRect.new()
+	tr.texture = ImageTexture.create_from_image(img)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.custom_minimum_size = Vector2(250, 150)
+	parent.add_child(tr)
+	_text("Il quartiere visto dalla collina. (Foto della redazione)", 10, FADED, HORIZONTAL_ALIGNMENT_LEFT, parent, true)
+
+
 func _col(parent: Control) -> VBoxContainer:
 	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = 260
+	v.custom_minimum_size.x = 268
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 4)
 	parent.add_child(v)
 	return v
 
 
-func _text(t: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, parent: Control = null) -> void:
+func _text(t: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, parent: Control = null, italic := false) -> void:
 	var l := Label.new()
 	l.text = Lang.t(t)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = align
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	l.custom_minimum_size.x = 240 if parent else 800
+	l.custom_minimum_size.x = 240 if parent else 820
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Georgia", "Times New Roman", "DejaVu Serif", "Liberation Serif", "Noto Serif", "serif"])
-	f.font_weight = 700 if size >= 15 else 400
+	f.font_weight = 700 if size >= 14 and not italic else 400
+	f.font_italic = italic
 	l.add_theme_font_override("font", f)
 	(parent if parent else _body).add_child(l)
 
@@ -254,5 +356,5 @@ func _text(t: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEF
 func _rule(thick: int) -> void:
 	var r := ColorRect.new()
 	r.color = INK
-	r.custom_minimum_size = Vector2(800, thick)
+	r.custom_minimum_size = Vector2(820, thick)
 	_body.add_child(r)

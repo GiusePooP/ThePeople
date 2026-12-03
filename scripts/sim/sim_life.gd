@@ -53,15 +53,20 @@ static func skill_label(id: String) -> String:
 
 
 ## Fa crescere un'abilità; restituisce true se ha superato un livello intero.
+const SKILL_SPEED := 0.354
+
+
 static func train(sim, id: String, amount: float) -> bool:
 	if not sim.skills.has(id):
 		return false
 	var before: float = sim.skills[id]
 	if before >= MAX_SKILL:
 		return false
-	var after := minf(MAX_SKILL, before + amount / (1.0 + before * 0.25))
+	# ritmo: con un'attività tipica (skill_rate 0.02) servono ~50 ore da 0 a 10,
+	# il primo punto in 2-3 ore, l'ultimo in quasi 8
+	var after := minf(MAX_SKILL, before + amount * SKILL_SPEED / (1.0 + before * 0.25))
 	sim.skills[id] = after
-	if int(after) > int(before):
+	if int(after) > int(before) and not sim.is_fake and not sim.npc:
 		var lvl := int(after)
 		Game.notify("%s ha raggiunto il livello %d di %s." % [sim.sim_name, lvl, skill_label(id)])
 		remember(sim, "Livello %d di %s." % [lvl, skill_label(id)], true)
@@ -71,6 +76,8 @@ static func train(sim, id: String, amount: float) -> bool:
 
 
 static func remember(sim, text: String, good: bool) -> void:
+	if sim.is_fake:
+		return
 	sim.memories.push_front({"d": Game.day() + 1, "t": text, "g": good})
 	if sim.memories.size() > MAX_MEMORIES:
 		sim.memories.resize(MAX_MEMORIES)
@@ -149,6 +156,9 @@ static func check(sim) -> void:
 
 
 static func _wish_done(sim, w: Dictionary) -> void:
+	if sim.is_fake or sim.npc:
+		sim.wishes.erase(w)
+		return
 	sim.wishes.erase(w)
 	sim.add_mood(25.0, 8.0 * 60.0)
 	sim.sanity = minf(100.0, sim.sanity + 10.0)
@@ -159,6 +169,9 @@ static func _wish_done(sim, w: Dictionary) -> void:
 
 
 static func _fear_done(sim, f: Dictionary) -> void:
+	if sim.is_fake or sim.npc:
+		sim.fears.erase(f)
+		return
 	sim.fears.erase(f)
 	sim.add_mood(-25.0, 8.0 * 60.0)
 	sim.lose_sanity(8.0, "")

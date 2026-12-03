@@ -86,6 +86,7 @@ func _process(delta: float) -> void:
 	if not _playing():
 		return
 	_pause_stare(delta)
+	_pause_flash(delta)
 	if Game.speed == 0:
 		return
 	_rt += delta
@@ -93,15 +94,6 @@ func _process(delta: float) -> void:
 		return
 	_rt = 0.0
 	var dread := _dread()
-	# un fotogramma di qualcosa che non c'è
-	var event_on: bool = Game.director != null and Game.director.active != null
-	var p := 0.00025 + Game.day() * 0.00006
-	if event_on:
-		p *= 6.0
-	if _min_sanity() < 35.0:
-		p *= 4.0
-	if randf() < p:
-		flash()
 	# notifiche di nessuno
 	if randf() < 0.0003 + dread * 0.0012:
 		ghost_note()
@@ -171,6 +163,28 @@ func is_staring() -> bool:
 
 # --- un fotogramma -----------------------------------------------------------
 
+## Il lampo compare solo col menù di pausa aperto: un fotogramma (o due) di
+## un'altra immagine, al posto del menù. Raro all'inizio, più spesso col tempo.
+var _pf_t := 0.0
+
+
+func _pause_flash(delta: float) -> void:
+	if not main.pause_menu.visible or main.pause_menu._from_title:
+		return
+	_pf_t += delta
+	if _pf_t < 1.0:
+		return
+	_pf_t = 0.0
+	var event_on: bool = Game.director != null and Game.director.active != null
+	var p := 0.004 + Game.day() * 0.0012
+	if event_on:
+		p *= 3.0
+	if _min_sanity() < 35.0:
+		p *= 3.0
+	if randf() < p:
+		flash("", randf_range(0.04, 0.09))
+
+
 func flash(kind: String = "", secs: float = 0.05) -> void:
 	if kind == "":
 		var last: String = Game.director.last_event if Game.director else ""
@@ -188,32 +202,42 @@ func _draw_flash() -> void:
 	var vs := _overlay.size
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Time.get_ticks_msec()
+	# sfondo diverso: rosso scurissimo, righe di scansione, rumore, vignetta
+	_overlay.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.07, 0.0, 0.01, 1.0))
+	for y in range(0, int(vs.y), 3):
+		_overlay.draw_rect(Rect2(0, y, vs.x, 1), Color(0.25, 0.02, 0.03, 0.35 + rng.randf() * 0.2))
+	for i in 260:
+		var p := Vector2(rng.randf() * vs.x, rng.randf() * vs.y)
+		_overlay.draw_rect(Rect2(p, Vector2(rng.randf_range(2, 9), 2)), Color(0.9, 0.85, 0.8, rng.randf_range(0.05, 0.3)))
+	for k in 6:
+		_overlay.draw_circle(vs * 0.5, vs.length() * (0.75 - k * 0.04), Color(0, 0, 0, 0.0), false, 40.0)
 	match _flash_kind:
 		"figures":
-			for i in rng.randi_range(3, 7):
-				var x := rng.randf_range(0.05, 0.95) * vs.x
-				var h := rng.randf_range(0.35, 0.75) * vs.y
-				_figure(Vector2(x, vs.y * 0.95), h, Color(0, 0, 0, 0.92))
+			# una folla nera vicinissima, con gli occhi bianchi; una in primo piano
+			for i in rng.randi_range(5, 9):
+				var x := rng.randf_range(0.03, 0.97) * vs.x
+				var h := rng.randf_range(0.45, 0.8) * vs.y
+				_figure(Vector2(x, vs.y * 1.02), h, Color(0, 0, 0, 1), false, true)
+			_figure(Vector2(vs.x * rng.randf_range(0.4, 0.6), vs.y * 1.35), vs.y * 1.6, Color(0, 0, 0, 1), false, true)
 		"haunting":
-			var c := Vector2(vs.x * rng.randf_range(0.3, 0.7), vs.y * 0.55)
-			var h := vs.y * 0.8
+			var c := Vector2(vs.x * rng.randf_range(0.35, 0.65), vs.y * 0.55)
+			var h := vs.y * 1.1
 			var pts := PackedVector2Array()
 			for i in 24:
 				var a := PI + PI * i / 23.0
 				pts.append(c + Vector2(cos(a) * h * 0.22, sin(a) * h * 0.25 - h * 0.25))
 			for i in 9:
 				pts.append(c + Vector2(h * 0.22 - i * h * 0.055, h * 0.45 + (0.05 if i % 2 else -0.03) * h))
-			_overlay.draw_colored_polygon(pts, Color(0.78, 0.8, 0.84, 0.82))
-			# occhi lunghi che colano, bocca spalancata in verticale
+			_overlay.draw_colored_polygon(pts, Color(0.78, 0.8, 0.84, 0.92))
 			for ex in [-0.07, 0.07]:
 				_overlay.draw_colored_polygon(_oval(c + Vector2(ex * h, -h * 0.29), h * 0.03, h * 0.07), Color(0, 0, 0, 0.95))
 				_overlay.draw_line(c + Vector2(ex * h, -h * 0.25), c + Vector2(ex * h * 1.1, -h * 0.12), Color(0, 0, 0, 0.8), 3.0)
 			_overlay.draw_colored_polygon(_oval(c + Vector2(0, -h * 0.1), h * 0.04, h * 0.12), Color(0.02, 0, 0, 0.95))
 		"alien_invasion":
-			var c := Vector2(vs.x * rng.randf_range(0.35, 0.65), vs.y * 0.5)
-			var h := vs.y * 0.9
-			_overlay.draw_rect(Rect2(c.x - h * 0.06, c.y - h * 0.1, h * 0.12, h * 0.55), Color(0.45, 0.47, 0.5, 0.9))
-			_overlay.draw_circle(c + Vector2(0, -h * 0.25), h * 0.17, Color(0.55, 0.57, 0.6, 0.92))
+			var c := Vector2(vs.x * rng.randf_range(0.35, 0.65), vs.y * 0.55)
+			var h := vs.y * 1.3
+			_overlay.draw_rect(Rect2(c.x - h * 0.06, c.y - h * 0.1, h * 0.12, h * 0.55), Color(0.45, 0.47, 0.5, 0.95))
+			_overlay.draw_circle(c + Vector2(0, -h * 0.25), h * 0.17, Color(0.55, 0.57, 0.6, 0.96))
 			for ex in [-1.0, 1.0]:
 				var e := PackedVector2Array()
 				for i in 12:
@@ -221,12 +245,14 @@ func _draw_flash() -> void:
 					e.append(c + Vector2(ex * h * 0.075, -h * 0.26) + Vector2(cos(a) * h * 0.06, sin(a) * h * 0.03).rotated(ex * 0.45))
 				_overlay.draw_colored_polygon(e, Color(0, 0, 0, 1))
 		"mezzanotte":
-			var c := Vector2(vs.x * rng.randf_range(0.35, 0.65), vs.y)
-			var h := vs.y * 1.05
-			_figure(c, h, Color(0.02, 0.02, 0.03, 0.95), true)
-			for ex in [-0.025, 0.025]:
-				_overlay.draw_circle(c + Vector2(ex * h, -h * 0.83), h * 0.008, Color(1, 0.95, 0.8, 1))
-			_overlay.draw_line(c + Vector2(-h * 0.045, -h * 0.78), c + Vector2(h * 0.045, -h * 0.78), Color(0.9, 0.9, 0.85, 1), 3.0)
+			var c := Vector2(vs.x * rng.randf_range(0.35, 0.65), vs.y * 1.2)
+			var h := vs.y * 1.5
+			_figure(c, h, Color(0.02, 0.02, 0.03, 1.0), true, true)
+			_overlay.draw_line(c + Vector2(-h * 0.045, -h * 0.78), c + Vector2(h * 0.045, -h * 0.78), Color(0.9, 0.9, 0.85, 1), 4.0)
+	# una scritta che non dovrebbe esserci
+	if rng.randf() < 0.35:
+		var words := ["TI VEDO", "NON SPEGNERE", "RESTA", "SIAMO QUI", "GIRATI"]
+		_overlay.draw_string(ThemeDB.fallback_font, Vector2(vs.x * rng.randf_range(0.1, 0.6), vs.y * rng.randf_range(0.2, 0.8)), words.pick_random(), HORIZONTAL_ALIGNMENT_LEFT, -1, 64, Color(0.85, 0.8, 0.75, 0.9))
 
 
 func _oval(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
@@ -238,7 +264,7 @@ func _oval(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
 
 
 ## Sagoma nera: testa, spalle, corpo lungo. Col cilindro, se serve.
-func _figure(foot: Vector2, h: float, col: Color, hat: bool = false) -> void:
+func _figure(foot: Vector2, h: float, col: Color, hat: bool = false, eyes: bool = false) -> void:
 	var w := h * 0.17
 	var body := PackedVector2Array([
 		foot + Vector2(-w * 0.35, 0), foot + Vector2(-w * 0.5, -h * 0.55), foot + Vector2(-w * 0.62, -h * 0.72),
@@ -249,6 +275,12 @@ func _figure(foot: Vector2, h: float, col: Color, hat: bool = false) -> void:
 	if hat:
 		_overlay.draw_rect(Rect2(foot.x - w * 0.55, foot.y - h * 0.9, w * 1.1, h * 0.012), col)
 		_overlay.draw_rect(Rect2(foot.x - w * 0.3, foot.y - h * 1.03, w * 0.6, h * 0.13), col)
+	# braccia troppo lunghe, fino alle ginocchia
+	for side in [-1.0, 1.0]:
+		_overlay.draw_line(foot + Vector2(side * w * 0.55, -h * 0.72), foot + Vector2(side * w * 0.8, -h * 0.18), col, w * 0.14)
+	if eyes:
+		for ex in [-0.12, 0.12]:
+			_overlay.draw_circle(foot + Vector2(ex * w, -h * 0.85), w * 0.045, Color(1, 1, 1, 1))
 
 
 # --- notifiche di nessuno ---------------------------------------------------------
@@ -363,7 +395,10 @@ func emergency_broadcast() -> void:
 	Game.notify("SEGNALE DI EMERGENZA. Questo non è un test. Restate in casa. Chiudete porte e finestre. Non rispondete a chi bussa.")
 	Game.notify("Fuori, uno alla volta, i lampioni si spengono. Non si riaccenderanno più.")
 	var tw := create_tween()
-	for l in _street:
+	var order := _street.duplicate()
+	# dai più lontani verso casa
+	order.sort_custom(func(a, b): return absf(a.node.position.x - Lot.SIZE.x * 0.5) > absf(b.node.position.x - Lot.SIZE.x * 0.5))
+	for l in order:
 		tw.tween_interval(1.4)
 		tw.tween_callback(func(): _set_lamp(l, false))
 
@@ -371,9 +406,14 @@ func emergency_broadcast() -> void:
 # --- lampioni ------------------------------------------------------------------
 
 func _build_street_lamps() -> void:
-	for x in [2.5, 8.5, 15.5, 21.5]:
+	# pochi lampioni lungo tutta la strada, alternati sui due marciapiedi
+	var i := 0
+	for x in range(-38, 64, 14):
+		var far := i % 2 == 1
+		i += 1
 		var n := Node3D.new()
-		n.position = Vector3(x, 0, Lot.SIZE.y + 1.25)
+		n.position = Vector3(x + 0.5, 0, Lot.SIZE.y + (6.0 if far else 1.0))
+		n.rotation.y = PI if far else 0.0
 		add_child(n)
 		var pole := MeshInstance3D.new()
 		pole.mesh = HorrorEntity.cyl(0.05, 0.07, 3.2, 8)
@@ -413,7 +453,8 @@ func _set_lamp(l: Dictionary, on: bool) -> void:
 
 
 func _update_street(hour: int) -> void:
-	var on := (hour >= 19 or hour < 6) and not Game.emergency_done
+	var st: Array = Meteo.sun_times()
+	var on := (hour >= int(st[1]) - 1 or hour < int(st[0])) and not Game.emergency_done
 	for l in _street:
 		_set_lamp(l, on)
 

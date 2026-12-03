@@ -172,8 +172,8 @@ func _hover_line(key: String) -> void:
 		_voice = AudioStreamPlayer.new()
 		_voice.bus = "Voci"
 		add_child(_voice)
-	_voice.stream = Lingua.stream_for(ph)
-	_voice.pitch_scale = 0.85
+	_voice.stream = Lingua.stream_for(ph, false, Lingua.is_female(sim.look))
+	_voice.pitch_scale = Lingua.voice_pitch(sim.look, sim.sim_name) * 0.92
 	_voice.volume_db = -4.0
 	_voice.play()
 

@@ -75,8 +75,8 @@ func set_tool(t: String, p: int = 0) -> void:
 		"wall": "Trascina lungo la griglia per costruire un muro (%s al metro)" % Game.format_money(Catalog.WALL_PRICE),
 		"door": "Clic su uno spigolo per mettere una porta (%s)" % Game.format_money(Catalog.DOOR_PRICE),
 		"window": "Clic su uno spigolo per mettere una finestra (%s)" % Game.format_money(Catalog.WINDOW_PRICE),
-		"floor": "Trascina per stendere il pavimento" if p >= 0 else "Trascina per togliere il pavimento",
-		"paint": "Clic su un muro per dipingerlo",
+		"floor": ("Trascina per stendere il pavimento" if p >= 0 else "Trascina per togliere il pavimento") + " · Shift: tutta la stanza",
+		"paint": "Clic su un muro per dipingerne il lato · Shift: tutta la stanza",
 		"demolish": "Clic su un muro per abbatterlo · trascina un rettangolo per demolire muri e pavimenti",
 	}
 	hud.set_hint(hints.get(t, ""))
@@ -102,6 +102,10 @@ func handle_input(event: InputEvent) -> bool:
 			if tool == "paint":
 				_paint(event.position)
 				return true
+			if tool == "floor" and event.shift_pressed and gp != null:
+				_fill_floor(Lot.cell_at(gp))
+				_preview_fill(Lot.cell_at(gp))
+				return true
 			if tool == "demolish":
 				var hit := camera.pick(event.position, Lot.LAYER_WALLS)
 				if not hit.is_empty() and hit.collider.has_meta("edge"):
@@ -122,10 +126,29 @@ func handle_input(event: InputEvent) -> bool:
 			if gp != null:
 				_commit(gp)
 		return true
+	if event is InputEventMouseMotion and tool == "paint":
+		_preview_paint(event.position)
+		return false
+	if event is InputEventKey and event.keycode == KEY_SHIFT and tool in ["paint", "floor"] and not _dragging:
+		var mp := get_viewport().get_mouse_position()
+		if tool == "paint":
+			_preview_paint(mp)
+		else:
+			var g2 = camera.ground_point(mp)
+			if g2 != null and event.pressed:
+				_preview_fill(Lot.cell_at(g2))
+			else:
+				_clear_preview()
+		return false
 	if event is InputEventMouseMotion:
 		var gp = camera.ground_point(event.position)
 		if gp == null:
 			return false
+		if tool == "floor" and not _dragging and event.shift_pressed:
+			_preview_fill(Lot.cell_at(gp))
+			return false
+		elif tool == "floor" and not _dragging:
+			_clear_preview()
 		if _dragging:
 			_update_preview(gp)
 		elif tool in ["door", "window"]:
@@ -234,14 +257,114 @@ func _place_opening(e: Vector3i) -> void:
 		history.push(snap)
 
 
-func _paint(pos: Vector2) -> void:
+## Lato del muro sotto il mouse: [spigolo, lato] oppure [].
+func _wall_side_at(pos: Vector2) -> Array:
 	var hit := camera.pick(pos, Lot.LAYER_WALLS)
 	if hit.is_empty() or not hit.collider.has_meta("edge"):
-		return
+		return []
 	var e: Vector3i = hit.collider.get_meta("edge")
-	if lot.walls.has(e) and lot.walls[e].color != param:
-		history.push(history.snapshot())
-		lot.paint_wall(e, param)
+	if not lot.walls.has(e):
+		return []
+	var c := Lot.cell_at(hit.position + hit.normal * 0.2)
+	return [e, 0 if Lot.edge_cells(e)[0] == c else 1, c]
+
+
+## Muri da dipingere: il lato cliccato, oppure (con Shift) tutti i lati della stanza.
+func _paint_targets(pos: Vector2) -> Array:
+	var ws := _wall_side_at(pos)
+	if ws.is_empty():
+		return []
+	if Input.is_key_pressed(KEY_SHIFT):
+		return lot.room_wall_sides(ws[2])
+	return [[ws[0], ws[1]]]
+
+
+func _paint(pos: Vector2) -> void:
+	var targets := _paint_targets(pos).filter(func(t): return lot.wall_side_color(t[0], t[1]) != param)
+	if targets.is_empty():
+		return
+	history.push(history.snapshot())
+	lot.paint_walls(targets, param)
+	_preview_paint(pos)
+
+
+func _preview_paint(pos: Vector2) -> void:
+	_clear_preview()
+	var targets := _paint_targets(pos)
+	var col: Color = Catalog.WALL_COLORS[clampi(param, 0, Catalog.WALL_COLORS.size() - 1)]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(col, 0.85)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for t in targets:
+		var e: Vector3i = t[0]
+		var h := lot.wall_height(e)
+		var mi := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(1.0, h, 0.02)
+		mi.mesh = b
+		mi.material_override = m
+		var off := (Lot.WALL_T * 0.5 + 0.02) * (1.0 if t[1] == 1 else -1.0)
+		mi.position = (Vector3(e.x + 0.5, h * 0.5, e.y + off) if e.z == 0 else Vector3(e.x + off, h * 0.5, e.y + 0.5))
+		mi.rotation.y = 0.0 if e.z == 0 else PI * 0.5
+		_preview.add_child(mi)
+	if targets.size() > 1:
+		hud.set_hint("Shift: tutti i muri della stanza da questo lato (%d)" % targets.size())
+	else:
+		hud.set_hint("Clic su un muro per dipingerne il lato · Shift: tutta la stanza")
+
+
+## Pavimento con Shift: tutta la stanza sotto il mouse (all'aperto, al massimo 120 celle).
+func _fill_cells(c: Vector2i) -> Array:
+	if not Lot.in_bounds(c):
+		return []
+	var cells := lot.room_cells(lot.room_of(c))
+	if cells.size() > 120:
+		return []
+	return cells
+
+
+func _fill_floor(c: Vector2i) -> void:
+	var cells := _fill_cells(c)
+	if cells.is_empty():
+		Game.notify("Questa zona è troppo grande da riempire: chiudila con dei muri o trascina un rettangolo.")
+		return
+	var snap := history.snapshot()
+	if param < 0:
+		lot.set_floors(cells, -1)
+		history.push(snap)
+		return
+	var todo: Array = cells.filter(func(x): return lot.floors.get(x, -1) != param)
+	if todo.is_empty():
+		return
+	if Game.spend(todo.size() * int(Catalog.FLOORS[param].price)):
+		lot.set_floors(todo, param)
+		history.push(snap)
+
+
+func _preview_fill(c: Vector2i) -> void:
+	_clear_preview()
+	var cells := _fill_cells(c)
+	var col: Color = Catalog.FLOORS[param].a if param >= 0 else Color(1, 0.4, 0.3)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(col, 0.75)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for x in cells:
+		var mi := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.96, 0.02, 0.96)
+		mi.mesh = b
+		mi.material_override = m
+		mi.position = Lot.cell_center(x) + Vector3(0, 0.05, 0)
+		_preview.add_child(mi)
+	if cells.is_empty():
+		hud.set_hint("Zona troppo grande da riempire")
+	elif param >= 0:
+		var todo := cells.filter(func(x): return lot.floors.get(x, -1) != param)
+		hud.set_hint("Shift: riempi la stanza · %d celle · %s" % [cells.size(), Game.format_money(todo.size() * int(Catalog.FLOORS[param].price))])
+	else:
+		hud.set_hint("Shift: togli il pavimento della stanza (%d celle)" % cells.size())
 
 
 # --- anteprima ---------------------------------------------------------------

@@ -32,6 +32,7 @@ func _ready() -> void:
 		rev.wet = 0.12
 		rev.dry = 1.0
 		AudioServer.add_bus_effect(vi, rev)
+	_timbre_buses()
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Musica"
 	add_child(_music)
@@ -43,6 +44,40 @@ func _ready() -> void:
 		p.bus = "Effetti"
 		add_child(p)
 		_pool.append(p)
+
+
+## Timbri delle voci: roca (un filo di distorsione, meno acuti), nasale
+## (picco sulle frequenze medie), dolce (acuti smussati). Mandano tutti su "Voci".
+func _timbre_buses() -> void:
+	for spec in [["Voci_roca", "roca"], ["Voci_nasale", "nasale"], ["Voci_dolce", "dolce"]]:
+		if AudioServer.get_bus_index(spec[0]) != -1:
+			continue
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, spec[0])
+		AudioServer.set_bus_send(i, "Voci")
+		match spec[1]:
+			"roca":
+				var d := AudioEffectDistortion.new()
+				d.mode = AudioEffectDistortion.MODE_OVERDRIVE
+				d.drive = 0.25
+				d.post_gain = -3.0
+				AudioServer.add_bus_effect(i, d)
+				var lp := AudioEffectLowPassFilter.new()
+				lp.cutoff_hz = 3200.0
+				AudioServer.add_bus_effect(i, lp)
+			"nasale":
+				var bp := AudioEffectBandPassFilter.new()
+				bp.cutoff_hz = 1400.0
+				bp.resonance = 0.65
+				AudioServer.add_bus_effect(i, bp)
+				var amp := AudioEffectAmplify.new()
+				amp.volume_db = 4.0
+				AudioServer.add_bus_effect(i, amp)
+			"dolce":
+				var lp2 := AudioEffectLowPassFilter.new()
+				lp2.cutoff_hz = 2400.0
+				AudioServer.add_bus_effect(i, lp2)
 
 
 ## Col declino del mondo la musica di Compra e Costruisci si guasta: rallenta,

@@ -20,6 +20,8 @@ static func choose(sim: Sim) -> void:
 				continue
 			if ad.has("food_cost") and Cucina.fresh_units() < int(ad.food_cost):
 				continue
+			if ad.has("min_need") and ad.min_need.keys().any(func(k): return float(sim.needs.get(k, 100.0)) < float(ad.min_need[k])):
+				continue
 			if ad.get("expand", "") == "meal" and Cucina.fresh_units() < int(Cucina.COST.get(ad.get("chain", ""), 1)):
 				continue
 			if ad.has("expand") and ad.expand != "meal":

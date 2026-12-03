@@ -31,6 +31,7 @@ const BOUNDS_MAX := Vector3(30, 0, 28)
 func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 42.0
+	cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_IDLE_STEP
 	cam.near = 0.1
 	cam.far = 300.0
 	add_child(cam)

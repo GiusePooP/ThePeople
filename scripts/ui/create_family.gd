@@ -417,7 +417,7 @@ func _intro() -> void:
 	if ph.is_empty():
 		return
 	_phrase.text = "%s\n(%s)" % [ph.pop, Lang.t(ph.ita)]
-	_voice.stream = Lingua.stream_for(ph)
+	_voice.stream = Lingua.stream_for(ph, false, Lingua.is_female(_look()))
 	_voice.pitch_scale = Lingua.voice_pitch(_look(), members[current].name)
 	_voice.play()
 

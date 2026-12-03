@@ -272,7 +272,7 @@ func _midnight_chime(day: int) -> void:
 
 
 func _survived(id: String) -> void:
-	var names := {"eternal_night": "Notte eterna", "alien_invasion": "Invasione aliena", "haunting": "Casa infestata", "doppelganger": "Lo skinwalker", "mezzanotte": "Il Signor Mezzanotte"}
+	var names := {"eternal_night": "Notte eterna", "alien_invasion": "Invasione aliena", "haunting": "Casa infestata", "doppelganger": "L'altro", "mezzanotte": "Il Signor Mezzanotte"}
 	for s in Game.sims:
 		if not s.dead and not s.is_fake and not s.npc:
 			SimLife.bump(s, "eventi")
@@ -452,6 +452,7 @@ func spawn_npc(n: String, look: Dictionary, c: Vector2i) -> Sim:
 	var s := Sim.new()
 	s.name = "PNG_" + n
 	s.npc = true
+	s.invited = false        # da fuori non entra in casa finché non lo si invita
 	get_parent().add_child(s)
 	s.setup(n, look, lot, c)
 	return s

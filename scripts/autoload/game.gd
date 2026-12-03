@@ -43,10 +43,17 @@ var bills: Array = []               # [{"amount": int, "day": int}] bollette da 
 var pantry: Array = []              # frigo: [{"t": tipo, "q": porzioni, "exp": minuto di scadenza, "rot": bool}]
 var deliveries: Array = []          # spese ordinate: minuto di consegna
 var family: Array = []              # la famiglia della foto: [{"name", "look" (salvato)}]
-var departed: Array = []            # chi non c'è più: nomi
+var departed: Array = []
+var departed_day: Dictionary = {}    # nome -> giorno della morte            # chi non c'è più: nomi
 var emergency_done: bool = false    # il segnale d'emergenza è andato in onda (lampioni spenti)
 var inquietudini = null
+var weather = null                  # Meteo (stagioni e tempo)
+var deep_thefts: int = 0            # furti subiti navigando nel deep web
+var day_light: bool = false        # Compra/Costruisci: luce di mezzogiorno anche di notte
 var auto_ultra: bool = false
+## Il giocatore ha scelto una velocità mentre l'ultra automatica era attiva
+## (es. il Sim è al lavoro): la si rispetta finché la situazione non cambia.
+var ultra_off: bool = false
 var game_over: bool = false
 ## Vicini di casa: [{"name", "seed", "friend" 0..100, "works", "met"}].
 var neighbors: Array = []
@@ -111,7 +118,9 @@ func reset() -> void:
 	pantry.clear()
 	deliveries.clear()
 	family.clear()
+	deep_thefts = 0
 	departed.clear()
+	departed_day.clear()
 	emergency_done = false
 	game_over = false
 	money_changed.emit(money)
@@ -141,7 +150,7 @@ func clock_text() -> String:
 func game_delta(real_delta: float) -> float:
 	if mode != "live":
 		return 0.0   # come nel gioco originale, Compra e Costruisci fermano il tempo
-	if speed > 0 and auto_ultra:
+	if speed > 0 and auto_ultra and not ultra_off:
 		return real_delta * AUTO_ULTRA
 	return real_delta * SPEEDS[speed]
 
@@ -153,6 +162,13 @@ func advance(dm: float) -> void:
 	var after := int(minutes / 60.0)
 	for h in range(before + 1, after + 1):
 		hour_passed.emit(int(h / 24.0), h % 24)
+
+
+## Velocità scelta dal giocatore (tasti o pulsanti): interrompe anche l'ultra automatica.
+func user_speed(s: int) -> void:
+	if auto_ultra:
+		ultra_off = s != 3   # ">>>" la riattiva, le altre la sospendono
+	set_speed(s)
 
 
 func set_speed(s: int) -> void:
@@ -224,12 +240,16 @@ func spend(amount: int) -> bool:
 		return false
 	money -= amount
 	money_changed.emit(money)
+	if amount > 0:
+		Audio.sfx("cassa", -6.0, randf_range(0.97, 1.03))   # ogni pagamento: registratore di cassa
 	return true
 
 
 func earn(amount: int) -> void:
 	money += amount
 	money_changed.emit(money)
+	if amount > 0:
+		Audio.sfx("moneta", -10.0, randf_range(0.97, 1.05))
 
 
 func charge(amount: int) -> void:

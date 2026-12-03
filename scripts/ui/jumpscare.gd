@@ -194,7 +194,7 @@ func play() -> void:
 	_black.color.a = 1.0
 	_red.color.a = 0.0
 	_box.modulate.a = 1.0
-	Audio.sfx("jumpscare", 4.0, randf_range(0.95, 1.05))
+	Audio.sfx("jumpscare", 0.0, randf_range(0.95, 1.05))
 
 
 func _process(delta: float) -> void:

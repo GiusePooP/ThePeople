@@ -215,6 +215,14 @@ func _tick_ufo(dm: float) -> void:
 	_set_beam(true)
 	if not _target.is_stunned():
 		_target.stun(ABDUCT_TIME + 5.0)
+	# si può scappare: chi è forte (e lucido) si divincola dal raggio
+	var esc := (0.015 + float(_target.skills.get("fisico", 0.0)) * 0.006) * clampf(_target.sanity / 100.0 + 0.3, 0.3, 1.3)
+	if _target.abduct > 0.1 and randf() < esc * dm:
+		var t := _target
+		Game.notify("%s si divincola dal raggio e ricade sull'erba!" % t.sim_name)
+		rescue(t)
+		t.lose_sanity(6.0, "")
+		return
 	_target.abduct += dm / ABDUCT_TIME
 	_target.body.set_pose("float")
 	_target.position.y = _target.abduct * (UFO_HEIGHT - 2.5)
@@ -287,8 +295,20 @@ func finish() -> void:
 	# chi è stato rapito: torna (scosso), non torna più, oppure torna "qualcosa"
 	var fake_sent := false
 	for a in abducted:
+		# di solito si torna; raramente (5%, di più con la mente a pezzi) no
+		var san := float(a.sim.get("sanity", 60.0)) if a.sim is Dictionary else 60.0
+		var lost := 0.05 + clampf((50.0 - san) / 50.0, 0.0, 1.0) * 0.12
 		var r := randf()
-		if r < 0.45:
+		if r < lost:
+			director.memorial(a.name)
+			Game.notify("%s non è mai tornato. Il cielo è vuoto." % a.name)
+		elif r < lost + 0.1 and not fake_sent:
+			# torna qualcuno con la sua faccia: diventa l'evento "Il Sim sbagliato"
+			fake_sent = true
+			director.memorial(a.name)
+			director.followup_data = {"name": a.name, "look": a.look}
+			set_meta("followup", "doppelganger")
+		else:
 			var s: Sim = director.respawn_sim(a.name, a.look, Lot.STOP_CELL)
 			s.apply_saved(a.sim)
 			s.teleport(Lot.STOP_CELL)
@@ -298,12 +318,3 @@ func finish() -> void:
 			s.speak("stunned", 60.0)
 			SimLife.remember(s, "Rapito dagli alieni. Non ricorda niente.", false)
 			Game.notify("All'alba %s è tornato, in mezzo al prato. Ha un segno sul collo e non ricorda niente." % a.name)
-		elif r < 0.75 or fake_sent:
-			director.memorial(a.name)
-			Game.notify("%s non è mai tornato. Il cielo è vuoto." % a.name)
-		else:
-			# torna qualcuno con la sua faccia: diventa l'evento "Il Sim sbagliato"
-			fake_sent = true
-			director.memorial(a.name)
-			director.followup_data = {"name": a.name, "look": a.look}
-			set_meta("followup", "doppelganger")

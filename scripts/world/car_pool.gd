@@ -3,10 +3,10 @@ extends Node3D
 ## Il pulmino del lavoro: arriva alle 8:00 nei giorni feriali, aspetta fino alle 9:00
 ## i Sim alla fermata, li riporta a casa alle 17:00.
 
-const ROAD_Z := Lot.SIZE.y + 3.0
+const ROAD_Z := Lot.SIZE.y + 2.4      # corsia vicina alla casa (verso sinistra)
 const SPEED := 14.0      # metri per minuto di gioco
-const START_X := -18.0
-const END_X := 44.0
+const START_X := Lot.SIZE.x + 22.0
+const END_X := -22.0
 
 var state: String = "idle"   # idle, arriving, waiting, leaving, returning, dropping
 var _target_x: float = Lot.STOP_CELL.x + 0.5
@@ -15,9 +15,24 @@ var _wait_until: float = 0.0
 var _wheels: Array[MeshInstance3D] = []
 
 
+var _engine: AudioStreamPlayer3D
+var _honked := 0.0
+var _honk2 := false
+
+
 func _ready() -> void:
 	_build()
+	rotation.y = PI
 	visible = false
+
+
+func heading() -> float:
+	return -1.0
+
+
+## Il clacson: due colpi quando arriva, un altro dopo un po' se nessuno esce.
+func honk() -> void:
+	Audio.sfx_at(self, global_position + Vector3(0, 1.0, 0), "clacson", 2.0)
 
 
 func morning() -> void:
@@ -30,6 +45,7 @@ func morning() -> void:
 	position = Vector3(START_X, 0, ROAD_Z)
 	visible = true
 	state = "arriving"
+	_engine.play()
 	_wait_until = Game.minutes + 75.0
 
 
@@ -40,6 +56,7 @@ func evening() -> void:
 	position = Vector3(START_X, 0, ROAD_Z)
 	visible = true
 	state = "returning"
+	_engine.play()
 
 
 func tick(dm: float) -> void:
@@ -48,14 +65,21 @@ func tick(dm: float) -> void:
 			position.x = move_toward(position.x, _target_x, SPEED * dm)
 			_spin(dm)
 			if is_equal_approx(position.x, _target_x):
+				honk()
+				_honked = Game.minutes
+				_honk2 = false
 				if state == "arriving":
 					state = "waiting"
+					Game.notify("La macchina per il lavoro è qui fuori.")
 				else:
 					for s in _passengers:
 						s.come_home()
 					_passengers.clear()
 					state = "leaving"
 		"waiting":
+			if not _honk2 and Game.minutes - _honked > 15.0 and Game.sims.any(func(s): return s.is_busy_with_work()):
+				_honk2 = true
+				honk()
 			for s in Game.sims:
 				if s.is_waiting_for_car():
 					s.board_car()
@@ -71,11 +95,14 @@ func tick(dm: float) -> void:
 			if is_equal_approx(position.x, END_X):
 				state = "idle"
 				visible = false
+				_engine.stop()
 
 
 func reset() -> void:
 	state = "idle"
 	visible = false
+	if _engine:
+		_engine.stop()
 	_passengers.clear()
 
 
@@ -84,11 +111,22 @@ func _workers() -> Array:
 
 
 func _spin(dm: float) -> void:
-	for w in _wheels:
-		w.rotate_object_local(Vector3.UP, -SPEED * dm / 0.35)
+	Veicoli.spin(_body, SPEED * dm)
+	if _engine:
+		_engine.pitch_scale = 0.9 if state == "waiting" else 1.0
+
+
+var _body: Node3D
 
 
 func _build() -> void:
+	_body = Veicoli.build("pulmino", Color("#f2c230"), false)
+	add_child(_body)
+	_engine = Veicoli.engine(_body, 0.9, 0.0)
+	_engine.stop()
+
+
+func _build_old() -> void:
 	var yellow := Color("#f2c230")
 	_box(Vector3(4.2, 0.9, 1.9), Vector3(0, 0.75, 0), yellow)
 	_box(Vector3(3.0, 0.75, 1.8), Vector3(-0.3, 1.55, 0), yellow)

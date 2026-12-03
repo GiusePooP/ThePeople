@@ -7,6 +7,7 @@ extends RefCounted
 
 const DATA_PATH := "res://data/lingua.json"
 const VOICE_DIR := "res://assets/audio/voce/%s_%s.wav"
+const VOICE_DIR_F := "res://assets/audio/voce_f/%s_%s.wav"
 const RATE := 22050
 
 static var _data: Dictionary = {}
@@ -49,7 +50,7 @@ static func display(ph: Dictionary, reverse: bool = false) -> String:
 	return " ".join(out)
 
 
-static func stream_for(ph: Dictionary, reverse: bool = false) -> AudioStreamWAV:
+static func stream_for(ph: Dictionary, reverse: bool = false, female: bool = false) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	var tokens: PackedStringArray = str(ph.get("pop", "")).split(" ", false)
 	for tok in tokens:
@@ -67,7 +68,7 @@ static func stream_for(ph: Dictionary, reverse: bool = false) -> AudioStreamWAV:
 				t = tone
 			elif syl.size() > 1 and i == 0:
 				t = ["f", "r"].pick_random() if randf() < 0.3 else "f"
-			bytes.append_array(_syllable(syl[i], t))
+			bytes.append_array(_syllable(syl[i], t, female))
 		var pause := 0.06
 		if tok.ends_with("..."):
 			pause = 0.32
@@ -89,20 +90,30 @@ static func stream_for(ph: Dictionary, reverse: bool = false) -> AudioStreamWAV:
 static func voice_pitch(look: Dictionary, name: String) -> float:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name)
-	var p := 0.8 if look.get("sex", "uomo") == "uomo" else 1.27
-	p += rng.randf_range(-0.06, 0.06)
+	# i due banchi (maschile e femminile) hanno già l'altezza giusta: qui solo piccole
+	# variazioni, così la velocità del parlato resta la stessa per tutti
+	var p := 1.0 + rng.randf_range(-0.06, 0.06)
 	match look.get("trait", "normale"):
 		"coraggioso":
-			p -= 0.05
+			p -= 0.04
 		"fifone":
-			p += 0.07
+			p += 0.05
 	return p
 
 
-static func _syllable(s: String, tone: String) -> PackedByteArray:
-	var key := "%s_%s" % [s, tone]
+static func is_female(look: Dictionary) -> bool:
+	return look.get("sex", "uomo") != "uomo"
+
+
+## Timbro personale stabile: "" normale, "roca", "nasale", "dolce" (bus audio dedicati).
+static func voice_bus(name: String) -> String:
+	return ["Voci", "Voci_roca", "Voci_nasale", "Voci_dolce"][absi(hash(name + "timbro")) % 4]
+
+
+static func _syllable(s: String, tone: String, female: bool = false) -> PackedByteArray:
+	var key := "%s_%s_%s" % [s, tone, female]
 	if not _pcm.has(key):
-		var path := VOICE_DIR % [s, tone]
+		var path := (VOICE_DIR_F if female else VOICE_DIR) % [s, tone]
 		var st = load(path) if ResourceLoader.exists(path) else null
 		_pcm[key] = st.data if st is AudioStreamWAV else PackedByteArray()
 	return _pcm[key]

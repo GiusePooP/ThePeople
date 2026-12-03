@@ -59,6 +59,9 @@ static func tick(lot: Lot, dm: float) -> void:
 			continue
 		var g0 := snappedf(growth(f), 0.05)
 		var was_ripe: bool = p.ripe
+		if p.has("wet_until") and Game.minutes >= float(p.wet_until):
+			p.erase("wet_until")    # la terra si asciuga
+			f.update_plant()
 		p.age = float(p.age) + dm
 		if needs_water(f):
 			p.water = float(p.water) - dm / (DRY_DAYS * 1440.0)
@@ -137,6 +140,7 @@ static func on_special(sim, f: Furniture, special: String) -> int:
 	match special:
 		"water":
 			p.water = 1.0
+			p.wet_until = Game.minutes + 240.0
 			SimLife.deed(sim, "use", "annaffia")
 		"replant":
 			if Game.spend(int(f.def.price)):
@@ -179,6 +183,9 @@ static func refresh_visual(f: Furniture) -> void:
 				mi.visible = f.potted
 			"soil":
 				mi.visible = not f.potted
+				if not mi.has_meta("dry_mat"):
+					mi.set_meta("dry_mat", mi.material_override)
+				mi.material_override = Ps1.mat(Color("#33210f")) if Game.minutes < float(p.get("wet_until", 0.0)) else mi.get_meta("dry_mat")
 			"plant", "flower":
 				mi.visible = not p.dead
 				mi.scale = Vector3.ONE * g
