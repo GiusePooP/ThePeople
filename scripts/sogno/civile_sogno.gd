@@ -35,9 +35,15 @@ var _scare_from := Vector3.INF
 
 
 ## Uno sparo (o un'esplosione) vicino: scappa nella direzione opposta.
+var _scream_cd := 0.0
+
+
 func scare(from: Vector3) -> void:
 	if dead:
 		return
+	if _scream_cd <= 0.0 and randf() < 0.35:
+		_scream_cd = 6.0
+		sogno.sfx_at(global_position + Vector3(0, 1.6, 0), "urlo%d" % (randi() % 3), -6.0, randf_range(0.9, 1.2))
 	_scare_from = from
 	_goal_t = 0.0
 
@@ -48,19 +54,49 @@ func on_shot(_dmg: float, at: Vector3, _dir: Vector3, _from_player: bool = true)
 	dead = true
 	sogno.blood(at)
 	collision_layer = 0
-	_body.set_pose("lie", 0.45, 0.0)
+	sogno.sfx_at(global_position + Vector3(0, 1.6, 0), "urlo_morte", -4.0, randf_range(0.9, 1.15))
+	# barcolla, poi cade (in avanti o all'indietro) con un tonfo, e sotto si allarga il sangue
+	var back := randf() < 0.5
+	var side := randf_range(-0.35, 0.35)
 	var tw := create_tween()
-	tw.tween_interval(8.0)
+	tw.tween_property(_body, "rotation", Vector3(-0.15 if back else 0.15, 0, side * 0.5), 0.25).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_body, "rotation", Vector3(-PI * 0.5 if back else PI * 0.5, 0, side), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		sogno.sfx_at(global_position, "tonfo", -4.0, randf_range(0.85, 1.1))
+		_pool())
+	tw.tween_property(_body, "position:y", 0.05, 0.12)
+	tw.tween_interval(12.0)
 	tw.tween_property(self, "position:y", position.y - 1.0, 2.0)
 	tw.tween_callback(queue_free)
+
+
+func _pool() -> void:
+	var pool := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.6
+	cm.bottom_radius = 0.6
+	cm.height = 0.01
+	cm.radial_segments = 10
+	pool.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.3, 0.0, 0.02)
+	m.roughness = 0.15
+	pool.material_override = m
+	pool.position = Vector3(0, 0.02, 0)
+	pool.scale = Vector3(0.1, 1, 0.1)
+	add_child(pool)
+	pool.top_level = true
+	pool.global_position = global_position + Vector3(0, 0.02, 0)
+	create_tween().tween_property(pool, "scale", Vector3(1.4, 1, 1.1), 3.0)
 
 
 func _physics_process(delta: float) -> void:
 	if sogno.paused:
 		return
-	_body.animate(delta)
 	if dead:
 		return
+	_body.animate(delta)
+	_scream_cd -= delta
 	_goal_t -= delta
 	# scappa dal mostro più vicino, altrimenti passeggia
 	var threat: Node3D = sogno.nearest_enemy(global_position, 9.0)

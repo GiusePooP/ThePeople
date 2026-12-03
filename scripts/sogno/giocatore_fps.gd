@@ -30,6 +30,9 @@ var reserve := {"pistola": -1, "fucile": 0, "mitra": 0}     # -1 = infinite
 var sensitivity := 0.0024
 var frozen := false
 var streak := 0                 # uccisioni di fila senza essere colpiti
+var strike_ready := false       # il bombardamento è pronto: si chiama con Q
+var _step_t := 0.0
+var _was_floor := true
 var _shake := 0.0
 
 var _cool := 0.0
@@ -96,6 +99,8 @@ func _ready() -> void:
 
 
 func _equip(id: String) -> void:
+	if _vm and sogno:
+		sogno.sfx_at(global_position + Vector3(0, 1.4, 0), "cambio_arma", -8.0)
 	weapon = id
 	if _vm:
 		_vm.queue_free()
@@ -162,7 +167,8 @@ func take_damage(n: float, from: Vector3) -> void:
 	if dead or frozen:
 		return
 	health -= n
-	streak = 0
+	if not strike_ready:
+		streak = 0
 	hurt.emit(n)
 	sogno.sfx_at(global_position + Vector3(0, 1.5, 0), "ferito", -2.0, randf_range(0.9, 1.1))
 	var away := global_position - from
@@ -200,6 +206,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_reload()
 			KEY_F:
 				flashlight.visible = not flashlight.visible
+			KEY_Q:
+				if strike_ready:
+					sogno.call_strike()
 
 
 func _select(i: int) -> void:
@@ -242,9 +251,20 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		if Input.is_physical_key_pressed(KEY_SPACE) and not dead:
 			velocity.y = JUMP
+			sogno.sfx_at(global_position + Vector3(0, 1.0, 0), "salto", -10.0, randf_range(0.9, 1.1))
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
+	# passi e atterraggi
+	var hsp := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor():
+		if not _was_floor:
+			sogno.sfx_at(global_position, "atterraggio", -6.0, randf_range(0.9, 1.1))
+		_step_t -= delta * hsp
+		if hsp > 0.5 and _step_t <= 0.0:
+			_step_t = 1.7
+			sogno.sfx_at(global_position, "passo%d" % (randi() % 3), -12.0 if hsp < 5.0 else -8.0, randf_range(0.9, 1.1))
+	_was_floor = is_on_floor()
 	# spingere gli scaffali camminandoci contro
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)

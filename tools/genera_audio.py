@@ -961,6 +961,102 @@ def strike_sfx():
     print("serie: 6")
 
 
+def dream_life_sfx():
+    """Il sogno: passi, salti, rimbalzi, versi dei mostri, urla, folla, musichetta del supermercato."""
+    rng = np.random.default_rng(8433)
+    d = os.path.join(OUT, "sogno")
+    sr = SSR
+
+    def burst(dur, lo, hi, decay, amp=0.5, seed=0):
+        r = np.random.default_rng(seed)
+        n = int(dur * sr)
+        tt = np.arange(n) / sr
+        return bandpass(r.standard_normal(n), lo, hi, sr) * np.exp(-tt * decay) * amp
+
+    for i in range(3):
+        x = burst(0.18, 150, 2500, 35, 0.6, 10 + i) + np.sin(2 * np.pi * 70 * np.arange(int(0.18 * sr)) / sr) * np.exp(-np.arange(int(0.18 * sr)) / sr * 40) * 0.4
+        write_wav(os.path.join(d, "passo%d.wav" % i), x, sr)
+    write_wav(os.path.join(d, "salto.wav"), burst(0.25, 300, 3000, 20, 0.35, 20), sr)
+    n = int(0.3 * sr)
+    tt = np.arange(n) / sr
+    write_wav(os.path.join(d, "atterraggio.wav"), burst(0.3, 80, 1500, 18, 0.7, 21) + np.sin(2 * np.pi * 55 * tt) * np.exp(-tt * 20) * 0.6, sr)
+    # cambio arma: due clic metallici
+    out = np.zeros(int(0.35 * sr))
+    for st, f in ((0.0, 3200), (0.18, 2400)):
+        m = int(0.08 * sr)
+        t2 = np.arange(m) / sr
+        out[int(st * sr):int(st * sr) + m] += (np.sin(2 * np.pi * f * t2) * 0.4 + bandpass(rng.standard_normal(m), 2000, 8000, sr) * 0.5) * np.exp(-t2 * 80)
+    write_wav(os.path.join(d, "cambio_arma.wav"), out * 0.6, sr)
+    # impatto sul muro e rimbalzo
+    write_wav(os.path.join(d, "impatto.wav"), burst(0.2, 800, 6000, 40, 0.6, 22), sr)
+    t = t_axis(0.5)
+    ric = np.sin(2 * np.pi * np.cumsum(3800 - 2600 * t) / sr) * np.exp(-t * 7) * 0.35 + burst(0.5, 2000, 7000, 30, 0.3, 23)
+    write_wav(os.path.join(d, "rimbalzo.wav"), ric, sr)
+    # mostro: verso basso e rantolante
+    for i in range(3):
+        v = ghost_voice(1.1 + i * 0.3, [110 + i * 20, 80, 95 + i * 10], ["o", "u", "a"], sr, breath=0.8, wobble=0.12, rate=7 + i)
+        write_wav(os.path.join(d, "mostro_verso%d.wav" % i), reverb(np.tanh(v * 2.5) * 0.6, sr, 0.35, 1.0), sr)
+    # attacco: fendente + ringhio
+    t = t_axis(0.45)
+    swipe = bandpass(rng.standard_normal(len(t)), 400, 3500, sr) * np.exp(-((t - 0.12) / 0.06) ** 2) * 0.8
+    g = ghost_voice(0.45, [140, 100], ["a", "o"], sr, breath=0.9, wobble=0.2, rate=15)
+    write_wav(os.path.join(d, "mostro_attacco.wav"), np.tanh((swipe + g[:len(swipe)] * 0.8) * 1.8) * 0.6, sr)
+    # urla dei civili (spavento) e grido di morte
+    for i in range(3):
+        f0 = [520, 440, 330][i]
+        v = ghost_voice(0.9, [f0, f0 * 1.15, f0 * 0.9], ["a", "a", "e"], sr, breath=0.35, wobble=0.04, rate=6)
+        write_wav(os.path.join(d, "urlo%d.wav" % i), reverb(np.tanh(v * 2.0) * 0.55, sr, 0.3, 1.0), sr)
+    v = ghost_voice(1.0, [420, 380, 260, 150], ["a", "a", "o", "u"], sr, breath=0.4, wobble=0.06, rate=5)
+    write_wav(os.path.join(d, "urlo_morte.wav"), reverb(np.tanh(v * 2.0) * 0.55, sr, 0.3, 1.0), sr)
+    n = int(0.5 * sr)
+    tt = np.arange(n) / sr
+    write_wav(os.path.join(d, "tonfo.wav"), (lowpass(rng.standard_normal(n), 300, sr) * np.exp(-tt * 14) + np.sin(2 * np.pi * 48 * tt) * np.exp(-tt * 12)) * 0.7, sr)
+    # brusio della folla (loop)
+    t = t_axis(6.0)
+    crowd = np.zeros(len(t))
+    for k in range(14):
+        ph = rng.uniform(0, 6)
+        f0 = rng.uniform(140, 260)
+        env = np.clip(np.sin(2 * np.pi * rng.uniform(0.15, 0.4) * (t + ph)), 0, 1) ** 2
+        syl = 0.5 + 0.5 * np.sin(2 * np.pi * rng.uniform(3, 5) * t)
+        crowd += np.sin(2 * np.pi * f0 * t + 2 * np.sin(2 * np.pi * 4 * t)) * env * syl
+    crowd = bandpass(crowd + rng.standard_normal(len(t)) * 0.3, 200, 1800, sr)
+    crowd *= np.minimum(1, np.minimum(t, 6 - t) * 4)
+    write_wav(os.path.join(d, "folla.wav"), crowd * 0.12, sr)
+    # musichetta del supermercato (loop): piano elettrico allegro, un po' rovinato
+    bpm = 104
+    beat = 60.0 / bpm
+    melody = [(72, 1), (76, 1), (79, 1), (76, 1), (74, 1), (77, 1), (81, 2), (79, 1), (76, 1), (72, 1), (74, 1), (76, 2), (72, 2),
+              (69, 1), (72, 1), (76, 1), (74, 1), (72, 1), (71, 1), (72, 2), (67, 2), (69, 2), (72, 4)]
+    chords = [(48, 52, 55), (53, 57, 60), (55, 59, 62), (48, 52, 55)]
+    total = sum(dd for _, dd in melody) * beat
+    t = t_axis(total)
+    mus = np.zeros(len(t))
+    pos = 0.0
+    for note, dd in melody:
+        f = 440 * 2 ** ((note - 69) / 12)
+        a = int(pos * sr)
+        b = min(len(t), int((pos + dd * beat) * sr))
+        tt = np.arange(b - a) / sr
+        mus[a:b] += (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(4 * np.pi * f * tt)) * np.exp(-tt * 2.2) * 0.4
+        pos += dd * beat
+    bar = 4 * beat
+    for i in range(int(total / bar) + 1):
+        ch = chords[i % len(chords)]
+        a = int(i * bar * sr)
+        b = min(len(t), int((i + 1) * bar * sr))
+        tt = np.arange(b - a) / sr
+        for nn in ch:
+            f = 440 * 2 ** ((nn - 69) / 12)
+            mus[a:b] += np.sin(2 * np.pi * f * tt) * np.exp(-tt * 0.8) * 0.12
+    mus = lowpass(mus, 3500, sr) * (1 + 0.02 * np.sin(2 * np.pi * 0.7 * t))
+    write_wav(os.path.join(d, "muzak.wav"), mus * 0.5, sr)
+    # bip della cassa
+    t = t_axis(0.12)
+    write_wav(os.path.join(d, "bip.wav"), np.sin(2 * np.pi * 2900 * t) * np.minimum(1, (0.12 - t) * 60) * 0.3, sr)
+    print("vita del sogno: ok")
+
+
 def piano_sfx():
     """Note di pianoforte (Do3, Do4, Do5): il gioco le traspone per suonare i brani."""
     d = os.path.join(OUT, "sfx")

@@ -107,6 +107,7 @@ var by_player := true
 
 var _limbs: Array = []          # [perno, fase, ampiezza]
 var _stuck_t := 0.0
+var _growl_t := randf_range(1.0, 6.0)
 var _last_pos := Vector3.ZERO
 
 
@@ -163,6 +164,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_t += delta
 	_attack -= delta
+	_growl_t -= delta
+	if _growl_t <= 0.0 and kind != "fantasma":
+		_growl_t = randf_range(4.0, 9.0)
+		var pitch := 0.75 if kind in ["mezzanotte", "skinwalker"] else (1.3 if kind == "alieno" else 1.0)
+		sogno.sfx_at(global_position + Vector3(0, 1.6, 0), "mostro_verso%d" % (randi() % 3), -8.0, pitch * randf_range(0.9, 1.1))
 	_shot_cd -= delta
 	_hurt_t -= delta
 	if _body:
@@ -192,6 +198,7 @@ func _physics_process(delta: float) -> void:
 		if _attack <= 0.0:
 			_attack = float(stats.rate)
 			target.take_damage(float(stats.damage), global_position)
+			sogno.sfx_at(global_position + Vector3(0, 1.4, 0), "mostro_attacco", -4.0, randf_range(0.85, 1.15))
 			_lunge()
 	else:
 		var spd := float(stats.speed) * (0.35 if _hurt_t > 0.0 else 1.0)

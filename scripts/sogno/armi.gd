@@ -21,10 +21,13 @@ static func _box(st: SurfaceTool, size: Vector3, pos: Vector3, col: Color) -> vo
 	var shade := [0.8, 0.8, 0.7, 0.9, 1.0, 0.55]
 	for i in faces.size():
 		var f: Array = faces[i]
+		# normale verso l'esterno, calcolata dal centro della faccia (non dal verso dei vertici)
+		var n: Vector3 = ((c[f[0]] + c[f[2]]) * 0.5).normalized()
 		var cc: Color = col * shade[i]
 		cc.a = 1.0
 		for k in [0, 1, 2, 0, 2, 3]:
 			st.set_color(cc)
+			st.set_normal(n)
 			st.add_vertex(c[f[k]] + pos)
 
 
@@ -37,13 +40,16 @@ static func _tube(st: SurfaceTool, r: float, z0: float, z1: float, c: Vector3, c
 		var p1 := c + Vector3(cos(a1) * r, sin(a1) * r, 0)
 		var shade := 0.65 + 0.35 * maxf(0.0, sin((a0 + a1) * 0.5))
 		var cc := Color(col.r * shade, col.g * shade, col.b * shade)
+		var n := Vector3(cos((a0 + a1) * 0.5), sin((a0 + a1) * 0.5), 0)
 		for v in [p0 + Vector3(0, 0, z0), p1 + Vector3(0, 0, z0), p1 + Vector3(0, 0, z1), p0 + Vector3(0, 0, z0), p1 + Vector3(0, 0, z1), p0 + Vector3(0, 0, z1)]:
 			st.set_color(cc)
+			st.set_normal(n)
 			st.add_vertex(v)
 		# tappi
 		for zz in [z0, z1]:
 			for v in [c + Vector3(0, 0, zz), p0 + Vector3(0, 0, zz), p1 + Vector3(0, 0, zz)]:
 				st.set_color(col * 0.5)
+				st.set_normal(Vector3(0, 0, signf(zz - (z0 + z1) * 0.5)))
 				st.add_vertex(v)
 
 
@@ -51,7 +57,6 @@ static func _part(parent: Node3D, name: String, build: Callable) -> MeshInstance
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	build.call(st)
-	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = name
 	mi.mesh = st.commit()
@@ -61,6 +66,7 @@ static func _part(parent: Node3D, name: String, build: Callable) -> MeshInstance
 	m.metallic = 0.35
 	m.emission_enabled = true
 	m.emission = Color(0.12, 0.12, 0.12)   # non sparisce del tutto al buio
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
@@ -163,6 +169,7 @@ static func crate_mesh(kind: String) -> MeshInstance3D:
 	m.vertex_color_use_as_albedo = true
 	m.emission_enabled = true
 	m.emission = Color(0.25, 0.22, 0.15)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
 	if kind in DEFS:
 		var gun := viewmodel(kind)

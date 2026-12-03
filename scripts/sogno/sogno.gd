@@ -13,7 +13,7 @@ const SND := "res://assets/audio/sogno/%s.wav"
 const START := Vector3(-52.0, 1.0, -38.0)       # in mezzo al capannone
 const VARIANTS := ["normale", "blackout", "allagato", "nebbia", "scaffali", "fine"]
 const MAX_ALIVE := 40
-const CIVILIANS := 20
+const CIVILIANS := 40
 const PAUSE_BETWEEN := 10.0
 
 ## Ondate: durata in secondi e mostri da far arrivare.
@@ -46,6 +46,7 @@ var _enemies: Array = []
 var _shelves: Array = []
 var _civils: Array = []
 var _civ_t := 0.0
+var _beep_t := 2.0
 var _nav_dirty := -1.0
 var _nav_baking := false
 var _nav_base: NavigationMeshSourceGeometryData3D
@@ -127,7 +128,7 @@ func _ready() -> void:
 	_build_player()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_message("Stai sognando.", 3.0)
-	_hint_l.text = Lang.t("WASD muoviti · Maiusc corri · Spazio salta · clic spara · R ricarica · 1-3 o rotella cambia arma · F torcia · Esc pausa")
+	_hint_l.text = Lang.t("WASD muoviti · Maiusc corri · Spazio salta · clic spara · R ricarica · 1-3 o rotella cambia arma · F torcia · Q bombardamento · spingi gli scaffali camminandoci contro · Esc pausa")
 	# la mappa di navigazione è pronta solo dopo una sincronizzazione del server
 	var map := world.get_world_3d().navigation_map
 	for i in 120:
@@ -212,6 +213,13 @@ func _build_world() -> void:
 	_neon.volume_db = -8.0
 	world.add_child(_neon)
 	_neon.play()
+	# brusio della folla e musichetta dagli altoparlanti; i bip delle casse
+	if variant != "fine":
+		for p in [Vector3(-66, 3, -35), Vector3(-40, 3, -25), Vector3(-40, 3, -68)]:
+			_ambient("folla", p, -6.0, 1.0, 30.0)
+	var dark := variant in ["blackout", "fine", "allagato"]
+	for p in [Vector3(-60, 8, -20), Vector3(-40, 8, -50), Vector3(-34, 6, 12)]:
+		_ambient("muzak", p, -10.0, 0.78 if dark else 1.0, 25.0)
 	if variant == "allagato":
 		var water := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
@@ -233,6 +241,24 @@ func _build_world() -> void:
 			for m in Game.family:
 				if m.name == n and m.has("look"):
 					_faces.append(SimLook.from_save(m.look))
+
+
+func _ambient(n: String, p: Vector3, vol: float, pitch: float, size: float) -> void:
+	var a := AudioStreamPlayer3D.new()
+	var st: AudioStream = _stream(n)
+	if st is AudioStreamWAV:
+		st = st.duplicate()
+		(st as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		(st as AudioStreamWAV).loop_end = int((st as AudioStreamWAV).get_length() * (st as AudioStreamWAV).mix_rate)
+	a.stream = st
+	a.bus = "Effetti"
+	a.volume_db = vol
+	a.pitch_scale = pitch
+	a.unit_size = size
+	a.max_distance = 120.0
+	a.position = p
+	world.add_child(a)
+	a.play(randf() * 3.0)
 
 
 func _apply_materials() -> void:
@@ -320,6 +346,7 @@ func _build_props() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.9
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	# ogni scaffale è un corpo a sé: il giocatore lo può spingere
 	for mk in _map.get_node("Scaffali").get_children():
 		var a: AABB = mk.get_meta("aabb")
@@ -343,7 +370,7 @@ func _build_props() -> void:
 		body.add_child(mi)
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
-		bs.size = a.size
+		bs.size = a.size * ScaffaleSogno.GAP
 		cs.shape = bs
 		cs.transform = Transform3D(xf.basis, Vector3.ZERO)
 		body.add_child(cs)
@@ -366,7 +393,9 @@ func _lbox(st: SurfaceTool, xf: Transform3D, mn: Vector3, mx: Vector3, col: Colo
 	var faces := [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]]
 	for f in faces:
 		var p := [xf * c[f[0]], xf * c[f[1]], xf * c[f[2]], xf * c[f[3]]]
-		var n: Vector3 = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
+		# verso l'esterno anche se la trasformazione è specchiata (gli scaffali della mappa lo sono)
+		var mid := (mn + mx) * 0.5
+		var n: Vector3 = (xf.basis * ((c[f[0]] + c[f[2]]) * 0.5 - mid)).normalized()
 		var shade := 0.6 + 0.4 * maxf(0.0, n.y) + 0.15 * absf(n.x)
 		var cc := Color(col.r * shade, col.g * shade, col.b * shade)
 		for k in [0, 1, 2, 0, 2, 3]:
@@ -580,7 +609,11 @@ func _refresh_ui(delta: float) -> void:
 	_hp_bar.size.x = 240.0 * player.health / 100.0
 	if striking:
 		_streak_l.text = Lang.t("Bombardamento a tappeto!")
+	elif player.strike_ready:
+		_streak_l.text = Lang.t("Bombardamento pronto: premi Q")
+		_streak_l.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
 	else:
+		_streak_l.modulate.a = 1.0
 		_streak_l.text = Lang.t("Serie %d/%d") % [player.streak, GiocatoreFps.STREAK_GOAL] if player.streak > 0 else ""
 	var def: Dictionary = ArmiSogno.DEFS[player.weapon]
 	var res: int = int(player.reserve[player.weapon])
@@ -634,6 +667,10 @@ func _process(delta: float) -> void:
 	if over:
 		return
 	_waves(delta)
+	_beep_t -= delta
+	if _beep_t <= 0.0 and not Supermercato.checkouts.is_empty():
+		_beep_t = randf_range(1.5, 5.0)
+		sfx_at(Supermercato.checkouts.pick_random(), "bip", -10.0)
 	_civ_t -= delta
 	if _civ_t <= 0.0 and variant != "fine":
 		_civ_t = 2.5
@@ -826,10 +863,12 @@ func _pickup(kind: String, at: Vector3) -> void:
 
 func on_enemy_died(e: NemicoSogno) -> void:
 	kills += 1
-	if e.by_player and not striking:
+	if e.by_player and not striking and not player.strike_ready:
 		player.streak += 1
 		if player.streak >= GiocatoreFps.STREAK_GOAL:
-			_strike()
+			player.strike_ready = true
+			_message("Bombardamento pronto: premi Q", 3.0)
+			sfx_at(player.global_position + Vector3(0, 2, 0), "raccolta", 0.0, 0.7)
 	if randf() < 0.16:
 		_pickup("munizioni" if randf() < 0.75 else "medkit", e.global_position)
 
@@ -869,7 +908,7 @@ func _rebake_nav() -> void:
 			continue
 		var b: ScaffaleSogno = sh
 		bm.size = b.aabb.size
-		var cs: CollisionShape3D = b.get_child(1)
+		var cs: CollisionShape3D = b._shape()
 		src.add_mesh(bm, b.global_transform * cs.transform)
 	_nav_baking = true
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func():
@@ -947,6 +986,8 @@ func impact(pos: Vector3, normal: Vector3) -> void:
 		if is_instance_valid(old):
 			old.queue_free()
 	_puff(pos, Color(0.6, 0.58, 0.52), 6)
+	if randf() < 0.6:
+		sfx_at(pos, "rimbalzo" if randf() < 0.25 else "impatto", -10.0, randf_range(0.85, 1.2))
 
 
 func blood(pos: Vector3) -> void:
@@ -1044,9 +1085,17 @@ func _wait(secs: float) -> void:
 			return
 
 
+## Il giocatore chiama il bombardamento (tasto Q, quando la serie è pronta).
+func call_strike() -> void:
+	if striking or not player.strike_ready or over:
+		return
+	player.strike_ready = false
+	player.streak = 0
+	_strike()
+
+
 func _strike() -> void:
 	striking = true
-	player.streak = 0
 	_message("Bombardamento in arrivo!", 3.0)
 	var front := Supermercato.HALL_Z.y + 18.0
 	var back := Supermercato.HALL_Z.x - 22.0
@@ -1067,21 +1116,27 @@ func _strike() -> void:
 		z -= 7.0
 		await _wait(0.32)
 	await _wait(1.0)
-	# il tetto si apre a portellone
+	# il tetto si apre a portellone: il Canadair parte solo a tetto spalancato
 	sfx_at(Vector3(-52, 13, -40), "portellone", 6.0)
-	for r in _roof:
-		var tw := create_tween()
-		tw.tween_property(r[0], "rotation:z", r[1], 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await _wait(3.8)
+	await _move_roof(true)
 	_message("Canadair!", 2.0)
-	await _canadair(front + 50.0, back - 40.0)
-	await _wait(2.0)
+	await _canadair(Supermercato.HALL_Z.y + 30.0, back - 40.0)
+	# il tetto si richiude quando il fuoco si è spento
+	await _wait(8.5)
 	sfx_at(Vector3(-52, 13, -40), "portellone", 6.0, 0.9)
-	for r in _roof:
-		var tw := create_tween()
-		tw.tween_property(r[0], "rotation:z", 0.0, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await _wait(3.8)
+	await _move_roof(false)
 	striking = false
+
+
+func _move_roof(open: bool) -> void:
+	if _roof.is_empty():
+		return
+	var tw := create_tween().set_parallel()
+	for r in _roof:
+		tw.tween_property(r[0], "rotation:z", float(r[1]) if open else 0.0, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	# a tetto aperto entra la luce della notte
+	_env.ambient_light_energy = 1.35 if open else 1.0
 
 
 ## Un aereo a blocchi: fusoliera, ali, coda (verso -Z).
@@ -1097,6 +1152,7 @@ func _plane(col: Color, s: float) -> Node3D:
 	mi.mesh = st.commit()
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
 	var n := Node3D.new()
 	n.add_child(mi)
@@ -1242,6 +1298,7 @@ func _fire_patch(at: Vector3) -> void:
 		var a := AudioStreamPlayer3D.new()
 		var stw: AudioStream = _stream("fiamme")
 		if stw is AudioStreamWAV:
+			stw = stw.duplicate()
 			(stw as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
 			(stw as AudioStreamWAV).loop_end = int((stw as AudioStreamWAV).get_length() * (stw as AudioStreamWAV).mix_rate)
 		a.stream = stw
