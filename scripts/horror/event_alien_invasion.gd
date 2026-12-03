@@ -215,9 +215,10 @@ func _tick_ufo(dm: float) -> void:
 	_set_beam(true)
 	if not _target.is_stunned():
 		_target.stun(ABDUCT_TIME + 5.0)
+		_target.set_meta("beam_free", true)   # preso dal raggio senza essere paralizzato: può divincolarsi
 	# si può scappare: chi è forte (e lucido) si divincola dal raggio
 	var esc := (0.015 + float(_target.skills.get("fisico", 0.0)) * 0.006) * clampf(_target.sanity / 100.0 + 0.3, 0.3, 1.3)
-	if _target.abduct > 0.1 and randf() < esc * dm:
+	if _target.has_meta("beam_free") and _target.abduct > 0.1 and randf() < esc * dm:
 		var t := _target
 		Game.notify("%s si divincola dal raggio e ricade sull'erba!" % t.sim_name)
 		rescue(t)
@@ -241,6 +242,7 @@ func _tick_ufo(dm: float) -> void:
 func rescue(target: Sim) -> void:
 	if target.abduct <= 0.0 and not target.is_stunned():
 		return
+	target.remove_meta("beam_free")
 	target.abduct = 0.0
 	target.position.y = 0.0
 	target.interrupt()
