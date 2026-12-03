@@ -318,6 +318,14 @@ func _life(dm: float) -> void:
 	if _life_t >= 30.0 and not npc:
 		_life_t = 0.0
 		var hh := Game.hour_f()
+		# molto raramente (circa 1 notte su 100) il sonno diventa il sogno del magazzino
+		if is_sleeping() and not is_fake and not Game.dreaming and Game.day() >= 2 and (hh >= 0.0 and hh < 6.0) \
+				and Game.director and Game.director.active == null and randf() < 0.0008 \
+				and Game.minutes - float(get_meta("dream_at", -9999.0)) > 1200.0:
+			set_meta("dream_at", Game.minutes)
+			var mn: Node = Game.director.get_parent() if Game.director else null
+			if mn and mn.has_method("start_dream"):
+				mn.start_dream(self)
 		if is_sleeping() and sanity < 40.0 and (hh >= 23.5 or hh < 4.5) and not is_fake and randf() < 0.08 \
 				and Game.minutes - float(get_meta("sleepwalk_at", -9999.0)) > 600.0:
 			sleepwalk()   # al massimo una volta per notte

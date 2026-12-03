@@ -21,6 +21,7 @@ const HELP := [
 	["aiuto", "questo elenco"],
 	["soldi <n>", "aggiunge (o toglie, se negativo) simoleon"],
 	["evento <notte|alieni|fantasma|sosia>", "fa partire subito un evento maggiore"],
+	["sogno [variante] [nome]", "fa partire il sogno del magazzino (normale, blackout, allagato, nebbia, scaffali, fine)"],
 	["fine_evento", "chiude l'evento in corso"],
 	["stranezza", "provoca una piccola stranezza"],
 	["tensione <0-100>", "imposta la tensione del regista"],
@@ -148,6 +149,16 @@ func run(text: String) -> String:
 				return "C'è già un evento in corso (%s). Usa fine_evento." % d.active.title
 			d.start_event(id, -1.0, true)
 			return "Evento avviato: %s" % (d.active.title if d.active else id)
+		"sogno":
+			var who: Array = _sims(args.slice(1)) if args.size() > 1 else Game.sims.filter(func(x): return not x.npc and not x.is_fake and not x.dead)
+			if who.is_empty():
+				return "Nessun Sim per sognare."
+			var v: String = args[0].to_lower() if args.size() > 0 else ""
+			if v != "" and not v in Sogno.VARIANTS:
+				return "Varianti: %s" % ", ".join(Sogno.VARIANTS)
+			if not main.start_dream(who[0], v):
+				return "Adesso non si può sognare."
+			return "Buon sogno."
 		"fine_evento":
 			if d.active == null:
 				return "Nessun evento in corso."

@@ -168,6 +168,7 @@ func open_create_family(cancellable: bool) -> void:
 # --- menù principale e slot ---------------------------------------------------
 
 func show_title() -> void:
+	_abort_dream()
 	_close_create_family()
 	pause_menu.hide_silently()
 	hud.hide_game_over()
@@ -256,6 +257,7 @@ static func default_family() -> Array:
 
 
 func new_game(family: Array = []) -> void:
+	_abort_dream()
 	if family.is_empty():
 		family = default_family()
 	Game.current_slot = 0
@@ -312,6 +314,7 @@ func load_game(slot: int = -1) -> void:
 	if d.is_empty():
 		Game.notify("Nessun salvataggio trovato.")
 		return
+	_abort_dream()
 	_clear_sims()
 	Game.reset()
 	car.reset()
@@ -423,6 +426,74 @@ func _process(delta: float) -> void:
 		_hud_timer = 0.12
 		hud.event_title = director.active.title if director.active and not director.active.over else ""
 		hud.refresh()
+
+
+# --- il sogno del magazzino ----------------------------------------------------
+
+var dream: Sogno
+var _dream_sim: Sim
+var _dream_speed := 1
+
+
+## Il Sim sogna il magazzino: il mondo si ferma e si gioca in prima persona.
+func start_dream(s: Sim, variant: String = "") -> bool:
+	if dream or s == null or not is_instance_valid(s) or s.dead or title or _cas:
+		return false
+	_dream_sim = s
+	_dream_speed = maxi(Game.speed, 1)
+	Game.set_speed(0)
+	Game.dreaming = true
+	hud.visible = false
+	camera.process_mode = Node.PROCESS_MODE_DISABLED
+	camera.post.visible = false
+	get_viewport().disable_3d = true
+	Audio.stop_music(0.5)
+	dream = Sogno.new()
+	dream.setup(self, s, variant)
+	dream.finished.connect(_end_dream)
+	add_child(dream)
+	return true
+
+
+func _restore_after_dream() -> void:
+	Game.dreaming = false
+	hud.visible = true
+	camera.process_mode = Node.PROCESS_MODE_INHERIT
+	camera.post.visible = Ps1.enabled
+	get_viewport().disable_3d = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _end_dream(survived: bool) -> void:
+	var s := _dream_sim
+	var kills := dream.kills
+	dream.queue_free()
+	dream = null
+	_restore_after_dream()
+	Game.set_speed(_dream_speed)
+	if s == null or not is_instance_valid(s) or s.dead:
+		return
+	if survived:
+		s.add_mood(18.0, 720.0)
+		s.needs.divertimento = minf(100.0, s.needs.divertimento + 35.0)
+		SimLife.remember(s, "Ho sognato un magazzino pieno di mostri. Ho resistito fino all'alba.", false)
+		Game.notify("%s ha sognato un magazzino pieno di mostri e ha resistito fino all'alba (%d abbattuti). Si sente stranamente bene." % [s.sim_name, kills])
+	else:
+		s.lose_sanity(10.0, "")
+		s.needs.divertimento = maxf(0.0, s.needs.divertimento - 30.0)
+		s.add_mood(-18.0, 600.0)
+		SimLife.remember(s, "Nel sogno sono morto, in un magazzino. Mi sono svegliato urlando.", false)
+		Game.notify("%s si sveglia di colpo, urlando: nel sogno è morto, in un magazzino pieno di mostri." % s.sim_name)
+		if s.is_sleeping():
+			s.interrupt()
+		s.speak("scared", 6.0)
+
+
+func _abort_dream() -> void:
+	if dream:
+		dream.abort()
+		dream = null
+		_restore_after_dream()
 
 
 ## Come in The Sims: se tutti dormono o sono fuori casa il tempo corre in ultra.

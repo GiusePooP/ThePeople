@@ -1,0 +1,292 @@
+{
+ "tipi": {
+  "cemento": {
+   "scala": 2.0
+  },
+  "cemento_bagnato": {
+   "scala": 2.0
+  },
+  "pavimento": {
+   "scala": 1.5
+  },
+  "intonaco_chiaro": {
+   "scala": 2.5
+  },
+  "intonaco_verde": {
+   "scala": 2.5
+  },
+  "intonaco_esterno": {
+   "scala": 3.0
+  },
+  "intonaco_giallo": {
+   "scala": 3.0
+  },
+  "intonaco_rosso": {
+   "scala": 3.0
+  },
+  "metallo": {
+   "scala": 1.0
+  },
+  "metallo_scuro": {
+   "scala": 1.0
+  },
+  "ruggine": {
+   "scala": 1.5
+  },
+  "scaffale_blu": {
+   "scala": 0.8
+  },
+  "scaffale_arancio": {
+   "scala": 0.8
+  },
+  "mattoni": {
+   "scala": 2.0
+  },
+  "erba": {
+   "scala": 3.0
+  },
+  "vetro": {
+   "scala": 2.0
+  },
+  "tenda": {
+   "scala": 1.5
+  },
+  "plastica": {
+   "scala": 1.5
+  },
+  "plastica_trasp": {
+   "scala": 1.5
+  },
+  "condizionatore": {
+   "scala": 1.0
+  },
+  "legno": {
+   "scala": 1.0
+  },
+  "insegna_rossa": {
+   "scala": 1.0
+  },
+  "insegna_bianca": {
+   "scala": 1.0
+  },
+  "lampada": {
+   "scala": 1.0
+  },
+  "recinto": {
+   "scala": 1.0
+  }
+ },
+ "regole": [
+  [
+   "wetconcrete",
+   "cemento_bagnato",
+   0
+  ],
+  [
+   "cemento",
+   "cemento",
+   0
+  ],
+  [
+   "pavimento",
+   "pavimento",
+   0
+  ],
+  [
+   "building_floor",
+   "cemento",
+   0
+  ],
+  [
+   "scivolo",
+   "cemento",
+   0
+  ],
+  [
+   "terreno",
+   "cemento_bagnato",
+   0
+  ],
+  [
+   "erba",
+   "erba",
+   0
+  ],
+  [
+   "tenda",
+   "tenda",
+   0
+  ],
+  [
+   "vetro",
+   "vetro",
+   0
+  ],
+  [
+   "windows",
+   "vetro",
+   0
+  ],
+  [
+   "lampada_vetro",
+   "lampada",
+   1.2
+  ],
+  [
+   "lampada",
+   "metallo_scuro",
+   0
+  ],
+  [
+   "emissive",
+   "lampada",
+   1.2
+  ],
+  [
+   "insegna_rosso",
+   "insegna_rossa",
+   0.4
+  ],
+  [
+   "insegna_bianco",
+   "insegna_bianca",
+   0.6
+  ],
+  [
+   "insegna",
+   "metallo_scuro",
+   0
+  ],
+  [
+   "arrugin",
+   "ruggine",
+   0
+  ],
+  [
+   "condizionatore_2",
+   "metallo",
+   0
+  ],
+  [
+   "metallo_base_condiz",
+   "metallo_scuro",
+   0
+  ],
+  [
+   "metallo_condiz",
+   "metallo",
+   0
+  ],
+  [
+   "condizionatore",
+   "condizionatore",
+   0
+  ],
+  [
+   "scaffalatura",
+   "scaffale_arancio",
+   0
+  ],
+  [
+   "blueup",
+   "scaffale_blu",
+   0
+  ],
+  [
+   "betoes",
+   "scaffale_arancio",
+   0
+  ],
+  [
+   "basket",
+   "metallo",
+   0
+  ],
+  [
+   "travi",
+   "metallo_scuro",
+   0
+  ],
+  [
+   "metal",
+   "metallo",
+   0
+  ],
+  [
+   "parapioggia_trasp",
+   "plastica_trasp",
+   0
+  ],
+  [
+   "parapioggia",
+   "plastica",
+   0
+  ],
+  [
+   "rossa_mercatino",
+   "intonaco_rosso",
+   0
+  ],
+  [
+   "mercatino",
+   "intonaco_giallo",
+   0
+  ],
+  [
+   "cornici",
+   "legno",
+   0
+  ],
+  [
+   "interno_colonne",
+   "intonaco_verde",
+   0
+  ],
+  [
+   "trave",
+   "intonaco_verde",
+   0
+  ],
+  [
+   "travette",
+   "metallo_scuro",
+   0
+  ],
+  [
+   "interno",
+   "intonaco_chiaro",
+   0
+  ],
+  [
+   "interna",
+   "intonaco_chiaro",
+   0
+  ],
+  [
+   "esterno",
+   "intonaco_esterno",
+   0
+  ],
+  [
+   "esterna",
+   "intonaco_esterno",
+   0
+  ],
+  [
+   "piccinni",
+   "intonaco_giallo",
+   0
+  ],
+  [
+   "building_",
+   "mattoni",
+   0
+  ],
+  [
+   "standardsurface",
+   "recinto",
+   0
+  ]
+ ],
+ "predefinito": "intonaco_esterno"
+}

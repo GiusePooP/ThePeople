@@ -839,6 +839,81 @@ def creepy_sfx():
     print("inquietudini: 5")
 
 
+def fps_sfx():
+    """Il sogno FPS: spari, ricariche, colpi, raccolte, sirena delle ondate."""
+    rng = np.random.default_rng(8400)
+    d = os.path.join(OUT, "sogno")
+    os.makedirs(d, exist_ok=True)
+    sr = SSR
+
+    def shot(dur, body_f, crack_hi, boom, tail, seed):
+        r = np.random.default_rng(seed)
+        n = int(dur * sr)
+        tt = np.arange(n) / sr
+        crack = highpass(r.standard_normal(n), crack_hi, sr) * np.exp(-tt * 60)
+        body = lowpass(r.standard_normal(n), body_f, sr) * np.exp(-tt * (18 / tail))
+        thump = np.sin(2 * np.pi * (boom * np.exp(-tt * 6)) * tt) * np.exp(-tt * 14)
+        x = np.tanh((crack * 0.9 + body * 1.4 + thump * 0.9) * 1.6)
+        return reverb(x * 0.7, sr, 0.35, 1.4)
+
+    write_wav(os.path.join(d, "pistola.wav"), shot(0.9, 2200, 2500, 110, 1.0, 1), sr)
+    write_wav(os.path.join(d, "fucile.wav"), shot(1.4, 1200, 1800, 70, 1.8, 2), sr)
+    write_wav(os.path.join(d, "mitra.wav"), shot(0.5, 2600, 3000, 120, 0.6, 3), sr)
+    # ricarica: due scatti metallici
+    out = np.zeros(int(0.9 * sr))
+    for k, st in enumerate([0.08, 0.55]):
+        n = int(0.12 * sr)
+        tt = np.arange(n) / sr
+        clk = bandpass(rng.standard_normal(n), 2500, 7000, sr) * np.exp(-tt * 90)
+        clk += np.sin(2 * np.pi * (1800 + k * 600) * tt) * np.exp(-tt * 70) * 0.5
+        out[int(st * sr):int(st * sr) + n] += clk
+    write_wav(os.path.join(d, "ricarica.wav"), out * 0.6, sr)
+    # caricatore vuoto
+    n = int(0.15 * sr)
+    tt = np.arange(n) / sr
+    write_wav(os.path.join(d, "vuoto.wav"), np.sin(2 * np.pi * 2400 * tt) * np.exp(-tt * 80) * 0.4, sr)
+    # colpo a segno su qualcosa di molle
+    n = int(0.25 * sr)
+    tt = np.arange(n) / sr
+    hit = lowpass(rng.standard_normal(n), 900, sr) * np.exp(-tt * 30) + np.sin(2 * np.pi * 90 * tt) * np.exp(-tt * 25)
+    write_wav(os.path.join(d, "colpito.wav"), np.tanh(hit * 1.5) * 0.6, sr)
+    # mostro che muore: urlo che si spegne, rovesciato e filtrato
+    v = ghost_voice(1.2, [320, 260, 140, 90], ["a", "o", "u", "u"], sr, breath=0.6, wobble=0.08, rate=9)
+    write_wav(os.path.join(d, "mostro_muore.wav"), reverb(np.tanh(v * 2.2) * 0.7, sr, 0.4, 1.2), sr)
+    # mostro ferito: grugnito
+    v = ghost_voice(0.4, [180, 120], ["o", "u"], sr, breath=0.7, wobble=0.1, rate=12)
+    write_wav(os.path.join(d, "mostro_colpito.wav"), np.tanh(v * 2.0) * 0.6, sr)
+    # il giocatore viene ferito: respiro mozzato + tonfo
+    n = int(0.45 * sr)
+    tt = np.arange(n) / sr
+    gasp = bandpass(rng.standard_normal(n), 500, 2500, sr) * np.exp(-((tt - 0.08) / 0.07) ** 2)
+    thud = np.sin(2 * np.pi * 60 * tt) * np.exp(-tt * 18)
+    write_wav(os.path.join(d, "ferito.wav"), (gasp * 0.7 + thud * 0.8) * 0.7, sr)
+    # raccolta (munizioni, kit medico)
+    t = t_axis(0.35)
+    pick = (np.sin(2 * np.pi * 880 * t) * (t < 0.12) + np.sin(2 * np.pi * 1320 * t) * (t >= 0.12)) * np.exp(-t * 8)
+    write_wav(os.path.join(d, "raccolta.wav"), pick * 0.4, sr)
+    # sirena di inizio ondata: lamento che sale e scende
+    t = t_axis(3.2)
+    f = 380 + 260 * np.sin(np.pi * t / 3.2)
+    ph = 2 * np.pi * np.cumsum(f) / sr
+    siren = (np.sin(ph) + 0.4 * np.sin(2 * ph)) * np.minimum(1, t * 3) * np.minimum(1, (3.2 - t) * 2)
+    write_wav(os.path.join(d, "ondata.wav"), reverb(lowpass(siren, 2500, sr) * 0.45, sr, 0.5, 2.0), sr)
+    # proiettile alieno: ronzio che scende
+    t = t_axis(0.5)
+    zap = np.sin(2 * np.pi * (1400 * np.exp(-t * 5) + 200) * t) * np.exp(-t * 6)
+    write_wav(os.path.join(d, "raggio_alieno.wav"), zap * 0.4, sr)
+    # ronzio dei neon (loop)
+    t = t_axis(2.0)
+    hum = (np.sin(2 * np.pi * 100 * t) * 0.5 + np.sin(2 * np.pi * 200 * t) * 0.25 + np.sin(2 * np.pi * 300 * t) * 0.1) * (0.8 + 0.2 * np.sin(2 * np.pi * 0.5 * t))
+    write_wav(os.path.join(d, "neon.wav"), hum * 0.12, sr)
+    # risveglio di colpo
+    t = t_axis(1.6)
+    wake = bandpass(rng.standard_normal(len(t)), 300, 6000, sr) * np.exp(-t * 2.5) + np.sin(2 * np.pi * (900 * np.exp(-t * 2) + 60) * t) * np.exp(-t * 2) * 0.5
+    write_wav(os.path.join(d, "risveglio.wav"), wake * 0.5, sr)
+    print("sogno: 14")
+
+
 def piano_sfx():
     """Note di pianoforte (Do3, Do4, Do5): il gioco le traspone per suonare i brani."""
     d = os.path.join(OUT, "sfx")

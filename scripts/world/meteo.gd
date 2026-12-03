@@ -193,7 +193,7 @@ func _process(delta: float) -> void:
 		want.cicale = -20.0
 	for k in _players:
 		var p: AudioStreamPlayer = _players[k]
-		var target: float = want[k] if playing else -80.0
+		var target: float = want[k] if playing and not Game.dreaming else -80.0
 		p.volume_db = move_toward(p.volume_db, target, 20.0 * delta)
 		if p.volume_db > -70.0 and not p.playing:
 			p.play()
