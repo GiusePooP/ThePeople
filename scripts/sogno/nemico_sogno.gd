@@ -40,7 +40,7 @@ func setup(k: String, s: Node, t: GiocatoreFps, appearance: Dictionary = {}) -> 
 
 func _ready() -> void:
 	collision_layer = GiocatoreFps.L_ENEMY
-	collision_mask = GiocatoreFps.L_PLAYER | (0 if stats.get("ghost", false) else GiocatoreFps.L_WORLD) | GiocatoreFps.L_ENEMY
+	collision_mask = GiocatoreFps.L_PLAYER | (0 if stats.get("ghost", false) else GiocatoreFps.L_WORLD | GiocatoreFps.L_SHELF) | GiocatoreFps.L_ENEMY
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
@@ -69,6 +69,8 @@ func _ready() -> void:
 	if stats.has("scale"):
 		_model.scale *= float(stats.scale)
 	add_child(_model)
+	if _body == null and kind != "fantasma":
+		_rig_limbs()
 	_agent = NavigationAgent3D.new()
 	_agent.path_desired_distance = 0.8
 	_agent.target_desired_distance = 1.0
@@ -100,9 +102,41 @@ func _eyes(n: Node3D) -> void:
 	n.add_child(mouth)
 
 
-func on_shot(dmg: float, at: Vector3, _dir: Vector3) -> void:
+var by_player := true
+
+
+var _limbs: Array = []          # [perno, fase, ampiezza]
+var _stuck_t := 0.0
+var _last_pos := Vector3.ZERO
+
+
+## Gambe e braccia dei modelli degli eventi sono capsule ferme: qui le appendo a un
+## perno in cima (anca, spalla) così possono oscillare camminando.
+func _rig_limbs() -> void:
+	for c in _model.get_children():
+		if not c is MeshInstance3D:
+			continue
+		var mi: MeshInstance3D = c
+		var a := mi.get_aabb()
+		var h := a.size.y * mi.scale.y
+		var px := mi.position.x
+		if absf(px) < 0.03 or h < 0.3:
+			continue   # tronco, testa, occhi
+		var leg := mi.position.y < 0.6
+		var pivot := Node3D.new()
+		pivot.position = Vector3(mi.position.x, mi.position.y + h * 0.5, mi.position.z)
+		_model.add_child(pivot)
+		mi.reparent(pivot, false)
+		mi.position = Vector3(0, -h * 0.5, 0)
+		var side := signf(px)
+		var phase := 0.0 if (side > 0.0) == leg else PI
+		_limbs.append([pivot, phase, 0.55 if leg else 0.7, pivot.rotation])
+
+
+func on_shot(dmg: float, at: Vector3, _dir: Vector3, from_player: bool = true) -> void:
 	if dying:
 		return
+	by_player = from_player
 	hp -= dmg
 	_hurt_t = 0.12
 	sogno.blood(at)
@@ -133,6 +167,15 @@ func _physics_process(delta: float) -> void:
 	_hurt_t -= delta
 	if _body:
 		_body.animate(delta)
+	# camminata: arti che oscillano e un dondolio storto
+	var hs := Vector2(velocity.x, velocity.z).length()
+	if not _limbs.is_empty():
+		var f := _t * (2.0 + hs * 1.6)
+		var amp := clampf(hs / 2.5, 0.0, 1.0)
+		for l in _limbs:
+			(l[0] as Node3D).rotation = (l[3] as Vector3) + Vector3(sin(f + float(l[1])) * float(l[2]) * amp, 0, 0)
+		_model.rotation.z = sin(f * 0.5) * 0.06 * amp
+		_model.position.y = absf(sin(f)) * 0.05 * amp
 	# il fantasma fluttua, gli altri tremano appena
 	if kind == "fantasma":
 		_model.position.y = 0.15 + sin(_t * 1.7) * 0.08
@@ -180,7 +223,21 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= 13.0 * delta
 		else:
 			velocity.y = 0.0
+			# uno scalino o un ostacolo basso: un saltello
+			if is_on_wall() and Vector2(velocity.x, velocity.z).length() > 0.5:
+				velocity.y = 4.6
 		move_and_slide()
+		# bloccato da un po': si ricalcola la strada e si prova di lato
+		if global_position.distance_to(_last_pos) < 0.02 and dist > float(stats.reach):
+			_stuck_t += delta
+			if _stuck_t > 1.2:
+				_stuck_t = 0.0
+				_repath = 0.0
+				velocity.y = 4.6
+				global_position += Vector3(randf_range(-0.4, 0.4), 0.05, randf_range(-0.4, 0.4))
+		else:
+			_stuck_t = 0.0
+		_last_pos = global_position
 
 
 func _lunge() -> void:

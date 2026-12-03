@@ -15,6 +15,10 @@ func _initialize() -> void:
 	# scaffali e carrelli sono costruiti dal sogno: qui servono solo come ostacoli
 	var body := StaticBody3D.new()
 	map.add_child(body)
+	var list: Array = []
+	for mk in map.get_node("Scaffali").get_children():
+		list.append([mk.transform, mk.get_meta("aabb")])
+	Supermercato.build(map, list, false, false)   # casse, frigo, bancali: ostacoli fissi
 	for group in ["Scaffali", "Carrelli"]:
 		for mk in map.get_node(group).get_children():
 			var a: AABB = mk.get_meta("aabb", AABB(Vector3(-0.4, -0.25, -0.4), Vector3(0.8, 0.5, 0.8)))

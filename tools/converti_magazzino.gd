@@ -28,6 +28,7 @@ func _init() -> void:
 	var shapes: Array = []               # [Transform3D, PackedVector3Array]
 	var carts: Array = []                # [Transform3D, AABB locale]
 	var shelves: Array = []              # [Transform3D, AABB locale]
+	var roofs: Dictionary = {}           # falda -> ArrayMesh (coordinate del mondo)
 	var land_pts: Array = []             # PackedVector3Array
 	var fence := AABB()
 	var fence_first := true
@@ -72,7 +73,20 @@ func _init() -> void:
 				fence_first = false
 			else:
 				fence = fence.merge(b)
-		var mesh := _simplified(mi.mesh)
+		# le insegne hanno le lettere in geometria: semplificarle le cancella
+		var mesh: Mesh = mi.mesh if nm.begins_with("Insegna") else _simplified(mi.mesh)
+		if nm.begins_with("TettoHK"):
+			# le due falde del tetto restano separate: nel sogno si aprono a portellone
+			var am := ArrayMesh.new()
+			for s in mesh.get_surface_count():
+				var t := SurfaceTool.new()
+				t.begin(Mesh.PRIMITIVE_TRIANGLES)
+				t.append_from(mesh, s, xf)
+				t.commit(am)
+				var mat := mesh.surface_get_material(s)
+				am.surface_set_name(am.get_surface_count() - 1, mat.resource_name if mat else "senza_nome")
+			roofs[nm] = am
+			continue
 		if true:
 			var faces := mesh.get_faces()
 			var wf := PackedVector3Array()
@@ -106,6 +120,16 @@ func _init() -> void:
 		out.mesh = am
 		root.add_child(out)
 		out.owner = root
+	var roof_root := Node3D.new()
+	roof_root.name = "Tetto"
+	root.add_child(roof_root)
+	roof_root.owner = root
+	for k in roofs:
+		var rm := MeshInstance3D.new()
+		rm.name = k
+		rm.mesh = roofs[k]
+		roof_root.add_child(rm)
+		rm.owner = root
 	# collisioni
 	var body := StaticBody3D.new()
 	body.name = "Collisioni"

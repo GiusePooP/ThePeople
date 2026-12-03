@@ -13,7 +13,7 @@ var _speed := 1.4
 
 func _ready() -> void:
 	collision_layer = GiocatoreFps.L_CIVIL
-	collision_mask = GiocatoreFps.L_WORLD
+	collision_mask = GiocatoreFps.L_WORLD | GiocatoreFps.L_SHELF
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.3
@@ -31,7 +31,18 @@ func _ready() -> void:
 	add_child(_agent)
 
 
-func on_shot(_dmg: float, at: Vector3, _dir: Vector3) -> void:
+var _scare_from := Vector3.INF
+
+
+## Uno sparo (o un'esplosione) vicino: scappa nella direzione opposta.
+func scare(from: Vector3) -> void:
+	if dead:
+		return
+	_scare_from = from
+	_goal_t = 0.0
+
+
+func on_shot(_dmg: float, at: Vector3, _dir: Vector3, _from_player: bool = true) -> void:
 	if dead:
 		return
 	dead = true
@@ -53,8 +64,14 @@ func _physics_process(delta: float) -> void:
 	_goal_t -= delta
 	# scappa dal mostro più vicino, altrimenti passeggia
 	var threat: Node3D = sogno.nearest_enemy(global_position, 9.0)
-	if threat and _goal_t < 4.0:
-		var away := global_position - threat.global_position
+	var from := Vector3.INF
+	if _scare_from != Vector3.INF:
+		from = _scare_from
+		_scare_from = Vector3.INF
+	elif threat and _goal_t < 4.0:
+		from = threat.global_position
+	if from != Vector3.INF:
+		var away := global_position - from
 		away.y = 0.0
 		_agent.target_position = sogno.nav_point_near(global_position + away.normalized() * 12.0)
 		_goal_t = 4.5
@@ -73,5 +90,10 @@ func _physics_process(delta: float) -> void:
 		d = Vector3.ZERO
 	velocity.x = d.x
 	velocity.z = d.z
-	velocity.y = 0.0 if is_on_floor() else velocity.y - 13.0 * delta
+	if is_on_floor():
+		velocity.y = 0.0
+		if is_on_wall() and d.length() > 0.5:
+			velocity.y = 4.6   # scalino: saltello
+	else:
+		velocity.y -= 13.0 * delta
 	move_and_slide()

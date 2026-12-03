@@ -10,6 +10,8 @@ const L_WORLD := 1
 const L_ENEMY := 2
 const L_CIVIL := 4
 const L_PLAYER := 8
+const L_SHELF := 16
+const STREAK_GOAL := 12
 
 const WALK := 4.2
 const RUN := 7.0
@@ -27,11 +29,13 @@ var mag := {"pistola": 12, "fucile": 0, "mitra": 0}
 var reserve := {"pistola": -1, "fucile": 0, "mitra": 0}     # -1 = infinite
 var sensitivity := 0.0024
 var frozen := false
+var streak := 0                 # uccisioni di fila senza essere colpiti
+var _shake := 0.0
 
 var _cool := 0.0
 var _reload_t := 0.0
 var _vm_root: Node3D
-var _vm: MeshInstance3D
+var _vm: Node3D
 var _flash: OmniLight3D
 var _flash_mesh: MeshInstance3D
 var _kick := 0.0
@@ -42,7 +46,7 @@ var flashlight: SpotLight3D
 
 func _ready() -> void:
 	collision_layer = L_PLAYER
-	collision_mask = L_WORLD | L_ENEMY
+	collision_mask = L_WORLD | L_ENEMY | L_SHELF
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.32
@@ -118,6 +122,38 @@ func give_ammo() -> void:
 			reserve[id] = int(reserve[id]) + ArmiSogno.BOX_AMMO[id]
 
 
+## Il carrello della pistola scorre, la pompa del fucile va avanti e indietro.
+func _animate_action() -> void:
+	if _vm == null:
+		return
+	var part: Node3D = null
+	var back := 0.0
+	var dur := 0.08
+	match weapon:
+		"pistola":
+			part = _vm.get_node_or_null("carrello")
+			back = 0.035
+		"fucile":
+			part = _vm.get_node_or_null("pompa")
+			back = 0.09
+			dur = 0.18
+		"mitra":
+			part = _vm.get_node_or_null("otturatore")
+			back = 0.04
+			dur = 0.035
+	if part == null:
+		return
+	var tw := create_tween()
+	if weapon == "fucile":
+		tw.tween_interval(0.25)
+	tw.tween_property(part, "position:z", back, dur)
+	tw.tween_property(part, "position:z", 0.0, dur)
+
+
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
 func heal(n: float) -> void:
 	health = minf(100.0, health + n)
 
@@ -126,6 +162,7 @@ func take_damage(n: float, from: Vector3) -> void:
 	if dead or frozen:
 		return
 	health -= n
+	streak = 0
 	hurt.emit(n)
 	sogno.sfx_at(global_position + Vector3(0, 1.5, 0), "ferito", -2.0, randf_range(0.9, 1.1))
 	var away := global_position - from
@@ -208,6 +245,20 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
+	# spingere gli scaffali camminandoci contro
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var col := c.get_collider()
+		if col is ScaffaleSogno and target.length() > 0.5:
+			var push := target * delta
+			var into := -c.get_normal()
+			into.y = 0.0
+			if push.dot(into) > 0.0:
+				col.push(into.normalized() * push.dot(into.normalized()), c.get_position())
+	# tremolio (esplosioni)
+	_shake = move_toward(_shake, 0.0, delta * 1.5)
+	cam.h_offset = randf_range(-1, 1) * _shake * 0.08
+	cam.v_offset = randf_range(-1, 1) * _shake * 0.08
 	# il modellino ondeggia camminando e rincula sparando
 	var hs := Vector2(velocity.x, velocity.z).length()
 	_bob += delta * hs * 1.6
@@ -255,6 +306,7 @@ func _physics_process(delta: float) -> void:
 
 func _fire(def: Dictionary) -> void:
 	mag[weapon] = int(mag[weapon]) - 1
+	_animate_action()
 	sogno.sfx_at(cam.global_position, str(def.sound), -3.0, randf_range(0.95, 1.05))
 	_kick = float(def.kick)
 	_flash.light_energy = 3.0
@@ -265,7 +317,7 @@ func _fire(def: Dictionary) -> void:
 		var spread := float(def.spread)
 		var dirv := -cam.global_transform.basis.z
 		dirv = (dirv + cam.global_transform.basis.x * randf_range(-spread, spread) + cam.global_transform.basis.y * randf_range(-spread, spread)).normalized()
-		var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + dirv * float(def.range), L_WORLD | L_ENEMY | L_CIVIL)
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + dirv * float(def.range), L_WORLD | L_ENEMY | L_CIVIL | L_SHELF)
 		q.exclude = [get_rid()]
 		var r := space.intersect_ray(q)
 		if r.is_empty():
@@ -277,6 +329,8 @@ func _fire(def: Dictionary) -> void:
 				any_hit = true
 		else:
 			sogno.impact(r.position, r.normal)
+		sogno.noise(r.position, 7.0)
+	sogno.noise(global_position, 15.0)
 	shot.emit(any_hit)
 	if int(mag[weapon]) <= 0 and int(reserve[weapon]) != 0:
 		_reload()

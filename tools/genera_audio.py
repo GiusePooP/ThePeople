@@ -914,6 +914,53 @@ def fps_sfx():
     print("sogno: 14")
 
 
+def strike_sfx():
+    """Serie di uccisioni del sogno: bombardieri, esplosioni, tetto a portellone, Canadair, fiamme."""
+    rng = np.random.default_rng(8412)
+    d = os.path.join(OUT, "sogno")
+    os.makedirs(d, exist_ok=True)
+    sr = SSR
+    # bombardieri: rombo basso che arriva e se ne va
+    t = t_axis(9.0)
+    env = np.sin(np.pi * t / 9.0) ** 1.5
+    drone = lowpass(rng.standard_normal(len(t)), 180, sr) * 2.5
+    for f in (48, 52, 96):
+        drone += np.sin(2 * np.pi * f * t + np.sin(2 * np.pi * 0.3 * t) * 2) * 0.35
+    write_wav(os.path.join(d, "aereo.wav"), np.tanh(drone * env * 1.2) * 0.6, sr)
+    # esplosione
+    n = int(2.4 * sr)
+    tt = np.arange(n) / sr
+    boom = lowpass(rng.standard_normal(n), 400, sr) * np.exp(-tt * 2.2) * 3
+    boom += np.sin(2 * np.pi * (60 * np.exp(-tt * 1.5) + 25) * tt) * np.exp(-tt * 3) * 1.2
+    crack = highpass(rng.standard_normal(n), 1500, sr) * np.exp(-tt * 18)
+    write_wav(os.path.join(d, "esplosione.wav"), reverb(np.tanh((boom + crack) * 1.4) * 0.8, sr, 0.5, 2.2), sr)
+    # tetto a portellone: motore idraulico + lamiera che geme
+    t = t_axis(3.8)
+    hyd = (np.sin(2 * np.pi * 70 * t) * 0.4 + lowpass(rng.standard_normal(len(t)), 300, sr) * 0.8) * np.minimum(1, t * 3) * np.minimum(1, (3.8 - t) * 3)
+    creak_f = 180 + 60 * np.sin(2 * np.pi * 0.7 * t)
+    creak = np.sin(2 * np.pi * np.cumsum(creak_f) / sr) * (0.5 + 0.5 * np.sin(2 * np.pi * 13 * t)) * 0.25
+    clunk = np.zeros(len(t))
+    k = int(3.6 * sr)
+    m = len(t) - k
+    clunk[k:] = np.sin(2 * np.pi * 50 * np.arange(m) / sr) * np.exp(-np.arange(m) / sr * 20)
+    write_wav(os.path.join(d, "portellone.wav"), reverb(np.tanh((hyd + creak + clunk) * 1.3) * 0.6, sr, 0.45, 1.6), sr)
+    # Canadair: elica a pistoni, passa sopra
+    t = t_axis(10.0)
+    env = np.exp(-((t - 5.0) / 2.6) ** 2)
+    prop = np.sign(np.sin(2 * np.pi * 38 * t)) * 0.3 + lowpass(rng.standard_normal(len(t)), 900, sr) * 0.6
+    prop *= (0.7 + 0.3 * np.sin(2 * np.pi * 19 * t))
+    write_wav(os.path.join(d, "canadair.wav"), np.tanh(lowpass(prop, 2200, sr) * env * 1.6) * 0.6, sr)
+    # fiamme: ruggito (loop)
+    t = t_axis(3.0)
+    roar = lowpass(rng.standard_normal(len(t)), 700, sr) * (0.8 + 0.2 * np.sin(2 * np.pi * 3 * t)) + highpass(rng.standard_normal(len(t)), 3000, sr) * 0.08 * (rng.random(len(t)) < 0.02)
+    write_wav(os.path.join(d, "fiamme.wav"), np.tanh(roar * 1.5) * 0.5, sr)
+    # scaffale trascinato
+    t = t_axis(0.7)
+    scrape = bandpass(rng.standard_normal(len(t)), 200, 1800, sr) * (0.6 + 0.4 * np.sin(2 * np.pi * 23 * t)) * np.minimum(1, t * 10) * np.minimum(1, (0.7 - t) * 6)
+    write_wav(os.path.join(d, "scaffale.wav"), scrape * 0.5, sr)
+    print("serie: 6")
+
+
 def piano_sfx():
     """Note di pianoforte (Do3, Do4, Do5): il gioco le traspone per suonare i brani."""
     d = os.path.join(OUT, "sfx")

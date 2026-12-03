@@ -12,17 +12,18 @@ const MATS := "res://assets/sogno/materiali.json"
 const SND := "res://assets/audio/sogno/%s.wav"
 const START := Vector3(-52.0, 1.0, -38.0)       # in mezzo al capannone
 const VARIANTS := ["normale", "blackout", "allagato", "nebbia", "scaffali", "fine"]
-const MAX_ALIVE := 14
+const MAX_ALIVE := 40
+const CIVILIANS := 20
 const PAUSE_BETWEEN := 10.0
 
 ## Ondate: durata in secondi e mostri da far arrivare.
 const WAVES := [
-	{"dur": 42.0, "spawn": {"figura": 5}},
-	{"dur": 45.0, "spawn": {"figura": 6, "alieno": 2}},
-	{"dur": 48.0, "spawn": {"figura": 6, "alieno": 3, "fantasma": 2}},
-	{"dur": 50.0, "spawn": {"figura": 7, "alieno": 4, "fantasma": 3, "skinwalker": 1}},
-	{"dur": 52.0, "spawn": {"figura": 8, "alieno": 4, "fantasma": 4, "skinwalker": 1, "volto": 2}},
-	{"dur": 60.0, "spawn": {"figura": 8, "alieno": 5, "fantasma": 4, "skinwalker": 2, "mezzanotte": 1}},
+	{"dur": 42.0, "spawn": {"figura": 15}},
+	{"dur": 45.0, "spawn": {"figura": 18, "alieno": 6}},
+	{"dur": 48.0, "spawn": {"figura": 18, "alieno": 9, "fantasma": 6}},
+	{"dur": 50.0, "spawn": {"figura": 21, "alieno": 12, "fantasma": 9, "skinwalker": 3}},
+	{"dur": 52.0, "spawn": {"figura": 24, "alieno": 12, "fantasma": 12, "skinwalker": 3, "volto": 6}},
+	{"dur": 60.0, "spawn": {"figura": 24, "alieno": 15, "fantasma": 12, "skinwalker": 6, "mezzanotte": 1}},
 ]
 
 var main: Node
@@ -42,6 +43,16 @@ var _env: Environment
 var _lights: Array = []
 var _neon: AudioStreamPlayer3D
 var _enemies: Array = []
+var _shelves: Array = []
+var _civils: Array = []
+var _civ_t := 0.0
+var _nav_dirty := -1.0
+var _nav_baking := false
+var _nav_base: NavigationMeshSourceGeometryData3D
+var _roof: Array = []                 # [pivot, angolo di apertura]
+var striking := false
+var _streak_l: Label
+var _streak_bar: ColorRect
 var _queue: Array = []                # mostri dell'ondata ancora da far arrivare
 var _wave := -1
 var _wave_t := 0.0
@@ -171,6 +182,7 @@ func _build_world() -> void:
 	_map = load(MAP).instantiate()
 	world.add_child(_map)
 	_apply_materials()
+	_setup_roof()
 	_build_props()
 	_build_bounds()
 	_nav = NavigationRegion3D.new()
@@ -226,10 +238,17 @@ func _build_world() -> void:
 func _apply_materials() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MATS))
 	var cache := {}
-	for c in _map.get_children():
+	var all: Array = _map.get_children()
+	if _map.has_node("Tetto"):
+		all.append_array(_map.get_node("Tetto").get_children())
+	for c in all:
 		if not c is MeshInstance3D:
 			continue
 		var mi: MeshInstance3D = c
+		if mi.mesh.get_surface_count() > 1:
+			for si in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(si, _ps1_mat(data, cache, String(mi.mesh.surface_get_name(si)).to_lower()))
+			continue
 		var mname := String(mi.mesh.surface_get_name(0)).to_lower()
 		var tipo: String = data.predefinito
 		var emit := 0.0
@@ -253,39 +272,91 @@ func _apply_materials() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+func _ps1_mat(data: Dictionary, cache: Dictionary, mname: String) -> ShaderMaterial:
+	var tipo: String = data.predefinito
+	var emit := 0.0
+	for r in data.regole:
+		if mname.contains(str(r[0])):
+			tipo = r[1]
+			emit = float(r[2])
+			break
+	var key := "%s_%s" % [tipo, emit]
+	if not cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/ps1.gdshader")
+		m.set_shader_parameter("tex", load("res://assets/sogno/tex/%s.png" % tipo))
+		m.set_shader_parameter("use_tex", true)
+		m.set_shader_parameter("world_uv", true)
+		m.set_shader_parameter("world_uv_scale", 1.0 / float(data.tipi[tipo].scala))
+		m.set_shader_parameter("emission", emit)
+		cache[key] = m
+	return cache[key]
+
+
+## Le due falde del tetto: ognuna su un cardine al bordo esterno, per aprirsi a portellone.
+func _setup_roof() -> void:
+	if not _map.has_node("Tetto"):
+		return
+	for mi in _map.get_node("Tetto").get_children():
+		var a: AABB = (mi as MeshInstance3D).mesh.get_aabb()
+		var left := a.get_center().x < -52.0
+		var hinge := Vector3(a.position.x if left else a.end.x, a.position.y, a.get_center().z)
+		var pivot := Node3D.new()
+		pivot.position = hinge
+		world.add_child(pivot)
+		mi.reparent(pivot, false)
+		mi.position = -hinge
+		_roof.append([pivot, deg_to_rad(100.0) if left else deg_to_rad(-100.0)])
+
+
 ## Scaffali e carrelli: nella mappa originale pesavano milioni di triangoli,
 ## qui sono blocchi semplici costruiti al volo.
 func _build_props() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var body := StaticBody3D.new()
-	body.collision_layer = GiocatoreFps.L_WORLD
-	world.add_child(body)
 	var rnd := RandomNumberGenerator.new()
 	rnd.seed = 616
+	var shelf_list: Array = []
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	# ogni scaffale è un corpo a sé: il giocatore lo può spingere
 	for mk in _map.get_node("Scaffali").get_children():
 		var a: AABB = mk.get_meta("aabb")
 		var xf: Transform3D = mk.transform
 		if variant == "scaffali" and rnd.randf() < 0.35:
 			# gli scaffali non sono dove dovrebbero
 			xf = Transform3D(xf.basis.rotated(Vector3.UP, rnd.randf_range(-0.8, 0.8)), xf.origin + Vector3(rnd.randf_range(-2, 2), 0, rnd.randf_range(-2, 2)))
-		_shelf(st, xf, a, rnd)
+		shelf_list.append([xf, a])
+		var body := ScaffaleSogno.new()
+		body.sogno = self
+		body.aabb = a
+		var center := xf * a.get_center()
+		body.position = center
+		var local := Transform3D(xf.basis, xf.origin - center)
+		var sst := SurfaceTool.new()
+		sst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_shelf(sst, local, a, rnd)
+		var mi := MeshInstance3D.new()
+		mi.mesh = sst.commit()
+		mi.material_override = mat
+		body.add_child(mi)
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = a.size
 		cs.shape = bs
-		cs.transform = xf * Transform3D(Basis(), a.get_center())
+		cs.transform = Transform3D(xf.basis, Vector3.ZERO)
 		body.add_child(cs)
+		world.add_child(body)
+		_shelves.append(body)
 	for mk in _map.get_node("Carrelli").get_children():
 		var a: AABB = mk.get_meta("aabb", AABB(Vector3(-0.4, -0.25, -0.4), Vector3(0.8, 0.5, 0.8)))
 		_cart(st, mk.transform, a)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.9
-	mi.material_override = m
-	world.add_child(mi)
+	var mi2 := MeshInstance3D.new()
+	mi2.mesh = st.commit()
+	mi2.material_override = mat
+	world.add_child(mi2)
+	Supermercato.build(world, shelf_list, variant in ["blackout", "fine", "allagato"])
 
 
 ## Box nello spazio locale dell'oggetto (Z in alto, come in Unreal).
@@ -327,13 +398,35 @@ func _shelf(st: SurfaceTool, xf: Transform3D, a: AABB, rnd: RandomNumberGenerato
 			while y < mx.y - 0.25:
 				var w := rnd.randf_range(0.2, 0.5)
 				if rnd.randf() < 0.75:
-					var hgt := rnd.randf_range(0.12, 0.32)
-					# soprattutto cartoni, ogni tanto una confezione colorata
-					var cc := Color.from_hsv(rnd.randf_range(0.07, 0.1), rnd.randf_range(0.35, 0.55), rnd.randf_range(0.45, 0.7))
-					if rnd.randf() < 0.25:
-						cc = Color.from_hsv(rnd.randf(), rnd.randf_range(0.25, 0.5), rnd.randf_range(0.4, 0.7))
-					_lbox(st, xf, Vector3(mn.x + 0.08, y, z), Vector3(mx.x - 0.08, y + w - 0.03, z + hgt), cc)
+					var hgt := rnd.randf_range(0.07, 0.16)
+					_goods(st, xf, Vector3(mn.x + 0.06, y, z), Vector3(mx.x - 0.06, y + w - 0.03, z + hgt), rnd)
 				y += w
+
+
+## Merce su un tratto di ripiano: bottiglie, lattine, scatole o sacchi.
+func _goods(st: SurfaceTool, xf: Transform3D, mn: Vector3, mx: Vector3, rnd: RandomNumberGenerator) -> void:
+	var kind := rnd.randi() % 5
+	var base := Color.from_hsv(rnd.randf(), rnd.randf_range(0.35, 0.75), rnd.randf_range(0.5, 0.9))
+	match kind:
+		0:   # bottiglie: alte e strette, in fila
+			var yy := mn.y
+			while yy < mx.y - 0.06:
+				for dx in [0.1, 0.22, 0.34]:
+					_lbox(st, xf, Vector3(mn.x + dx, yy, mn.z), Vector3(mn.x + dx + 0.06, yy + 0.06, mn.z + 0.11), base)
+					_lbox(st, xf, Vector3(mn.x + dx + 0.02, yy + 0.02, mn.z + 0.11), Vector3(mn.x + dx + 0.04, yy + 0.04, mn.z + 0.14), Color.WHITE)
+				yy += 0.08
+		1:   # lattine: basse, due file
+			var yy := mn.y
+			while yy < mx.y - 0.05:
+				for dx in [0.08, 0.18, 0.28, 0.38]:
+					_lbox(st, xf, Vector3(mn.x + dx, yy, mn.z), Vector3(mn.x + dx + 0.07, yy + 0.07, mn.z + 0.05), base)
+					_lbox(st, xf, Vector3(mn.x + dx, yy, mn.z + 0.05), Vector3(mn.x + dx + 0.07, yy + 0.07, mn.z + 0.1), base.darkened(0.1))
+				yy += 0.085
+		2:   # sacchi (pasta, farina, crocchette)
+			_lbox(st, xf, Vector3(mn.x + 0.05, mn.y, mn.z), Vector3(mx.x - 0.2, mx.y, mn.z + minf(0.1, mx.z - mn.z)), base.lightened(0.2))
+		_:   # scatole colorate, con il cartone dietro
+			_lbox(st, xf, Vector3(mn.x + 0.05, mn.y, mn.z), Vector3(mx.x - 0.05, mx.y, mx.z), Color.from_hsv(0.08, 0.45, 0.6))
+			_lbox(st, xf, Vector3(mn.x + 0.02, mn.y + 0.02, mn.z + 0.02), Vector3(mn.x + 0.06, mx.y - 0.02, mx.z - 0.02), base)
 
 
 func _cart(st: SurfaceTool, xf: Transform3D, a: AABB) -> void:
@@ -440,6 +533,10 @@ func _build_ui() -> void:
 	_hp_bar.size = Vector2(240, 14)
 	_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_bg.add_child(_hp_bar)
+	_streak_l = _label(18, Color("#ffd27a"))
+	_streak_l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_streak_l.position = Vector2(34, -122)
+	_ui.add_child(_streak_l)
 	_ammo_l = _label(28, Color("#f2e6d8"))
 	_ammo_l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_ammo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -481,6 +578,10 @@ func _message(t: String, secs: float = 2.5) -> void:
 func _refresh_ui(delta: float) -> void:
 	_hp_l.text = "♥ %d" % ceili(player.health)
 	_hp_bar.size.x = 240.0 * player.health / 100.0
+	if striking:
+		_streak_l.text = Lang.t("Bombardamento a tappeto!")
+	else:
+		_streak_l.text = Lang.t("Serie %d/%d") % [player.streak, GiocatoreFps.STREAK_GOAL] if player.streak > 0 else ""
 	var def: Dictionary = ArmiSogno.DEFS[player.weapon]
 	var res: int = int(player.reserve[player.weapon])
 	_ammo_l.text = "%s   %d / %s" % [Lang.t(def.name), int(player.mag[player.weapon]), "∞" if res < 0 else str(res)]
@@ -533,6 +634,16 @@ func _process(delta: float) -> void:
 	if over:
 		return
 	_waves(delta)
+	_civ_t -= delta
+	if _civ_t <= 0.0 and variant != "fine":
+		_civ_t = 2.5
+		_civils = _civils.filter(func(c): return is_instance_valid(c) and not c.dead)
+		if _civils.size() < CIVILIANS:
+			_spawn_civilian(true)
+	if _nav_dirty > 0.0:
+		_nav_dirty -= delta
+		if _nav_dirty <= 0.0:
+			_rebake_nav()
 
 
 func _flicker(delta: float) -> void:
@@ -639,11 +750,29 @@ func _spawn_point() -> Vector3:
 func _spawn_civilians() -> void:
 	if variant == "fine":
 		return
-	for i in 7:
-		var c := CivileSogno.new()
-		c.sogno = self
-		world.add_child(c)
-		c.global_position = nav_point_near(START + Vector3(randf_range(-20, 20), 0, randf_range(-45, 45))) + Vector3(0, 0.1, 0)
+	for i in CIVILIANS:
+		_spawn_civilian(false)
+
+
+## Un civile dentro il supermercato; quando ricompare lo fa lontano dalla vista.
+func _spawn_civilian(hidden: bool) -> void:
+	var p := Vector3.ZERO
+	for i in 12:
+		p = nav_point_near(Vector3(randf_range(Supermercato.HALL_X.x + 3, Supermercato.HALL_X.y - 3), 1.0, randf_range(Supermercato.HALL_Z.x + 3, Supermercato.HALL_Z.y - 3)))
+		if not hidden or (p.distance_to(player.global_position) > 15.0 and not can_see_point(p + Vector3(0, 1.5, 0))):
+			break
+	var c := CivileSogno.new()
+	c.sogno = self
+	world.add_child(c)
+	c.global_position = p + Vector3(0, 0.1, 0)
+	_civils.append(c)
+
+
+## Rumore forte (sparo, colpo, esplosione): i civili vicini scappano.
+func noise(at: Vector3, radius: float) -> void:
+	for c in _civils:
+		if is_instance_valid(c) and not c.dead and c.global_position.distance_to(at) < radius:
+			c.scare(at)
 
 
 func _spawn_pickups(first: bool) -> void:
@@ -697,11 +826,57 @@ func _pickup(kind: String, at: Vector3) -> void:
 
 func on_enemy_died(e: NemicoSogno) -> void:
 	kills += 1
+	if e.by_player and not striking:
+		player.streak += 1
+		if player.streak >= GiocatoreFps.STREAK_GOAL:
+			_strike()
 	if randf() < 0.16:
 		_pickup("munizioni" if randf() < 0.75 else "medkit", e.global_position)
 
 
 # --- utilità per nemici e civili -------------------------------------------------
+
+## Uno scaffale è stato spostato: tra poco si ricalcolano i percorsi.
+func nav_dirty() -> void:
+	_nav_dirty = 1.2
+
+
+func _rebake_nav() -> void:
+	if _nav_baking:
+		_nav_dirty = 0.5
+		return
+	var nm := NavigationMesh.new()
+	var old: NavigationMesh = _nav.navigation_mesh
+	nm.agent_radius = old.agent_radius
+	nm.agent_height = old.agent_height
+	nm.agent_max_climb = old.agent_max_climb
+	nm.agent_max_slope = old.agent_max_slope
+	nm.cell_size = old.cell_size
+	nm.cell_height = old.cell_height
+	nm.region_min_size = old.region_min_size
+	nm.filter_baking_aabb = old.filter_baking_aabb
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = GiocatoreFps.L_WORLD
+	if _nav_base == null:
+		# la parte fissa (mappa e arredo) si legge una volta sola
+		_nav_base = NavigationMeshSourceGeometryData3D.new()
+		NavigationServer3D.parse_source_geometry_data(nm, _nav_base, world)
+	var src := NavigationMeshSourceGeometryData3D.new()
+	src.merge(_nav_base)
+	var bm := BoxMesh.new()
+	for sh in _shelves:
+		if not is_instance_valid(sh):
+			continue
+		var b: ScaffaleSogno = sh
+		bm.size = b.aabb.size
+		var cs: CollisionShape3D = b.get_child(1)
+		src.add_mesh(bm, b.global_transform * cs.transform)
+	_nav_baking = true
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func():
+		_nav_baking = false
+		if is_instance_valid(_nav):
+			_nav.navigation_mesh = nm)
+
 
 func nav_point_near(p: Vector3) -> Vector3:
 	return NavigationServer3D.map_get_closest_point(world.get_world_3d().navigation_map, p)
@@ -854,6 +1029,248 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	_projectiles = _projectiles.filter(func(cb): return not cb.call(delta))
+
+
+# --- serie di uccisioni: bombardamento, tetto a portellone, Canadair --------------
+
+## Attesa che si ferma con la pausa.
+func _wait(secs: float) -> void:
+	var t := 0.0
+	while t < secs:
+		await get_tree().process_frame
+		if not paused:
+			t += get_process_delta_time()
+		if not is_instance_valid(self) or over:
+			return
+
+
+func _strike() -> void:
+	striking = true
+	player.streak = 0
+	_message("Bombardamento in arrivo!", 3.0)
+	var front := Supermercato.HALL_Z.y + 18.0
+	var back := Supermercato.HALL_Z.x - 22.0
+	# i bombardieri passano alti, dal davanti al retro
+	for i in 3:
+		var b := _plane(Color("#3a3e44"), 1.6)
+		b.position = Vector3(-60.0 + i * 9.0, 70.0 + i * 3.0, front + 60.0 + i * 12.0)
+		var tw := create_tween()
+		tw.tween_property(b, "position:z", back - 120.0, 11.0)
+		tw.tween_callback(b.queue_free)
+	sfx_at(Vector3(-52, 60, front), "aereo", 4.0)
+	await _wait(3.0)
+	# le bombe: una linea che avanza dal davanti al retro, colpendo da fuori
+	var z := front
+	while z > back and not over:
+		for k in 2:
+			_explode(Vector3(randf_range(Supermercato.HALL_X.x - 4, Supermercato.HALL_X.y + 4), 14.0, z + randf_range(-3, 3)))
+		z -= 7.0
+		await _wait(0.32)
+	await _wait(1.0)
+	# il tetto si apre a portellone
+	sfx_at(Vector3(-52, 13, -40), "portellone", 6.0)
+	for r in _roof:
+		var tw := create_tween()
+		tw.tween_property(r[0], "rotation:z", r[1], 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await _wait(3.8)
+	_message("Canadair!", 2.0)
+	await _canadair(front + 50.0, back - 40.0)
+	await _wait(2.0)
+	sfx_at(Vector3(-52, 13, -40), "portellone", 6.0, 0.9)
+	for r in _roof:
+		var tw := create_tween()
+		tw.tween_property(r[0], "rotation:z", 0.0, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await _wait(3.8)
+	striking = false
+
+
+## Un aereo a blocchi: fusoliera, ali, coda (verso -Z).
+func _plane(col: Color, s: float) -> Node3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var id := Transform3D()
+	_lbox(st, id, Vector3(-0.6, -0.6, -4.0) * s, Vector3(0.6, 0.6, 4.0) * s, col)
+	_lbox(st, id, Vector3(-6.0, 0.4, -1.0) * s, Vector3(6.0, 0.6, 0.6) * s, col.darkened(0.1))
+	_lbox(st, id, Vector3(-2.2, 0.0, 3.2) * s, Vector3(2.2, 0.15, 4.2) * s, col.darkened(0.1))
+	_lbox(st, id, Vector3(-0.1, 0.0, 3.2) * s, Vector3(0.1, 1.8, 4.2) * s, col.darkened(0.15))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	mi.material_override = m
+	var n := Node3D.new()
+	n.add_child(mi)
+	world.add_child(n)
+	return n
+
+
+func _explode(at: Vector3) -> void:
+	sfx_at(at, "esplosione", 6.0, randf_range(0.85, 1.1))
+	var fb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 8
+	sm.rings = 4
+	fb.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.6, 0.15, 1.0)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fb.material_override = m
+	world.add_child(fb)
+	fb.global_position = at
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.25)
+	l.omni_range = 30.0
+	l.light_energy = 6.0
+	fb.add_child(l)
+	var tw := create_tween().set_parallel()
+	tw.tween_property(fb, "scale", Vector3.ONE * 7.0, 0.6)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.9)
+	tw.tween_property(l, "light_energy", 0.0, 0.9)
+	tw.chain().tween_callback(fb.queue_free)
+	# polvere che cade dal soffitto, dentro
+	_puff(Vector3(at.x, 11.0, at.z), Color(0.55, 0.52, 0.48), 24)
+	var d := Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length()
+	player.shake(clampf(1.2 - d / 50.0, 0.1, 1.0))
+	for l2 in _lights:
+		if randf() < 0.3:
+			l2.light_energy = 0.0
+	# chi sta sotto non si salva (il giocatore sì)
+	for e in _enemies:
+		if is_instance_valid(e) and not e.dying and Vector2(e.global_position.x - at.x, e.global_position.z - at.z).length() < 9.0:
+			e.on_shot(9999.0, e.global_position + Vector3(0, 1, 0), Vector3.DOWN, false)
+	for c in _civils:
+		if is_instance_valid(c) and not c.dead and Vector2(c.global_position.x - at.x, c.global_position.z - at.z).length() < 6.0:
+			c.on_shot(999.0, c.global_position + Vector3(0, 1, 0), Vector3.DOWN, false)
+	noise(Vector3(at.x, 1.0, at.z), 25.0)
+
+
+## Il Canadair giallo passa basso sopra il tetto aperto e scarica fiamme a terra.
+func _canadair(from_z: float, to_z: float) -> void:
+	var p := _plane(Color("#f2c21b"), 1.9)
+	var stripe := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(2.4, 0.4, 15.4)
+	stripe.mesh = bm
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color("#c8282a")
+	stripe.material_override = sm
+	stripe.position.y = -0.4
+	p.add_child(stripe)
+	var stream := CPUParticles3D.new()
+	stream.amount = 90
+	stream.lifetime = 1.1
+	stream.direction = Vector3.DOWN
+	stream.spread = 18.0
+	stream.initial_velocity_min = 14.0
+	stream.initial_velocity_max = 20.0
+	stream.gravity = Vector3(0, -12, 0)
+	stream.scale_amount_min = 0.6
+	stream.scale_amount_max = 1.4
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.2, 1.2)
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	fm.albedo_color = Color(1.0, 0.55, 0.12)
+	fm.vertex_color_use_as_albedo = true
+	qm.material = fm
+	stream.mesh = qm
+	stream.color = Color(1.0, 0.7, 0.2)
+	stream.emitting = false
+	stream.position.y = -1.0
+	p.add_child(stream)
+	p.position = Vector3(-52.0, 24.0, from_z)
+	sfx_at(p.position, "canadair", 8.0)
+	var speed := 20.0
+	var drop_t := 0.0
+	while p.position.z > to_z and not over:
+		await get_tree().process_frame
+		if paused:
+			continue
+		var dt := get_process_delta_time()
+		p.position.z -= speed * dt
+		var inside := p.position.z < Supermercato.HALL_Z.y + 2.0 and p.position.z > Supermercato.HALL_Z.x - 2.0
+		stream.emitting = inside
+		if inside:
+			drop_t -= dt
+			if drop_t <= 0.0:
+				drop_t = 0.18
+				for k in 2:
+					_fire_patch(nav_point_near(Vector3(randf_range(Supermercato.HALL_X.x + 2, Supermercato.HALL_X.y - 2), 1.0, p.position.z + randf_range(-2, 2))))
+	p.queue_free()
+
+
+## Fuoco a terra: brucia mostri e civili per qualche secondo (il giocatore no).
+func _fire_patch(at: Vector3) -> void:
+	var n := Node3D.new()
+	world.add_child(n)
+	n.global_position = at
+	var f := CPUParticles3D.new()
+	f.amount = 16
+	f.lifetime = 0.8
+	f.direction = Vector3.UP
+	f.spread = 20.0
+	f.initial_velocity_min = 1.5
+	f.initial_velocity_max = 3.5
+	f.gravity = Vector3(0, 1.5, 0)
+	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	f.emission_sphere_radius = 1.2
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.8, 0.8)
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	fm.vertex_color_use_as_albedo = true
+	qm.material = fm
+	f.mesh = qm
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.85, 0.3))
+	g.set_color(1, Color(0.8, 0.15, 0.05, 0.0))
+	f.color_ramp = g
+	n.add_child(f)
+	if randf() < 0.35:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.5, 0.15)
+		l.omni_range = 6.0
+		l.light_energy = 2.0
+		l.position.y = 1.0
+		n.add_child(l)
+	if randf() < 0.2:
+		var a := AudioStreamPlayer3D.new()
+		var stw: AudioStream = _stream("fiamme")
+		if stw is AudioStreamWAV:
+			(stw as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+			(stw as AudioStreamWAV).loop_end = int((stw as AudioStreamWAV).get_length() * (stw as AudioStreamWAV).mix_rate)
+		a.stream = stw
+		a.bus = "Effetti"
+		a.volume_db = -4.0
+		a.unit_size = 6.0
+		n.add_child(a)
+		a.play()
+	var life := 8.0
+	var tick := 0.0
+	while life > 0.0 and is_instance_valid(n) and not over:
+		await get_tree().process_frame
+		if paused:
+			continue
+		var dt := get_process_delta_time()
+		life -= dt
+		tick -= dt
+		if tick <= 0.0:
+			tick = 0.25
+			for e in _enemies:
+				if is_instance_valid(e) and not e.dying and e.global_position.distance_to(at) < 2.8:
+					e.on_shot(70.0, e.global_position + Vector3(0, 1, 0), Vector3.UP, false)
+			for c in _civils:
+				if is_instance_valid(c) and not c.dead and c.global_position.distance_to(at) < 2.4:
+					c.on_shot(999.0, c.global_position + Vector3(0, 1, 0), Vector3.UP, false)
+		if life < 1.0:
+			f.emitting = false
+	if is_instance_valid(n):
+		n.queue_free()
 
 
 # --- fine del sogno -------------------------------------------------------------
