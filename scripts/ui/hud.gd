@@ -200,7 +200,7 @@ func _build_top() -> void:
 
 func _build_bottom() -> void:
 	var help := Label.new()
-	help.text = "WASD sposta · Q/E ruota · rotella zoom · tasto centrale orbita (Maiusc sposta) · Tab muri · F4 PS1 · F5 salva · \\ console"
+	help.text = "WASD sposta · Q/E ruota · rotella zoom · tasto centrale orbita (Maiusc sposta) · Tab muri · F4 PS1 · F5 salva · ò console"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	help.add_theme_font_size_override("font_size", 13)
 	help.add_theme_color_override("font_outline_color", Color("#0c2358"))

@@ -107,7 +107,7 @@ func _on_input_key(ev: InputEvent) -> void:
 				if _hist_i >= _history.size():
 					_hist_i = -1
 			_input.accept_event()
-		KEY_ESCAPE, KEY_QUOTELEFT, KEY_BACKSLASH, KEY_F12:
+		KEY_ESCAPE, KEY_QUOTELEFT, KEY_BACKSLASH, KEY_F12, KEY_SEMICOLON, KEY_SECTION, 242:   # 242 = ò
 			toggle()
 			_input.accept_event()
 
