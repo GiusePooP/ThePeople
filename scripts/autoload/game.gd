@@ -387,7 +387,7 @@ func _setup_input() -> void:
 	_bind("quick_save", [KEY_F5])
 	_bind("quick_load", [KEY_F9])
 	_bind("menu", [KEY_ESCAPE])
-	_bind("console", [KEY_QUOTELEFT, KEY_BACKSLASH, KEY_F12])
+	_bind("console", [KEY_QUOTELEFT, KEY_BACKSLASH, KEY_F12, KEY_SEMICOLON, KEY_SECTION])   # ; = "ò" sulle tastiere italiane
 	var undo := InputEventKey.new()
 	undo.physical_keycode = KEY_Z
 	undo.ctrl_pressed = true
