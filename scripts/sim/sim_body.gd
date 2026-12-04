@@ -230,8 +230,8 @@ func animate(dt: float) -> void:
 		"lie":
 			rotation.x = -PI * 0.5
 			position = Vector3(0, lie_h + 0.16, HIP_Y * _height)
-			arms_z = [-0.12, 0.12]
-			elbows = [-0.3, -0.3]
+			arms_z = [-0.02, 0.02]    # braccia lungo i fianchi, sotto la coperta
+			elbows = [-0.1, -0.1]
 			_head.rotation.x = -0.15
 		"bench":
 			# panca: sdraiato sulla schiena, spinge il bilanciere su e giù; ogni tanto riprende fiato
@@ -253,7 +253,7 @@ func animate(dt: float) -> void:
 			elbows = [-0.6, -0.6]
 			legs = [sin(_t * 6.0) * 0.25, -sin(_t * 6.0) * 0.25]
 			knees = [0.2, 0.2]
-		"sit_eat", "sit_type", "sit_tv", "sit_piano":
+		"sit_eat", "sit_type", "sit_tv", "sit_piano", "sit_read":
 			_hips.position.y = seat_h / _height + 0.03
 			legs = [-PI * 0.5, -PI * 0.5]
 			knees = [PI * 0.5, PI * 0.5]
@@ -269,6 +269,10 @@ func animate(dt: float) -> void:
 					arms_z = [-0.12 + sin(_t * 1.3) * 0.12, 0.12 + sin(_t * 1.1) * 0.12]
 					elbows = [-0.75, -0.75]
 					_head.rotation.x = 0.12 + sin(_t * 0.8) * 0.05
+				"sit_read":
+					arms = [-0.75, -0.75]
+					elbows = [-1.3, -1.3]
+					_head.rotation.x = 0.42 + sin(_t * 0.7) * 0.05
 				"sit_type":
 					arms = [-0.7 + sin(_t * 11.0) * 0.04, -0.7 - sin(_t * 13.0) * 0.04]
 					elbows = [-0.95, -0.95]
@@ -318,6 +322,19 @@ func animate(dt: float) -> void:
 			arms = [-0.55 + sin(_t * 8.0) * 0.08, -0.55 - sin(_t * 8.0) * 0.08]
 			elbows = [-1.0, -1.0]
 			_head.rotation.x = 0.15
+		"telescope":
+			# chino sull'oculare, una mano sulla manopola
+			_hips.rotation.x = 0.35
+			_head.rotation.x = 0.2
+			arms = [-1.1, -0.9 + sin(_t * 0.7) * 0.05]
+			elbows = [-1.2, -1.0]
+		"phone":
+			# la cornetta all'orecchio (mano sinistra), l'altra mano gesticola un po'
+			arms = [-2.55, -0.25 + sin(_t * 3.0) * 0.12]
+			arms_z = [-0.25, 0.08]
+			elbows = [-2.2, -0.5 + sin(_t * 3.0) * 0.15]
+			_head.rotation.z = -0.18
+			_head.rotation.y = sin(_t * 0.8) * 0.1
 		"talk":
 			arms = [-0.3 + sin(_t * 4.0) * 0.3, -0.1]
 			elbows = [-0.9 + sin(_t * 4.0) * 0.3, -0.2]
@@ -475,11 +492,30 @@ func set_prop(name: String) -> void:
 			for i in (3 if name == "piatto" else 2):
 				var f := _part(_prop, HorrorEntity.sphere(0.035 if name == "piatto" else 0.02), Vector3(-0.04 + i * 0.04, -0.03, 0.08), Ps1.mat(food.lightened(i * 0.15)))
 				f.scale = Vector3(1, 1, 0.6)
+		"cornetta":
+			_part(_prop, MeshUtil.box(Vector3(0.05, 0.24, 0.04)), Vector3(0.0, -0.06, 0.05), Ps1.mat(Color("#c93a34")))
+			_part(_prop, MeshUtil.box(Vector3(0.07, 0.05, 0.06)), Vector3(0.0, 0.06, 0.07), Ps1.mat(Color("#b8302c")))
+			_part(_prop, MeshUtil.box(Vector3(0.07, 0.05, 0.06)), Vector3(0.0, -0.18, 0.07), Ps1.mat(Color("#b8302c")))
 		"giornale":
 			var sheet := _part(_prop, MeshUtil.box(Vector3(0.42, 0.3, 0.008)), Vector3(0.17, -0.06, 0.1), Ps1.mat(Color("#ebe5d2")))
 			sheet.rotation.x = -0.5
 			for i in 4:
 				_part(sheet, MeshUtil.box(Vector3(0.16, 0.012, 0.002)), Vector3(-0.1 + (i % 2) * 0.19, 0.09 - int(i / 2.0) * 0.08, 0.006), Ps1.mat(Color("#55524a")))
+		"libro", "diario":
+			# libro aperto davanti al petto: copertina, due pagine
+			var col := Color("#7a2a2a") if name == "libro" else Color("#3a2e22")
+			var bk := Node3D.new()
+			bk.position = Vector3(0.15, -0.05, 0.1)
+			bk.rotation.x = -0.6
+			_prop.add_child(bk)
+			_part(bk, MeshUtil.box(Vector3(0.34, 0.24, 0.012)), Vector3(0, 0, -0.006), Ps1.mat(col))
+			var lp := _part(bk, MeshUtil.box(Vector3(0.16, 0.22, 0.02)), Vector3(-0.082, 0, 0.008), Ps1.mat(Color("#efe8d4") if name == "libro" else Color("#d8cba8")))
+			lp.rotation.y = 0.12
+			var rp := _part(bk, MeshUtil.box(Vector3(0.16, 0.22, 0.02)), Vector3(0.082, 0, 0.008), Ps1.mat(Color("#efe8d4") if name == "libro" else Color("#d8cba8")))
+			rp.rotation.y = -0.12
+			for i in 3:
+				_part(bk, MeshUtil.box(Vector3(0.12, 0.008, 0.002)), Vector3(-0.085, 0.06 - i * 0.04, 0.02), Ps1.mat(Color("#55524a")))
+				_part(bk, MeshUtil.box(Vector3(0.12, 0.008, 0.002)), Vector3(0.085, 0.06 - i * 0.04, 0.02), Ps1.mat(Color("#55524a")))
 		"bilanciere":
 			# tenuto con entrambe le mani: lungo l'asse delle spalle
 			_part(_prop, HorrorEntity.cyl(0.025, 0.025, 1.2, 6), Vector3(-0.22, -0.34, 0.03), Ps1.mat(Color("#c9c9cf"))).rotation.z = PI * 0.5

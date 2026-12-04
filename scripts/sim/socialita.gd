@@ -90,6 +90,7 @@ static func menu(from: Sim, to: Sim, cat: String) -> Array:
 			ad.id = "parla_" + k
 			ad.topic = k
 			ad.label = "Parla di %s" % topics[k]
+			ad.short = topics[k]          # nella torta basta l'argomento
 			out.append(ad)
 		return out
 	for a in ACTIONS:

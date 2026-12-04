@@ -6,9 +6,11 @@ extends CanvasLayer
 signal mode_requested(mode: String)
 signal speed_requested(speed: int)
 signal walls_cycle
+signal floor_step(d: int)
 signal ps1_toggled(on: bool)
 signal save_requested
 signal load_requested
+signal load_pick_requested
 signal new_requested
 signal menu_requested
 signal title_requested
@@ -30,6 +32,7 @@ var _money: Label
 var _mode_btns: Dictionary = {}
 var _speed_btns: Array[Button] = []
 var _walls_btn: Button
+var _floor_lbl: Label
 var _ps1_btn: Button
 var _trait: Label
 var _notes: VBoxContainer
@@ -192,6 +195,18 @@ func _build_top() -> void:
 	_walls_btn.tooltip_text = "Tab: tagliati / alti / bassi"
 	_walls_btn.custom_minimum_size.x = 150
 	row.add_child(_walls_btn)
+	# piani: giù / nome del piano / su (anche PagSu e PagGiù)
+	var down := _icon_button("piano_giu", "Piano di sotto (PagGiù)", func(): floor_step.emit(-1), 38)
+	row.add_child(down)
+	_floor_lbl = Label.new()
+	_floor_lbl.text = Lang.t("Piano terra")
+	_floor_lbl.custom_minimum_size.x = 96
+	_floor_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_floor_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_floor_lbl.add_theme_font_size_override("font_size", 13)
+	row.add_child(_floor_lbl)
+	var up := _icon_button("piano_su", "Piano di sopra (PagSu)", func(): floor_step.emit(1), 38)
+	row.add_child(up)
 	var menu := _button("Menù", func(): menu_requested.emit())
 	menu.tooltip_text = "Esc"
 	menu.custom_minimum_size.x = 100
@@ -260,7 +275,7 @@ func _build_live() -> Control:
 	_mood_bar = _bar(180)
 	_mood_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_mood_bar)
-	# sanità mentale: compare solo durante gli eventi, è la "vita" del Sim
+	# sanità mentale: sempre visibile (durante gli eventi è la "vita" del Sim)
 	_sanity_box = HBoxContainer.new()
 	_sanity_box.add_theme_constant_override("separation", 8)
 	var sl := Label.new()
@@ -609,14 +624,19 @@ func _build_build() -> Control:
 	col.custom_minimum_size.x = 820
 	var tools := HBoxContainer.new()
 	var group := ButtonGroup.new()
-	for t in [["wall", "Muro"], ["door", "Porta"], ["window", "Finestra"], ["floor", "Pavimento"],
-			["paint", "Pittura muri"], ["plant", "Giardino"], ["demolish", "Demolisci"]]:
-		var b := _button(t[1], func(): _choose_tool(t[0]))
+	for t in [["wall", "Muro", "muro"], ["door", "Porta", "porta"], ["window", "Finestra", "finestra"], ["floor", "Pavimento", "pavimento"],
+			["paint", "Pittura muri", "pittura"], ["stairs", "Scale", "scale"], ["roof", "Tetto", "tetto_due"], ["plant", "Giardino", "giardino"]]:
+		var b := _icon_button(t[2], t[1], func(): _choose_tool(t[0]))
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size.x = 112
 		tools.add_child(b)
 		_tool_btns[t[0]] = b
+	var tip := Label.new()
+	tip.text = Lang.t("Ctrl + strumento: demolisci")
+	tip.add_theme_font_size_override("font_size", 13)
+	tip.add_theme_color_override("font_color", Color(0.8, 0.85, 1.0, 0.75))
+	tip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tools.add_child(tip)
 	col.add_child(tools)
 	_swatches = HFlowContainer.new()
 	_swatches.add_theme_constant_override("h_separation", 8)
@@ -658,6 +678,9 @@ func _build_overlays() -> void:
 	var again := _button("Nuova partita", func(): new_requested.emit())
 	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	oc.add_child(again)
+	var load_b := _button("Carica partita", func(): load_pick_requested.emit())
+	load_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	oc.add_child(load_b)
 	var to_title := _button("Menù principale", func(): title_requested.emit())
 	to_title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	oc.add_child(to_title)
@@ -776,7 +799,7 @@ func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 		maxw = maxf(maxw, b.size.x)
 		maxh = maxf(maxh, b.size.y)
 	if n > 6:
-		_pie_column(pos, t, btns, vp, bottom_limit)
+		_pie_sides(pos, t, btns, vp, bottom_limit)
 		_pie.visible = true
 		return
 	# ellisse: abbastanza larga per le voci più lunghe, abbastanza alta per non sovrapporle
@@ -808,6 +831,41 @@ func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 				_pie.visible = true
 				return
 	_pie.visible = true
+
+
+## Torta con tante voci: metà a sinistra e metà a destra del titolo, su due archi.
+func _pie_sides(pos: Vector2, t: Control, btns: Array, vp: Vector2, bottom_limit: float) -> void:
+	var n := btns.size()
+	var left: Array = btns.slice(0, (n + 1) / 2)
+	var right: Array = btns.slice((n + 1) / 2)
+	var lw := 0.0
+	var rw := 0.0
+	var bh := 0.0
+	for b in left:
+		lw = maxf(lw, b.size.x)
+		bh = maxf(bh, b.size.y)
+	for b in right:
+		rw = maxf(rw, b.size.x)
+		bh = maxf(bh, b.size.y)
+	var rows := left.size()
+	var step := bh + 6.0
+	var half_h := step * rows * 0.5
+	var gap := t.size.x * 0.5 + 26.0
+	var cx := clampf(pos.x, gap + lw + 30.0, vp.x - gap - rw - 30.0)
+	var cy := clampf(pos.y, half_h + 70.0, bottom_limit - half_h)
+	var center := Vector2(cx, cy)
+	t.position = center - t.size * 0.5
+	for side in [left, right]:
+		var k := 0
+		for b in side:
+			var fy: float = (k + 0.5) / float(side.size()) - 0.5          # -0.5 .. 0.5
+			var bulge: float = cos(fy * PI) * 28.0                         # arco: più fuori al centro
+			var y: float = center.y + fy * step * rows - b.size.y * 0.5
+			if side == left:
+				b.position = Vector2(center.x - gap - bulge - b.size.x, y)
+			else:
+				b.position = Vector2(center.x + gap + bulge, y)
+			k += 1
 
 
 func _pie_column(pos: Vector2, t: Control, btns: Array, vp: Vector2, bottom_limit: float) -> void:
@@ -884,6 +942,11 @@ func set_ps1_button(_on: bool) -> void:
 	pass
 
 
+func set_floor_label(text: String, _level: int) -> void:
+	if _floor_lbl:
+		_floor_lbl.text = Lang.t(text)
+
+
 func set_walls_button(mode: String) -> void:
 	_walls_btn.text = Lang.t("Muri: " + {"cut": "tagliati", "up": "alti", "down": "bassi"}.get(mode, mode))
 
@@ -927,7 +990,7 @@ func refresh() -> void:
 		_refresh_live()
 	elif Game.mode == "buy":
 		for id in _item_btns:
-			_item_btns[id].disabled = Game.money < int(Catalog.DEFS[id].price)
+			_item_btns[id].disabled = Catalog.DEFS[id].get("unbuyable", false) or Game.money < int(Catalog.DEFS[id].price)
 
 
 func _refresh_live() -> void:
@@ -973,7 +1036,7 @@ func _refresh_live() -> void:
 	_trait.text = Lang.t(SimLook.TRAITS.get(sim.look.get("trait", "normale"), ""))
 	_set_bar(_mood_bar, (sim.mood() + 100.0) * 0.5)
 	# durante gli eventi, o quando la mente del Sim è già scossa (specchio, medicine...)
-	_sanity_box.visible = event_title != "" or sim.sanity < 95.0
+	_sanity_box.visible = Game.get("dreaming") != true   # sempre visibile, tranne nei sogni
 	if _sanity_box.visible:
 		_set_bar(_sanity_bar, sim.sanity)
 	if _tab == "bisogni":
@@ -1122,9 +1185,9 @@ func _show_category(c: String) -> void:
 	for id in Catalog.defs_in_category(c):
 		var d: Dictionary = Catalog.DEFS[id]
 		var label := "%s\n%s" % [d.name, Game.format_money(d.price)]
-		if d.get("unbuyable", false):
-			label = "%s\n%s — %s" % [d.name, Game.format_money(0), Lang.t("già pagata")]
 		var b := _button(label, func(): buy_chosen.emit(id))
+		# già nello stato giusto: niente lampo di oggetti "comprabili" al cambio categoria
+		b.disabled = d.get("unbuyable", false) or Game.money < int(d.price)
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(130, 92)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1149,7 +1212,6 @@ func _choose_tool(t: String) -> void:
 			for i in Catalog.FLOORS.size():
 				var f: Dictionary = Catalog.FLOORS[i]
 				_swatches.add_child(_swatch(f.a, "%s %s" % [f.name, Game.format_money(f.price)], func(): tool_chosen.emit("floor", i)))
-			_swatches.add_child(_button("Togli pavimento", func(): tool_chosen.emit("floor", -1)))
 			tool_chosen.emit("floor", 0)
 		"plant":
 			for i in Giardino.IDS.size():
@@ -1163,8 +1225,66 @@ func _choose_tool(t: String) -> void:
 			for i in Catalog.WALL_COLORS.size():
 				_swatches.add_child(_swatch(Catalog.WALL_COLORS[i], "", func(): tool_chosen.emit(t, i)))
 			tool_chosen.emit(t, 0)
+		"stairs":
+			tool_chosen.emit("stairs", 0)
+		"roof":
+			_roof_swatches()
+			tool_chosen.emit("roof", 0)
+		"door", "window":
+			var names: Array = ["Porta in legno", "Porta a vetri", "Porta a due ante", "Porta rustica"] if t == "door" else ["Finestra piccola", "Finestra grande", "Finestra alta", "Finestra con persiane"]
+			var vg := ButtonGroup.new()
+			for i in names.size():
+				var vb := _icon_button("%s_%d" % ["porta" if t == "door" else "finestra", i], names[i], func(): tool_chosen.emit(t, i), 58)
+				vb.toggle_mode = true
+				vb.button_group = vg
+				vb.set_pressed_no_signal(i == 0)
+				_swatches.add_child(vb)
+			tool_chosen.emit(t, 0)
 		_:
 			tool_chosen.emit(t, 0)
+
+
+## Tetto: tipo (due falde, padiglione, piano), pendenza, lato del colmo, colore delle tegole.
+func _roof_swatches() -> void:
+	var pz = Game.piani
+	if pz == null:
+		return
+	var tg := ButtonGroup.new()
+	var types := [["due", "tetto_due", "Tetto a due falde"], ["padiglione", "tetto_padiglione", "Tetto a padiglione"], ["piano", "tetto_piano", "Tetto piano"]]
+	for t in types:
+		var b := _icon_button(t[1], t[2], func():
+			pz.set_roof("tipo", t[0])
+			_choose_tool("roof"), 52)
+		b.toggle_mode = true
+		b.button_group = tg
+		b.set_pressed_no_signal(pz.roof.tipo == t[0])
+		_swatches.add_child(b)
+	var minus := _button("−", func():
+		pz.set_roof("pendenza", clampf(float(pz.roof.pendenza) - 5.0, 15.0, 50.0))
+		_choose_tool("roof"))
+	minus.custom_minimum_size = Vector2(40, 40)
+	minus.tooltip_text = Lang.t("Meno pendenza")
+	_swatches.add_child(minus)
+	var pl := Label.new()
+	pl.text = Lang.t("Pendenza") + " %d°" % int(pz.roof.pendenza)
+	pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_swatches.add_child(pl)
+	var plus := _button("+", func():
+		pz.set_roof("pendenza", clampf(float(pz.roof.pendenza) + 5.0, 15.0, 50.0))
+		_choose_tool("roof"))
+	plus.custom_minimum_size = Vector2(40, 40)
+	plus.tooltip_text = Lang.t("Più pendenza")
+	_swatches.add_child(plus)
+	var ridge := _button("Colmo: " + ("est-ovest" if int(pz.roof.colmo) == 0 else "nord-sud"), func():
+		pz.set_roof("colmo", 1 - int(pz.roof.colmo))
+		_choose_tool("roof"))
+	ridge.custom_minimum_size = Vector2(170, 40)
+	ridge.tooltip_text = Lang.t("Da che lato corre il colmo del tetto a due falde")
+	_swatches.add_child(ridge)
+	for i in Piani.TILE_COLORS.size():
+		var idx: int = i
+		_swatches.add_child(_swatch(Piani.TILE_COLORS[i], "", func():
+			pz.set_roof("colore", idx)))
 
 
 func _swatch(c: Color, text: String, cb: Callable) -> Button:
@@ -1201,6 +1321,21 @@ func _on_notify(text: String) -> void:
 	tw.tween_interval(5.5)
 	tw.tween_property(p, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(p.queue_free)
+
+
+## Pulsante con un'icona a pixel; il nome compare passandoci sopra col mouse.
+func _icon_button(icon: String, tooltip: String, cb: Callable, size: int = 52) -> Button:
+	var b := Button.new()
+	b.icon = load("res://assets/icone/%s.png" % icon)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(size, size)
+	b.tooltip_text = Lang.t(tooltip)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_constant_override("icon_max_width", size - 12)
+	Audio.hook(b)
+	b.pressed.connect(cb)
+	return b
 
 
 func _button(text: String, cb: Callable) -> Button:

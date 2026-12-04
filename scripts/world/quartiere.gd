@@ -440,7 +440,8 @@ func _start_repo(b: Dictionary) -> void:
 	Audio.sfx_at(_van, _van.global_position, "clacson", -2.0, 0.8)
 	Game.notify("Un furgone si ferma davanti a casa. Scendono due uomini in tuta da traslocatori.")
 	# cosa portano via: dal più costoso, finché basta
-	var items: Array = lot.furniture.filter(func(f): return int(f.def.price) > 0 and not f.def_id in ["cassetta_posta", "cassonetto", "lapide"] and not f.def.has("garden"))
+	var all_f: Array = Game.piani.all_furniture() if Game.piani else lot.furniture
+	var items: Array = all_f.filter(func(f): return int(f.def.price) > 0 and not f.def_id in ["cassetta_posta", "cassonetto", "lapide"] and not f.def.has("garden") and not f.def.get("stairs", false))
 	items.sort_custom(func(x, y): return int(x.def.price) > int(y.def.price))
 	var take: Array = []
 	var got := 0
@@ -472,7 +473,7 @@ func _mover_step(w: Dictionary) -> void:
 	var s: Sim = w.sim
 	var b: Dictionary = w.bill
 	if w.stage == "go" or w.stage == "wait":
-		var left: Array = _repo_take.filter(func(f): return is_instance_valid(f) and lot.furniture.has(f) and not f.has_meta("claimed"))
+		var left: Array = _repo_take.filter(func(f): return is_instance_valid(f) and Piani.lot_of(f) != null and Piani.lot_of(f).furniture.has(f) and not f.has_meta("claimed"))
 		if left.is_empty():
 			# aspetta il collega; quando tutti e due hanno finito, si chiude
 			w.stage = "wait"
@@ -485,14 +486,21 @@ func _mover_step(w: Dictionary) -> void:
 		f.set_meta("claimed", true)
 		w.carry = f
 		w.stage = "fetch"
-		var goals: Array = lot.access_cells_for(f)
+		var fl: Lot = Piani.lot_of(f)
+		var goals: Array = fl.access_cells_for(f)
 		if goals.is_empty():
 			goals = [f.anchor]
-		s.enqueue(SimAction.goto(goals[0]))
+		var g := SimAction.goto(goals[0])
+		g.dest_lot = fl   # anche di sopra o in cantina: prendono le scale
+		s.enqueue(g)
 	elif w.stage == "fetch":
 		var f: Furniture = w.carry
-		if is_instance_valid(f) and lot.furniture.has(f):
-			lot.remove_furniture(f)
+		var fl2: Lot = Piani.lot_of(f) if is_instance_valid(f) else null
+		if fl2 and fl2.furniture.has(f):
+			var extra := fl2.items_on(f).size()
+			fl2.remove_furniture(f)   # si porta via anche quello che c'è sopra (i piatti sporchi non valgono niente)
+			if extra > 0:
+				Game.notify("Si portano via %s con tutto quello che c'era sopra." % Lang.t(f.def.name).to_lower())
 		s.body.set_prop("sacchetto")
 		w.stage = "back"
 		s.enqueue(SimAction.goto(Lot.STOP_CELL))
@@ -607,28 +615,8 @@ func _spawn_convoy() -> void:
 	var olive := Color("#4a5230")
 	var spd := 6.0 * (1.0 if left else -1.0)
 	for i in n + 1:
-		var v := Node3D.new()
-		if i == 0:
-			v.queue_free()
-			v = Veicoli.build("jeep", olive, Game.hour_f() >= 19.0 or Game.hour_f() < 6.5)
-		else:
-			_box(v, Vector3(2.0, 1.6, 2.3), Vector3(2.0, 1.2, 0), olive)
-			_box(v, Vector3(1.0, 0.7, 2.24), Vector3(2.6, 1.55, 0), Color("#22303f"))
-			_box(v, Vector3(4.2, 0.4, 2.4), Vector3(-1.0, 0.75, 0), olive.darkened(0.15))
-			_box(v, Vector3(4.2, 1.9, 2.4), Vector3(-1.0, 1.9, 0), Color("#5d6340"))
-			for x in [-2.5, -0.6, 2.0]:
-				for z in [-1.1, 1.1]:
-					_box(v, Vector3(0.9, 0.9, 0.3), Vector3(x, 0.45, z), Color("#151515"))
-		var h := Game.hour_f()
-		if h >= 19.0 or h < 6.5:
-			var lamp := SpotLight3D.new()
-			lamp.light_color = Color("#fff1c9")
-			lamp.light_energy = 3.0
-			lamp.spot_range = 12.0
-			lamp.spot_angle = 26.0
-			lamp.position = Vector3(3.2, 0.9, 0)
-			lamp.rotation = Vector3(0, -PI * 0.5, 0)
-			v.add_child(lamp)
+		var night := Game.hour_f() >= 19.0 or Game.hour_f() < 6.5
+		var v: Node3D = Veicoli.build("jeep" if i == 0 else "camion", olive, night)
 		if i == 1:
 			var eng := Audio.player_3d("convoglio", 6.0, 20.0)
 			eng.position.y = 1.0

@@ -55,6 +55,21 @@ const WEIRD := [
 	["IL PULMINO DEL LAVORO ARRIVA IN ANTICIPO: SCONCERTO IN CITTÀ", "Per la prima volta nella storia, l'autista è arrivato alle 7:58. «Non succederà più», ha promesso."],
 	["ASTA BENEFICA: VENDUTA UNA SEDIA «CHE DONDOLA DA SOLA»", "Acquistata per 3 simoleon dall'unico offerente. La sedia è stata restituita il giorno dopo, senza spiegazioni."],
 	["RECORD DI ZUCCHINE: 2 METRI E 14", "Il coltivatore, il signor Vito, rifiuta di dire cosa ci mette nell'acqua. «È un segreto di famiglia», dice, con lo sguardo assente."],
+	["LA FONTANA DELLA PIAZZA BUTTA ARANCIATA", "Per mezz'ora, ieri pomeriggio. I bambini ne hanno bevuta parecchia. L'acquedotto parla di «errore di tubature», ma nessuno sa da dove arrivasse l'aranciata."],
+	["BANDA MUSICALE SI PERDE NEL BOSCO", "Ritrovata dopo sei ore, ancora in formazione e ancora suonando la stessa marcia. «Non riuscivamo a smettere», ha detto il trombone."],
+	["NONNA DI 94 ANNI BATTE TUTTI A BRISCOLA", "Imbattuta da dodici anni al circolo anziani. Sospetti sul mazzo, ma nessuno ha il coraggio di controllare."],
+	["IL POSTINO CONSEGNA UNA LETTERA DEL 1962", "Indirizzata a una famiglia che non abita più qui da decenni. Dentro c'era scritto solo: «Arriviamo presto». Il postino non ricorda chi gliel'abbia data."],
+	["TORNEO DI BOCCE: FINALE RINVIATA PER NEBBIA", "La nebbia era così fitta che i giocatori non trovavano il pallino. Lo hanno ritrovato il giorno dopo, in un giardino a tre isolati di distanza."],
+	["SINDACO INAUGURA UNA ROTONDA CHE ERA GIÀ LÌ", "Taglio del nastro, banda e rinfresco. «È importante valorizzare quello che abbiamo», ha dichiarato. La rotonda non ha commentato."],
+	["RISTORANTE CINESE APRE E CHIUDE NELLA STESSA SERA", "Il titolare dice di aver «visto qualcosa in cucina». Gli involtini primavera erano ottimi, assicurano i pochi clienti."],
+	["PROFESSORE IN PENSIONE COSTRUISCE UN ROBOT", "Sa fare il caffè e lavare i piatti. Non sa spegnersi. Il professore chiede aiuto a chiunque se ne intenda."],
+	["UN CORVO RUBA LE CHIAVI DELLA CHIESA", "Il sacrestano lo ha inseguito per tutta la mattina. Le chiavi sono state ritrovate su un tetto, insieme a tre anelli e una dentiera."],
+	["MERCATINO DELL'USATO: VENDUTA UNA BAMBOLA «TROPPO SORRIDENTE»", "Riportata indietro il giorno dopo, poi venduta di nuovo, poi riportata. Il venditore ora la tiene lui, «per sicurezza»."],
+	["IL WI-FI DEL BAR CAPTA UNA RETE CHIAMATA «DIETRO DI TE»", "Nessuno dei vicini dice di averla creata. La password, comunque, non è «1234». Ci hanno provato tutti."],
+	["CORSA DEI SACCHI: VINCE UN UOMO SENZA SACCO", "La giuria ha confermato il risultato. «Il regolamento non parla del sacco», ha spiegato il presidente, imbarazzato."],
+	["CANE IMPARA A SUONARE IL CAMPANELLO", "Lo fa a tutte le ore. I padroni si sono trasferiti dalla suocera. Il cane è rimasto, e continua a suonare."],
+	["MISTERO IN BIBLIOTECA: TUTTI I LIBRI GIRATI AL CONTRARIO", "La bibliotecaria li ha rimessi a posto tre volte. La mattina dopo erano di nuovo al contrario. Ora li lascia così."],
+	["SUPERMERCATO: OFFERTA SPECIALE SULLE CANDELE", "Esaurite in mezz'ora. Il direttore non sa spiegarsi il motivo dell'improvvisa richiesta. Ha ordinato altre tre casse, per sé."],
 ]
 const ADS := [
 	"VENDESI divano a due posti, quasi nuovo. Il cuscino sinistro è sempre caldo. Chiedere di Ornella.",
@@ -65,6 +80,14 @@ const ADS := [
 	"SMARRITO cane nero, rispondeva al nome di Fido. Se lo trovate e vi parla, non rispondete.",
 	"OFFRO riparazioni di piccoli elettrodomestici. Radio che captano frequenze vuote: gratis.",
 	"VENDO telescopio, usato una sola volta. Mai più.",
+	"CERCO compagno per partite a scacchi. Gioco da solo da anni, ma l'altro giocatore ultimamente bara.",
+	"VENDESI frigorifero rumoroso. Il rumore sembra una voce. Prezzo trattabile.",
+	"CORSO di cucina popolese il martedì. Portare un grembiule e il coraggio.",
+	"TROVATO mazzo di chiavi vicino alla fermata. Una apre una porta che non esiste più.",
+	"OFFRESI giardiniere esperto. Specialità: prati che crescono troppo in fretta.",
+	"VENDO carillon antico, suona da solo alle 3:33. Regalo la batteria, che non ha.",
+	"CERCASI testimoni dell'incidente di martedì sera. Non c'è stato nessun incidente, ma qualcuno l'ha visto.",
+	"AFFITTASI soffitta, ammobiliata. L'ultimo inquilino ha lasciato tutto. Anche lui, forse.",
 ]
 const CREEPY_ADS := [
 	"CERCASI la persona che bussa alle tre. Vogliamo solo parlare. Da lontano.",
@@ -85,6 +108,18 @@ const HOROSCOPE := [
 	"Capricorno: lavorate sodo, la promozione è vicina. Studiate.",
 	"Acquario: le luci tremolano? È solo la corrente. Probabilmente.",
 	"Pesci: giornata tranquilla. Godetevela.",
+	"Ariete: un vecchio amico si farà vivo. Assicuratevi che sia vivo davvero.",
+	"Toro: spese impreviste in arrivo. Il frigo lo sa già.",
+	"Gemelli: oggi vi sentirete divisi a metà. È normale. Quasi.",
+	"Cancro: la casa è il vostro rifugio. Chiudete bene le finestre.",
+	"Leone: qualcuno ammira il vostro coraggio. Dal giardino, di notte.",
+	"Vergine: l'ordine vi calma. Contate le sedie: sono sempre le stesse?",
+	"Bilancia: decisione importante in vista. Scegliete la porta di sinistra.",
+	"Scorpione: un segreto verrà a galla. Forse dal lavandino.",
+	"Sagittario: viaggio in vista. Anche se non vi muovete di casa.",
+	"Capricorno: il capo vi nota. Sorridete, ma non troppo.",
+	"Acquario: idee brillanti in arrivo. Annotatele prima che spariscano.",
+	"Pesci: sognerete l'acqua. Bevetene un bicchiere, poi tornate a dormire.",
 ]
 
 var _panel: PanelContainer
@@ -135,8 +170,10 @@ func is_open() -> bool:
 
 func open_for(sim, director) -> void:
 	_fill(sim, director)
-	_prev_speed = Game.speed if Game.speed > 0 else 1
-	Game.set_speed(0)
+	if not visible:
+		_prev_speed = Game.speed if Game.speed > 0 else 1
+		Game.set_speed(0)
+		Game.ui_hold += 1
 	visible = true
 	_panel.reset_size()
 	await get_tree().process_frame
@@ -153,6 +190,7 @@ func close() -> void:
 	if not visible:
 		return
 	visible = false
+	Game.ui_hold = maxi(0, Game.ui_hold - 1)
 	Game.set_speed(_prev_speed)
 
 
@@ -170,6 +208,11 @@ const FILLER := [
 	"Chi sa qualcosa è pregato di scrivere al giornale. Le lettere anonime vengono lette lo stesso.",
 	"In paese non si parla d'altro, soprattutto a bassa voce.",
 	"Il bar della piazza ha già inventato un panino in onore della notizia.",
+	"Secondo il comune la situazione è sotto controllo. Quale situazione, non è stato specificato.",
+	"Nei prossimi giorni seguiranno aggiornamenti, se la tipografia resta aperta.",
+	"Molti lettori ci hanno scritto. Alcune lettere erano senza francobollo e senza mittente.",
+	"I più anziani dicono di aver già visto qualcosa di simile, tanti anni fa. Poi cambiano discorso.",
+	"Per ora nessuno ha sporto denuncia. Per ora.",
 ]
 
 
@@ -199,7 +242,8 @@ func _fill(sim, director) -> void:
 		main = WEIRD[rng.randi() % WEIRD.size()]
 	_text(main[0], 28, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(main[1], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, null, true)
-	_text(FILLER[rng.randi() % FILLER.size()] + " " + FILLER[(rng.randi() + 2) % FILLER.size()], 13, INK, HORIZONTAL_ALIGNMENT_LEFT)
+	var fill := _pick(rng, FILLER, 2)
+	_text(fill[0] + " " + fill[1], 13, INK, HORIZONTAL_ALIGNMENT_LEFT)
 	_rule(1)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 12)
@@ -212,21 +256,20 @@ func _fill(sim, director) -> void:
 	# colonna sinistra: notizie brevi (e a volte una "foto")
 	if rng.randf() < 0.6:
 		_photo(left, rng, soc)
-	var used := [main[0]]
-	var shorts := 2 if soc > 0.4 else 1
-	for i in shorts:
-		var w: Array = WEIRD[rng.randi() % WEIRD.size()]
-		if used.has(w[0]):
-			continue
-		used.append(w[0])
+	var shorts := 3 if soc > 0.4 else 1
+	var pool_w: Array = WEIRD.filter(func(x): return x[0] != main[0])
+	for w in _pick(rng, pool_w, shorts):
 		_text(w[0], 15, INK, HORIZONTAL_ALIGNMENT_LEFT, left)
 		_text(w[1], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, left)
 	# colonna centrale: annunci e lavoro
 	_heading("Piccoli annunci", mid)
 	var dread: float = director.dread if director else 0.0
-	for i in (3 if soc > 0.4 else 2):
-		var pool: Array = CREEPY_ADS if (dread > 35.0 or soc < 0.5) and rng.randf() < 0.4 else ADS
-		_text("· " + pool[rng.randi() % pool.size()], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, mid)
+	var n_ads := 4 if soc > 0.4 else 2
+	var creepy := 0
+	if dread > 35.0 or soc < 0.5:
+		creepy = 1 + int(rng.randf() < 0.4)
+	for ad in _pick(rng, CREEPY_ADS, creepy) + _pick(rng, ADS, n_ads - creepy):
+		_text("· " + ad, 12, INK, HORIZONTAL_ALIGNMENT_LEFT, mid)
 	if soc > 0.3:
 		_heading("Offerte di lavoro", mid)
 		for j in 2:
@@ -235,8 +278,11 @@ func _fill(sim, director) -> void:
 		_text("(Raccogli il giornale e scegli «Cerca lavoro».)", 11, FADED, HORIZONTAL_ALIGNMENT_LEFT, mid)
 	# colonna destra: oroscopo, meteo, necrologi
 	_heading("Oroscopo", right)
-	for i in 2:
-		_text(HOROSCOPE[rng.randi() % HOROSCOPE.size()], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
+	# tre segni diversi (mai lo stesso segno due volte)
+	var signs := _pick(rng, range(12), 3)
+	signs.sort()
+	for sg in signs:
+		_text(HOROSCOPE[sg + 12 * (rng.randi() % 2)], 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
 	_heading("Meteo", right)
 	_text(Meteo.forecast_text() if Game.weather else "Sereno.", 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
 	var dead: Array = []
@@ -250,14 +296,28 @@ func _fill(sim, director) -> void:
 	# col declino i necrologi si allungano: anche gente che nessuno conosceva
 	var strangers := int((1.0 - soc) * 6.0)
 	var names := ["Ines Caputo", "Mario Fanelli", "la famiglia Russo, tutta", "Don Peppino", "il signor Cosimo", "Rita De Luca", "un bambino senza nome"]
-	for i in strangers:
-		dead.append(names[(rng.randi() + i) % names.size()])
+	for nm in _pick(rng, names, mini(strangers, names.size())):
+		dead.append(nm)
 	if not dead.is_empty():
 		_heading("Necrologi", right)
 		for g in dead:
 			_text("† %s. La famiglia ringrazia. Qualcuno, di notte, lo chiama ancora per nome." % g if dead.size() < 4 else "† %s." % g, 12, INK, HORIZONTAL_ALIGNMENT_LEFT, right)
 	_rule(1)
 	_text("Clicca fuori dalla pagina o premi Esc per chiudere.", 11, FADED, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## n elementi diversi presi a caso (mai due volte lo stesso).
+func _pick(rng: RandomNumberGenerator, arr: Array, n: int) -> Array:
+	var idx: Array = range(arr.size())
+	for i in range(idx.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var t = idx[i]
+		idx[i] = idx[j]
+		idx[j] = t
+	var out := []
+	for i in mini(n, idx.size()):
+		out.append(arr[idx[i]])
+	return out
 
 
 ## Carta: più gialla e macchiata col declino.
@@ -342,15 +402,30 @@ func _text(t: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEF
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = align
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_theme_font_size_override("font_size", size)
+	# carattere a pixel (VT323), un po' più grande perché è stretto
+	l.add_theme_font_size_override("font_size", int(round(size * 1.4)))
 	l.add_theme_color_override("font_color", color)
 	l.custom_minimum_size.x = 240 if parent else 820
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Georgia", "Times New Roman", "DejaVu Serif", "Liberation Serif", "Noto Serif", "serif"])
-	f.font_weight = 700 if size >= 14 and not italic else 400
-	f.font_italic = italic
-	l.add_theme_font_override("font", f)
+	l.add_theme_font_override("font", _pixel_font())
+	if size >= 14 and not italic:
+		l.add_theme_constant_override("outline_size", 1)
+		l.add_theme_color_override("font_outline_color", color)
+	if italic:
+		l.add_theme_color_override("font_color", color.lerp(FADED, 0.35))
 	(parent if parent else _body).add_child(l)
+
+
+var _font: Font
+
+
+func _pixel_font() -> Font:
+	if _font == null:
+		var ff: FontFile = load("res://assets/fonts/VT323-Regular.ttf")
+		ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		ff.hinting = TextServer.HINTING_NONE
+		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		_font = ff
+	return _font
 
 
 func _rule(thick: int) -> void:

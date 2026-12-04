@@ -27,7 +27,6 @@ const WHISPERS := [
 	"Sullo specchio del bagno c'è scritto NON DORMIRE.",
 	"Il cane dei vicini abbaia verso la vostra finestra da un'ora. I vicini non hanno un cane.",
 	"Nella cassetta della posta c'è una foto di %s che dorme. Scattata da dentro casa.",
-	"Il telefono ha squillato una volta sola. Sul display: il vostro numero.",
 	"Le tende si muovono. Le finestre sono chiuse.",
 ]
 
@@ -346,7 +345,9 @@ func minor_event() -> void:
 		"screen":
 			poltergeist()
 		"phone":
-			_note("Il telefono squilla alle %s. Dall'altra parte, solo un respiro." % Game.clock_text().substr(4))
+			# il telefono squilla davvero: chi risponde sente solo un respiro
+			if Game.inquietudini:
+				Game.inquietudini.ring("muto")
 		"moved":
 			_move_something()
 		"watcher":

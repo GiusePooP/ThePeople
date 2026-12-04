@@ -200,7 +200,7 @@ func _tick_ufo(dm: float) -> void:
 		if Game.minutes >= _ufo_cool:
 			_target = nearest_sim(ufo.position, func(s): return s.is_stunned())
 			if _target == null:
-				_target = nearest_sim(ufo.position, func(s): return not lot.is_indoor(s.cell))
+				_target = nearest_sim(ufo.position, func(s): return s.lot == lot and not lot.is_indoor(s.cell))
 	if _target == null:
 		_set_beam(false)
 		ufo.speed = 3.0
@@ -313,7 +313,7 @@ func finish() -> void:
 		else:
 			var s: Sim = director.respawn_sim(a.name, a.look, Lot.STOP_CELL)
 			s.apply_saved(a.sim)
-			s.teleport(Lot.STOP_CELL)
+			s.change_lot(lot, Lot.STOP_CELL)
 			for k in s.needs:
 				s.needs[k] = minf(s.needs[k], 20.0)
 			s.sanity = 30.0

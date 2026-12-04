@@ -75,8 +75,9 @@ func nearest_sim(from: Vector3, pred: Callable = Callable()) -> Sim:
 
 
 func sim_goals(s: Sim) -> Array:
-	var g: Array = lot.free_neighbors(s.cell)
-	if lot.is_walkable(s.cell):
+	var l: Lot = s.lot if s.lot else lot
+	var g: Array = l.free_neighbors(s.cell)
+	if l.is_walkable(s.cell):
 		g.append(s.cell)
 	return g
 

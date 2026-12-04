@@ -7,6 +7,8 @@ extends RefCounted
 
 ## kind: "utilitaria", "berlina", "furgone", "pulmino", "jeep", "camion"
 static func build(kind: String, color: Color, night: bool) -> Node3D:
+	if kind == "camion":
+		return military_truck(color, night)
 	var v := Node3D.new()
 	var dark := color.darkened(0.25)
 	var glass := Color("#22303f")
@@ -118,6 +120,113 @@ static func build(kind: String, color: Color, night: bool) -> Node3D:
 		_box(v, Vector3(L * 0.8, 0.08, W * 1.005), Vector3(-0.1, floor_y + body_h * 0.75, 0), Color("#2a4a8a"))
 	if kind == "furgone":
 		_box(v, Vector3(L * 0.45, 0.4, W * 1.005), Vector3(-0.8, cy - 0.05, 0), color)   # vano merci senza vetri
+	if kind == "jeep":
+		_jeep_kit(v, L, W, floor_y, body_h, cab_x, cab_l, cy, cab_h, color)
+	return v
+
+
+## La jeep militare: ruota di scorta, tanica, antenna, griglia a feritoie,
+## stella bianca sulla portiera, mimetica a chiazze, paraurti con il verricello.
+static func _jeep_kit(v: Node3D, L: float, W: float, floor_y: float, body_h: float, cab_x: float, cab_l: float, cy: float, cab_h: float, color: Color) -> void:
+	var dark := color.darkened(0.35)
+	var camo := [color.darkened(0.45), Color("#6a6a3a"), Color("#3a2e1e")]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for i in 10:
+		var side := 1.0 if i % 2 == 0 else -1.0
+		_box(v, Vector3(rng.randf_range(0.3, 0.7), rng.randf_range(0.15, 0.3), 0.01), Vector3(rng.randf_range(-L * 0.4, L * 0.4), floor_y + rng.randf_range(0.2, body_h - 0.1), side * (W * 0.5 + 0.006)), camo[i % 3])
+	for k in 7:
+		_box(v, Vector3(0.03, body_h * 0.5, 0.05), Vector3(L * 0.5 + 0.22, floor_y + body_h * 0.45, -W * 0.3 + k * W * 0.1), Color("#1a1a1a"))
+	var spare := MeshInstance3D.new()
+	spare.mesh = HorrorEntity.cyl(0.38, 0.38, 0.22, 10)
+	spare.material_override = Ps1.mat(Color("#151515"))
+	spare.position = Vector3(-L * 0.5 - 0.18, floor_y + body_h * 0.7, 0.35)
+	spare.rotation.z = PI * 0.5
+	v.add_child(spare)
+	_box(v, Vector3(0.18, 0.4, 0.3), Vector3(-L * 0.5 - 0.12, floor_y + body_h * 0.7, -0.45), Color("#3a4a26"))
+	var ant := _box(v, Vector3(0.02, 1.4, 0.02), Vector3(-L * 0.35, cy + cab_h * 0.5 + 0.7, -W * 0.4), Color("#2a2a2a"))
+	ant.rotation.z = -0.15
+	_box(v, Vector3(0.2, 0.16, W * 0.5), Vector3(L * 0.5 + 0.32, floor_y + 0.16, 0), Color("#2b2b2b"))
+	for side in [-1.0, 1.0]:
+		_box(v, Vector3(0.3, 0.3, 0.012), Vector3(cab_x + 0.25, floor_y + body_h * 0.55, side * (W * 0.5 + 0.012)), Color("#e8e4dc"))
+		_box(v, Vector3(L * 0.95, 0.05, 0.12), Vector3(0, floor_y + 0.02, side * (W * 0.5 + 0.05)), dark)   # pedana
+
+
+## Camion militare telonato: cabina squadrata, cassone con il telone sulle centine,
+## ruote doppie dietro, serbatoio, cassette, fari protetti dalle grate.
+static func military_truck(color: Color, night: bool) -> Node3D:
+	var v := Node3D.new()
+	var dark := color.darkened(0.3)
+	var canvas := Color("#5d6340")
+	var glass := Color("#22303f")
+	var r := 0.48
+	var fy := r * 1.1
+	# telaio
+	_box(v, Vector3(6.2, 0.25, 1.2), Vector3(-0.3, fy, 0), Color("#2a2a26"))
+	# cabina
+	_box(v, Vector3(1.7, 1.3, 2.3), Vector3(2.0, fy + 0.8, 0), color)
+	_box(v, Vector3(0.9, 0.6, 2.2), Vector3(2.9, fy + 0.45, 0), color)                 # muso
+	_box(v, Vector3(0.05, 0.5, 1.9), Vector3(2.86, fy + 1.15, 0), glass)               # parabrezza
+	_box(v, Vector3(0.06, 0.08, 2.3), Vector3(2.86, fy + 1.42, 0), dark)
+	for k in 9:
+		_box(v, Vector3(0.03, 0.4, 0.07), Vector3(3.36, fy + 0.45, -0.8 + k * 0.2), Color("#1a1a1a"))   # griglia
+	for side in [-1.0, 1.0]:
+		_box(v, Vector3(0.9, 0.45, 0.04), Vector3(2.05, fy + 1.15, side * 1.16), glass)  # finestrini
+		_box(v, Vector3(0.02, 0.8, 0.01), Vector3(1.6, fy + 0.8, side * 1.16), dark)      # portiera
+		_box(v, Vector3(0.12, 0.2, 0.2), Vector3(2.75, fy + 1.3, side * 1.3), dark)        # specchietto
+		_box(v, Vector3(0.6, 0.35, 0.3), Vector3(0.8, fy + 0.0, side * 1.0), Color("#3a3a36"))   # serbatoio / cassetta
+		_box(v, Vector3(0.25, 0.25, 0.12), Vector3(3.38, fy + 0.65, side * 0.85), Color("#fff6d6"))
+		_box(v, Vector3(0.02, 0.27, 0.14), Vector3(3.5, fy + 0.65, side * 0.85), Color("#1a1a1a"))   # grata sul faro
+		_box(v, Vector3(0.4, 0.15, 0.4), Vector3(2.9, fy + 0.8, side * 1.0), dark)         # parafango
+	_box(v, Vector3(0.25, 0.2, 2.4), Vector3(3.45, fy + 0.15, 0), Color("#2b2b2b"))        # paraurti
+	# cassone e telone sulle centine
+	_box(v, Vector3(4.2, 0.5, 2.4), Vector3(-1.0, fy + 0.4, 0), dark)
+	_box(v, Vector3(4.2, 1.5, 2.38), Vector3(-1.0, fy + 1.4, 0), canvas)
+	for k in 5:
+		_box(v, Vector3(0.06, 1.55, 2.42), Vector3(-2.9 + k * 0.95, fy + 1.42, 0), canvas.darkened(0.2))
+	var top := MeshInstance3D.new()
+	top.mesh = HorrorEntity.cyl(1.2, 1.2, 4.2, 10)
+	top.material_override = Ps1.mat(canvas)
+	top.position = Vector3(-1.0, fy + 2.1, 0)
+	top.rotation.z = PI * 0.5
+	top.scale = Vector3(1, 1, 0.45)
+	v.add_child(top)
+	_box(v, Vector3(0.05, 1.3, 2.2), Vector3(-3.12, fy + 1.35, 0), canvas.darkened(0.1))    # telo chiuso dietro
+	for side in [-1.0, 1.0]:
+		_box(v, Vector3(0.6, 0.4, 0.012), Vector3(-1.0, fy + 1.5, side * 1.2), Color("#e8e4dc"))   # stella/numero
+		var tl := _box(v, Vector3(0.04, 0.14, 0.2), Vector3(-3.12, fy + 0.4, side * 0.95), Color("#c0201a"))
+		if night:
+			var tm := StandardMaterial3D.new()
+			tm.albedo_color = Color("#c0201a")
+			tm.emission_enabled = true
+			tm.emission = Color("#ff2a1a")
+			tl.material_override = tm
+	if night:
+		for side in [-1.0, 1.0]:
+			var lamp := SpotLight3D.new()
+			lamp.light_color = Color("#fff1c9")
+			lamp.light_energy = 3.0
+			lamp.spot_range = 14.0
+			lamp.spot_angle = 24.0
+			lamp.position = Vector3(3.5, fy + 0.65, side * 0.85)
+			lamp.rotation = Vector3(-0.08, -PI * 0.5, 0)
+			v.add_child(lamp)
+	# ruote: una davanti, doppie dietro, con il mozzo
+	for x in [2.4, -0.9, -2.2]:
+		for side in [-1.0, 1.0]:
+			for dbl in ([0.0] if x > 0.0 else [0.0, 0.28]):
+				var w := MeshInstance3D.new()
+				w.mesh = HorrorEntity.cyl(r, r, 0.26, 10)
+				w.material_override = Ps1.mat(Color("#151515"))
+				w.position = Vector3(x, r, side * (1.05 - dbl))
+				w.rotation.x = PI * 0.5
+				w.set_meta("wheel", true)
+				v.add_child(w)
+				var hub := MeshInstance3D.new()
+				hub.mesh = HorrorEntity.cyl(r * 0.45, r * 0.45, 0.03, 8)
+				hub.material_override = Ps1.mat(color.darkened(0.1))
+				hub.position = Vector3(0, 0.14 * side, 0)
+				w.add_child(hub)
 	return v
 
 

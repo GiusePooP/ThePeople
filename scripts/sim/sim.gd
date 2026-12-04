@@ -147,6 +147,8 @@ func enqueue(a: SimAction) -> bool:
 	if at_work:
 		Game.notify("%s è al lavoro fino alle 17:00." % sim_name)
 		return false
+	if a.kind == "use" and a.adef.has("stairs") and is_instance_valid(a.furniture):
+		a = SimAction.stairs(a.furniture, int(a.adef.stairs), a.autonomous)
 	if a.kind == "use" and a.adef.has("expand"):
 		var list := _expand(a)
 		if list.is_empty():
@@ -249,10 +251,40 @@ func is_busy_with_work() -> bool:
 	return current != null and current.kind == "work"
 
 
+## Un altro Sim vuole parlarmi: se sto facendo qualcosa di mia iniziativa la lascio
+## e lo aspetto girato verso di lui (se me ne sto andando, no).
+func request_talk(from: Sim) -> void:
+	if dead or at_work or is_fake or not visible or from == self:
+		return
+	if current and current.kind == "await_talk" and current.target_sim == from:
+		return
+	if current:
+		if current.kind in ["work", "shopping", "flee", "collapse", "stunned", "talk", "social", "leave"]:
+			return
+		if not current.autonomous:
+			return
+		if current.state == "do" and current.pose in ["lie", "shower"]:
+			return
+	if current:
+		_end()
+	var w := SimAction.new()
+	w.kind = "await_talk"
+	w.label = "Aspetta %s" % from.sim_name
+	w.target_sim = from
+	w.dur = 60.0
+	w.pose = "stand"
+	w.autonomous = true
+	current = w
+	_enter_do(w)
+	queue_changed.emit()
+
+
 func available_for_social() -> bool:
 	if at_work or not visible:
 		return false
 	if current == null:
+		return true
+	if current.kind == "await_talk":
 		return true
 	if current.kind in ["collapse", "work", "talk", "social"]:
 		return false
@@ -373,16 +405,66 @@ func _update_action(dm: float) -> void:
 
 func _begin(a: SimAction) -> void:
 	_release_seat_hold()
+	# l'obiettivo è su un altro piano: prima le scale
+	if Game.piani and a.kind != "stairs":
+		var tl := _target_lot(a)
+		if tl != null and tl != lot:
+			var legs: Array = Game.piani.route(lot, tl)
+			if legs.is_empty():
+				_fail("%s non trova delle scale per arrivarci." % sim_name, a)
+				return
+			queue.push_front(a)
+			for i in range(legs.size() - 1, -1, -1):
+				queue.push_front(SimAction.stairs(legs[i][0], legs[i][1], a.autonomous))
+			current = null
+			queue_changed.emit()
+			return
 	var goals: Array = []
 	match a.kind:
+		"stairs":
+			var sf: Furniture = a.furniture
+			if not is_instance_valid(sf) or Piani.lot_of(sf) == null:
+				_end()
+				return
+			var lower := Piani.lot_of(sf)
+			if (a.extra_cell.x > 0 and lot.level == lower.level + 1) or (a.extra_cell.x < 0 and lot == lower):
+				_end()   # è già lì
+				return
+			if a.extra_cell.x > 0:
+				if lot != lower:
+					_fail("%s non è al piano giusto per quelle scale." % sim_name, a)
+					return
+				goals = [Piani.stairs_bottom(sf)]
+			else:
+				if lot.level != lower.level + 1:
+					_fail("%s non è al piano giusto per quelle scale." % sim_name, a)
+					return
+				goals = [Piani.stairs_top(sf)]
 		"use":
 			if not is_instance_valid(a.furniture) or not lot.furniture.has(a.furniture):
 				_end()
 				return
+			if a.adef.get("book", false) and not a.has_meta("book_in_hand"):
+				# il libro lasciato a terra l'ultima volta: prima si va a raccoglierlo
+				var old := lot.book_of(sim_name)
+				if old:
+					var bg: Array = _prefer_free(lot.plate_goals(old))
+					a.set_meta("book_in_hand", true)
+					if not bg.is_empty() and _plan(bg):
+						a.set_meta("fetch_book", old)
+						a.state = "walk"
+						body.set_pose("walk")
+						return
+					lot.remove_book(old)   # irraggiungibile: il libro "riappare" in mano
 			if not a.furniture.is_free_for(self, a.adef.get("whole", false)):
 				_fail("%s è già occupato." % a.furniture.def.name, a)
 				return
 			goals = lot.access_cells_for(a.furniture)
+		"book":
+			if a.plate == null or not is_instance_valid(a.plate) or not lot.books.has(a.plate):
+				_end()
+				return
+			goals = lot.plate_goals(a.plate)
 		"goto":
 			goals = [a.target_cell]
 		"wash":
@@ -406,6 +488,7 @@ func _begin(a: SimAction) -> void:
 			if not is_instance_valid(t) or not t.available_for_social():
 				_fail("%s adesso non può." % (t.sim_name if is_instance_valid(t) else "L'altro Sim"), a)
 				return
+			t.request_talk(self)
 			goals = lot.free_neighbors(t.cell)
 		"work", "shopping":
 			goals = [Lot.STOP_CELL]
@@ -511,6 +594,27 @@ func _walk(dm: float) -> void:
 func _arrive() -> void:
 	var a := current
 	position = Lot.cell_center(cell)
+	if a.kind == "stairs":
+		a.state = "do"
+		a.elapsed = 0.0
+		a.owner = self
+		body.set_pose("walk")
+		if a.extra_cell.x < 0:
+			# si scende: si passa al piano di sotto, in cima ai gradini
+			var sf: Furniture = a.furniture
+			change_lot(Piani.lot_of(sf), Piani.stairs_bottom(sf))
+			position = sf.world_point(Vector3(0, Lot.LEVEL_H, -1.6))
+		return
+	if a.kind == "use" and a.has_meta("fetch_book"):
+		# raccolto il libro da terra: si cerca una seduta, altrimenti si legge lì in piedi
+		var old: Node3D = a.get_meta("fetch_book")
+		a.remove_meta("fetch_book")
+		if is_instance_valid(old):
+			_face(old.global_position)
+			lot.remove_book(old)
+		if not _read_seated(a):
+			_read_standing(a)
+		return
 	match a.kind:
 		"goto", "flee":
 			_end()
@@ -573,7 +677,17 @@ func _arrive() -> void:
 			if a.adef.get("special", "") == "trash":
 				_end()
 				return
-			_enter_do(a)
+			# il giornale si legge seduti, se c'è una sedia libera; altrimenti in piedi
+			if not _read_seated(a):
+				_enter_do(a)
+		"book":
+			# libro trovato per terra: lo si riporta alla libreria
+			var shelf := lot.nearest_shelf(position)
+			_face(a.plate.global_position)
+			lot.remove_book(a.plate)
+			_end()
+			if shelf:
+				_push_book_return(shelf, a.autonomous)
 		"social":
 			var t: Sim = a.target_sim
 			if not is_instance_valid(t) or not t.available_for_social():
@@ -589,6 +703,10 @@ func _arrive() -> void:
 				position = mid - dir * close * 0.5
 				t.position = mid + dir * close * 0.5
 			_face(t.position)
+			t._face(position)
+			if t.current and t.current.kind == "await_talk":
+				t.current.dur = maxf(t.current.elapsed + a.dur + 2.0, t.current.dur)
+				t.body.set_pose("talk")
 			a.extra_cell = Vector2i(1 if Socialita.accepts(self, t, a.adef) else 0, 0)
 			if a.extra_cell.x == 0:
 				# rifiutato: l'altro si tira indietro
@@ -606,6 +724,12 @@ func _arrive() -> void:
 
 func _enter_do(a: SimAction) -> void:
 	_release_seat_hold()
+	if a.kind == "use" and a.adef.get("book", false) and not a.has_meta("book_from"):
+		# preso il libro dallo scaffale: ci si siede a leggerlo (se c'è dove)
+		a.set_meta("book_from", a.furniture)
+		if _read_seated(a):
+			return
+		a.pose = "read"
 	# telefonate: prima bisogna che qualcuno risponda
 	var sp: String = a.adef.get("special", "")
 	var cost := int(a.adef.get("food_cost", 0))
@@ -640,6 +764,148 @@ func _enter_do(a: SimAction) -> void:
 			a.furniture.set_covered(true, a.furniture.to_local(global_position).x)
 	if a.extra and is_instance_valid(a.extra):
 		a.extra.set_active(true)
+
+
+## Su e giù per le scale: il Sim segue i gradini, poi cambia piano.
+func _climb(a: SimAction, dm: float) -> void:
+	var f: Furniture = a.furniture
+	if not is_instance_valid(f):
+		_end()
+		return
+	a.elapsed += dm
+	var t := clampf(a.elapsed / a.dur, 0.0, 1.0)
+	var bottom := f.world_point(Vector3(0, 0, 1.6))
+	var top := f.world_point(Vector3(0, Lot.LEVEL_H, -1.6))
+	var up := a.extra_cell.x > 0
+	var from := bottom if up else top
+	var to := top if up else bottom
+	position = from.lerp(to, t)
+	_face(Vector3(to.x, position.y, to.z) if Vector2(to.x - position.x, to.z - position.z).length() > 0.05 else position + (to - from))
+	if t >= 1.0:
+		if up:
+			var upper: Lot = Game.piani.lot(Piani.lot_of(f).level + 1)
+			change_lot(upper, Piani.stairs_top(f))
+		else:
+			teleport(Piani.stairs_bottom(f))
+		_end()
+
+
+## Il piano su cui sta l'obiettivo di un'azione (null = qui, o non importa).
+func _target_lot(a: SimAction) -> Lot:
+	match a.kind:
+		"use":
+			return Piani.lot_of(a.furniture) if is_instance_valid(a.furniture) else null
+		"wash", "paper", "book":
+			return Piani.lot_of(a.plate) if a.plate != null and is_instance_valid(a.plate) else null
+		"social", "rescue", "banish", "let_in", "kill":
+			return a.target_sim.lot if is_instance_valid(a.target_sim) else null
+		"goto", "stare":
+			if a.dest_lot == null and Game.piani and lot.level != 0 and not lot.is_walkable(a.target_cell):
+				return Game.piani.lot(0)   # porte, strada, giardino: sono tutti al piano terra
+			return a.dest_lot
+		"clean":
+			return a.dest_lot
+		"work", "shopping":
+			return Game.piani.lot(0)
+	return null
+
+
+## Passa a un altro piano (dopo le scale, o al caricamento).
+func change_lot(nl: Lot, c: Vector2i) -> void:
+	if nl == null:
+		return
+	if nl != lot:
+		lot = nl
+		reparent(nl, false)
+		_path.clear()
+		Lot.set_pickable(self, Game.piani == null or nl == Game.piani.active_lot())
+	teleport(c)
+	if Game.piani and Game.selected_sim == self and Game.mode == "live" and Game.piani.view != nl.level:
+		Game.piani.set_view(nl.level)   # la vista segue il Sim selezionato
+
+
+## Prima di leggere (giornale, libro, diario) si cerca una seduta libera vicina:
+## l'azione diventa "siediti e leggi" su quella seduta. false se non ce n'è.
+func _read_seated(a: SimAction) -> bool:
+	var seat := _free_seat()
+	if seat == null:
+		return false
+	var sit := _sit_def(seat)
+	var ad: Dictionary = a.adef.duplicate()
+	for k in ["use", "seat", "use_pos", "use_yaw"]:
+		if sit.has(k):
+			ad[k] = sit[k]
+	ad.erase("book")
+	ad.erase("whole")
+	ad.label = a.label
+	ad.dur = a.dur
+	ad.fx = a.fx
+	ad.pose = "sit_read"
+	ad.carry = str(a.adef.get("prop", "giornale" if a.kind == "paper" else "libro"))
+	ad.prop = ad.carry
+	var r := SimAction.use(seat, ad, a.autonomous)
+	var shelf = a.get_meta("book_from") if a.has_meta("book_from") else (a.furniture if a.adef.get("book", false) else null)
+	if shelf != null:
+		r.set_meta("book_from", shelf)
+	queue.push_front(r)
+	a.set_meta("handoff", true)
+	_end()
+	body.set_prop(str(ad.prop))
+	return true
+
+
+## Nessuna seduta: si legge in piedi lì dove si è, col libro in mano.
+func _read_standing(a: SimAction) -> void:
+	var shelf = a.get_meta("book_from") if a.has_meta("book_from") else a.furniture
+	var ad: Dictionary = a.adef.duplicate()
+	ad.erase("book")
+	ad.use = "near"
+	var r := SimAction.new()
+	r.kind = "eat_here"
+	r.label = a.label
+	r.adef = ad
+	r.dur = a.dur
+	r.fx = a.fx
+	r.pose = "read"
+	r.autonomous = a.autonomous
+	if shelf != null:
+		r.set_meta("book_from", shelf)
+	queue.push_front(r)
+	a.set_meta("handoff", true)
+	_end()
+
+
+func _free_seat(max_d: float = 9.0) -> Furniture:
+	var best: Furniture = null
+	var bd := max_d
+	var inside := lot.is_indoor(cell)
+	for f in lot.furniture:
+		if _sit_def(f).is_empty() or not f.is_free_for(self, false):
+			continue
+		if lot.is_indoor(f.anchor) != inside:
+			continue
+		var d := position.distance_to(f.global_position)
+		if d < bd and not lot.access_cells_for(f).is_empty():
+			bd = d
+			best = f
+	return best
+
+
+static func _sit_def(f: Furniture) -> Dictionary:
+	for ad in f.def.actions:
+		if ad.get("id", "") == "siedi":
+			return ad
+	return {}
+
+
+## Rimettere il libro nella libreria (azione breve, col libro in mano mentre si cammina).
+func _push_book_return(shelf: Furniture, auto: bool) -> void:
+	var ad := {"id": "rimetti_libro", "label": "Rimetti a posto il libro", "dur": 2.0, "fx": {}, "use": "near", "pose": "use", "carry": "libro", "prop": "libro"}
+	var r := SimAction.use(shelf, ad, auto)
+	r.set_meta("book_from", shelf)
+	queue.push_front(r)
+	body.set_prop("libro")
+	queue_changed.emit()
 
 
 ## Lavare un piatto: prima lo si raccoglie, poi lo si porta al lavandino.
@@ -715,6 +981,18 @@ func receive_social(from: Sim, a: SimAction) -> void:
 
 func _do(dm: float) -> void:
 	var a := current
+	if a.kind == "stairs":
+		_climb(a, dm)
+		return
+	if a.kind == "await_talk":
+		var f: Sim = a.target_sim
+		a.elapsed += dm
+		var coming: bool = is_instance_valid(f) and not f.dead and f.current != null and f.current.kind == "social" and f.current.target_sim == self
+		if not coming or a.elapsed >= a.dur or not queue.is_empty():
+			_end()
+			return
+		_face(f.position)
+		return
 	a.elapsed += dm
 	for k in a.fx:
 		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm, 0.0, 100.0)
@@ -827,6 +1105,11 @@ func _keep_going(a: SimAction) -> bool:
 
 func _finish() -> void:
 	var a := current
+	if a.has_meta("book_from"):
+		a.set_meta("book_done", true)
+		var shelf = a.get_meta("book_from")
+		if shelf is Furniture and is_instance_valid(shelf) and shelf != a.furniture and lot.furniture.has(shelf):
+			a.set_meta("book_return", shelf)
 	if a.kind == "social" and is_instance_valid(a.target_sim) and a.adef.has("cat"):
 		Socialita.resolve(self, a.target_sim, a.adef, a.extra_cell.x == 1)
 	var special: String = a.adef.get("special", "")
@@ -901,6 +1184,12 @@ func _finish() -> void:
 	elif special == "answer_debt":
 		if Game.quartiere:
 			Game.quartiere.answer_debt(self)
+	elif special == "phone_chat":
+		var who := str(a.adef.get("caller", ""))
+		for e in Game.neighbors:
+			if e.name == who:
+				e.friend = minf(100.0, float(e.friend) + 6.0)
+		SimLife.remember(self, "Una lunga telefonata con %s." % who, true)
 	elif special == "answer_ghost":
 		if Game.inquietudini:
 			Game.inquietudini.answer(self)
@@ -951,6 +1240,15 @@ func _end() -> void:
 		return
 	current = null
 	_drop_groceries(a)
+	if a.has_meta("book_from") and not a.has_meta("handoff"):
+		if not a.has_meta("book_done"):
+			# lettura interrotta: il libro resta per terra, lì dove si era
+			var bp := Lot.cell_center(_stand_cell) if a.on_object else global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.35
+			lot.add_book(bp, sim_name, Color("#3a2e22") if a.adef.get("prop", "") == "diario" else Color("#7a2a2a"))
+		elif a.has_meta("book_return"):
+			var shelf: Furniture = a.get_meta("book_return")
+			if is_instance_valid(shelf):
+				_push_book_return(shelf, a.autonomous)
 	if a.adef.has("table_plate") and is_instance_valid(a.plate):
 		if a.elapsed > 2.0:
 			lot.set_plate_food(a.plate, false)   # resta il piatto sporco sul tavolo
@@ -981,7 +1279,7 @@ func _end() -> void:
 		if _voice:
 			_voice.stop()
 		_shout_until = 0.0
-	var hold := a.on_object and a.pose in ["sit", "sit_tv", "sit_eat", "doze"] and is_instance_valid(a.furniture) and not dead
+	var hold := a.on_object and a.pose in ["sit", "sit_tv", "sit_eat", "doze", "sit_read"] and is_instance_valid(a.furniture) and not dead
 	if a.on_object and not hold:
 		teleport(_stand_cell)
 	elif hold:
@@ -1106,6 +1404,13 @@ func come_home() -> void:
 		Game.notify("%s è andato al lavoro di cattivo umore come %s: solo %s." % [sim_name, title, Game.format_money(half)])
 		_check_fired()
 	queue_changed.emit()
+	# imprevisti e quiz del lavoro (al massimo uno al giorno per famiglia)
+	if not npc and not is_fake and not job.is_empty() and Game.mode == "live" and not Game.game_over \
+			and int(Game.get_meta("job_event_day", -1)) != Game.day() and not Game.has_meta("no_popups"):
+		var ev := LavoroEventi.roll(self)
+		if not ev.is_empty():
+			Game.set_meta("job_event_day", Game.day())
+			JobEventUi.show_for(self, ev)
 
 
 ## Livello di abilità necessario per la prossima promozione (come in The Sims).
@@ -1258,17 +1563,46 @@ func scare(src: Vector3, strength: float = 1.0, shout: String = "scream") -> voi
 
 
 func _flee_cell(src: Vector3) -> Vector2i:
+	# se il pericolo è fuori (le ombre, gli alieni) si scappa DENTRO casa, nella
+	# stanza più riparata; se è dentro, ci si allontana e basta
+	var outside_threat := not lot.is_indoor(Lot.cell_at(src))
 	var best := cell
-	var best_d := Vector2(src.x, src.z).distance_to(Vector2(position.x, position.z))
+	var best_score := -INF
+	var tries: Array = []
+	if outside_threat:
+		for c in lot.indoor_cells():
+			tries.append(c)
+		tries.shuffle()
+		tries = tries.slice(0, 40)
 	for i in 40:
-		var c := cell + Vector2i(randi_range(-7, 7), randi_range(-7, 7))
+		tries.append(cell + Vector2i(randi_range(-7, 7), randi_range(-7, 7)))
+	for c in tries:
 		if not lot.is_walkable(c):
 			continue
 		var d := Vector2(src.x, src.z).distance_to(Vector2(c.x + 0.5, c.y + 0.5))
-		if d > best_d and lot.find_path(cell, [c]) != null:
-			best_d = d
+		var score := d
+		if outside_threat:
+			if not lot.is_indoor(c):
+				continue
+			# più è lontana da porte e finestre, meglio è
+			score = d * 0.3 + _shelter(c) * 4.0
+		if score > best_score and lot.find_path(cell, [c]) != null:
+			best_score = score
 			best = c
 	return best
+
+
+## Quanto è riparata una cella: celle interne intorno, niente aperture vicine.
+func _shelter(c: Vector2i) -> float:
+	var n := 0.0
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			if lot.is_indoor(c + Vector2i(dx, dy)):
+				n += 1.0
+	for e in lot.walls:
+		if lot.walls[e].type in ["door", "window"] and Vector2(e.x, e.y).distance_to(Vector2(c.x, c.y)) < 2.5:
+			n -= 4.0
+	return n
 
 
 ## Paralizza il Sim per alcuni minuti di gioco (alieni).
@@ -1395,14 +1729,17 @@ func set_outfit(mode: String) -> void:
 			lk.top_color = skin
 			lk.bottom = "pantaloni"
 			lk.bottom_color = skin
+			lk.no_belt = true
 		"gambe":
 			lk.bottom = "pantaloni"
 			lk.bottom_color = skin
+			lk.no_belt = true
 		"mutande":
 			lk.top = "canottiera"
 			lk.top_color = skin
 			lk.bottom = "pantaloncini"
 			lk.bottom_color = Color("#f2f2ee")
+			lk.no_belt = true
 	var pose := body.pose
 	var prop := body.prop_name
 	var sh := body.seat_h
@@ -1645,7 +1982,7 @@ func serialize() -> Dictionary:
 		"job": job.duplicate(), "at_work": at_work, "away_until": away_until, "base_outfit": base_outfit, "leave_mood": leave_mood, "is_fake": is_fake,
 		"sanity": sanity, "skills": skills.duplicate(), "wishes": wishes.duplicate(true), "fears": fears.duplicate(true),
 		"memories": memories.duplicate(true), "stats": stats.duplicate(), "mood_mods": mood_mods.duplicate(true),
-		"med_log": med_log.duplicate()}
+		"med_log": med_log.duplicate(), "livello": lot.level if lot else 0}
 
 
 static func decode_look(d: Dictionary) -> Dictionary:
@@ -1677,4 +2014,8 @@ func apply_saved(d: Dictionary) -> void:
 		make_fake()
 	visible = not at_work
 	var c: Array = d.get("cell", [Lot.STOP_CELL.x, Lot.STOP_CELL.y])
-	teleport(Vector2i(int(c[0]), int(c[1])))
+	var lv := int(d.get("livello", 0))
+	if lv != 0 and Game.piani:
+		change_lot(Game.piani.lot(lv), Vector2i(int(c[0]), int(c[1])))
+	else:
+		teleport(Vector2i(int(c[0]), int(c[1])))

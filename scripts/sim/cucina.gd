@@ -143,6 +143,8 @@ static func bin_add(lot: Lot, sim: Sim, n: int, bin: Furniture = null) -> void:
 ## catena completa. Restituisce [] se non si può (frigo vuoto...).
 static func meal_chain(sim: Sim, a: SimAction) -> Array:
 	var lot: Lot = sim.lot
+	if a.furniture and is_instance_valid(a.furniture) and Piani.lot_of(a.furniture):
+		lot = Piani.lot_of(a.furniture)   # la cucina è al piano del frigo, non per forza a quello del Sim
 	var what: String = a.adef.get("chain", "")
 	var units: int = COST.get(what, 1)
 	var fridge: Furniture = _nearest(lot, sim, ["frigorifero"])
@@ -271,8 +273,8 @@ static func tick_deliveries() -> void:
 ## Portare la spesa in frigo (con le buste in mano).
 static func store_action(sim: Sim, units: int, kind: String) -> SimAction:
 	var fridge: Furniture = null
-	for f in sim.lot.furniture:
-		if f.def_id == "frigorifero" and not sim.lot.access_cells_for(f).is_empty():
+	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
+		if f.def_id == "frigorifero" and not Piani.access(f).is_empty():
 			fridge = f
 	var ad := {"id": "riponi", "label": "Metti la spesa in frigo", "dur": 4.0, "fx": {}, "use": "near", "pose": "use",
 		"prop": "sacchetto", "carry": "sacchetto", "special": "store_harvest", "units": units, "produce": kind}
@@ -305,7 +307,7 @@ static func trash_chain(sim: Sim, fridge: Furniture) -> Array:
 	if not has_spoiled():
 		Game.notify("Nel frigo non c'è niente di andato a male.")
 		return []
-	var dest := trash_target(sim.lot, sim)
+	var dest := trash_target(Piani.lot_of(fridge) if Piani.lot_of(fridge) else sim.lot, sim)
 	var take := {"id": "prendi_marcio", "label": "Prendi il cibo andato a male", "dur": 3.0, "fx": {"igiene": -1.0}, "use": "near", "pose": "use", "special": "take_rotten"}
 	var a := SimAction.use(fridge, take)
 	if dest == null:
@@ -322,7 +324,7 @@ static func trash_chain(sim: Sim, fridge: Furniture) -> Array:
 ## Svuota il cestino di casa nel cassonetto.
 static func empty_bin_chain(sim: Sim, bin: Furniture) -> Array:
 	var dump: Furniture = null
-	for f in sim.lot.furniture:
+	for f in (Game.piani.lot(0).furniture if Game.piani else sim.lot.furniture):
 		if f.def_id == "cassonetto":
 			dump = f
 	if dump == null:

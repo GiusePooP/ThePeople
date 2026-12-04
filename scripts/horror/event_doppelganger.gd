@@ -78,16 +78,23 @@ func start(resume_until: float = -1.0) -> void:
 		if s.sim_name == copied:
 			SimLife.remember(s, "Ha visto %s per la prima volta. Aveva la sua faccia." % Sim.other_name(copied, look), false)
 	var spawn_cell: Vector2i = door[0]
+	var spawn_lot: Lot = lot
 	if mode == "ritorno":
 		spawn_cell = Lot.STOP_CELL
 	elif mode == "specchio":
 		spawn_cell = mirror_sim.cell if mirror_sim else door[1]
+		if mirror_sim:
+			spawn_lot = mirror_sim.lot
 		if mirror and is_instance_valid(mirror):
+			var ml: Lot = Piani.lot_of(mirror) if Piani.lot_of(mirror) else lot
 			var fp := mirror.position + mirror.basis.z * 1.0
 			var fc := Vector2i(floori(fp.x), floori(fp.z))
-			if lot.is_walkable(fc) and fc != spawn_cell:
+			if ml.is_walkable(fc) and fc != spawn_cell:
 				spawn_cell = fc
+				spawn_lot = ml
 	fake = director.spawn_npc(copied, look, spawn_cell)
+	if spawn_lot != lot:
+		fake.change_lot(spawn_lot, spawn_cell)   # lo specchio è di sopra (o in cantina)
 	fake.make_fake()
 	fake.wild = true                       # ha i bisogni di un Sim e si arrangia da solo
 	for k in fake.needs:
@@ -147,7 +154,7 @@ func tick(dm: float) -> void:
 			var v := _victim()
 			if v and v.sanity < 40.0 and randf() < 0.15 and not _sneaked:
 				_sneaked = true
-				fake.teleport(door[1])
+				fake.change_lot(lot, door[1])
 				fake.invited = true
 				_enter_house()
 				ends_at = Game.minutes + randf_range(STAY_MIN, STAY_MAX)
@@ -162,14 +169,15 @@ func tick(dm: float) -> void:
 				SimLife.remember(s, "%s non c'è più. Nessuno sa dove sia finito." % other(true), true)
 		return
 	# la fase segue sempre la posizione vera
-	if phase == "outside" and lot.is_indoor(fake.cell):
+	if phase == "outside" and (fake.lot != lot or lot.is_indoor(fake.cell)):
 		_enter_house()
 	var angry := Game.minutes < angry_until
 	# chi è nella stessa stanza perde la ragione
-	var room: int = lot.room_of(fake.cell) if lot.is_indoor(fake.cell) else -1
+	var fl: Lot = fake.lot
+	var room: int = fl.room_of(fake.cell) if fl.is_indoor(fake.cell) else -1
 	for s in alive_sims():
-		var same: bool = room >= 0 and lot.is_indoor(s.cell) and lot.room_of(s.cell) == room
-		if same or s.position.distance_to(fake.position) < 2.0:
+		var same: bool = room >= 0 and s.lot == fl and fl.is_indoor(s.cell) and fl.room_of(s.cell) == room
+		if same or s.global_position.distance_to(fake.global_position) < 2.0:
 			s.lose_sanity((0.16 if angry else 0.08) * dm, "è impazzito: non sopportava più di vivere con %s." % other())
 			if same and not _stared.has(s.sim_name) and s.sim_name != copied:
 				_stared.append(s.sim_name)
@@ -216,9 +224,12 @@ func _pester(angry: bool) -> void:
 		_make_mess(angry)
 	elif v != null:
 		fake.interrupt()
-		var goals: Array = lot.free_neighbors(v.cell)
+		# lo segue anche su e giù per le scale
+		var goals: Array = v.lot.free_neighbors(v.cell)
 		if not goals.is_empty():
-			fake.enqueue(SimAction.goto(goals.pick_random()))
+			var g := SimAction.goto(goals.pick_random())
+			g.dest_lot = v.lot
+			fake.enqueue(g)
 		if r < 0.75 or angry:
 			_mock(v, angry)
 		else:
@@ -230,10 +241,10 @@ func _make_mess(angry: bool) -> void:
 	var n := 2 if angry else 1
 	for i in n:
 		var c := fake.cell + Vector2i(randi_range(-2, 2), randi_range(-2, 2))
-		if lot.is_walkable(c) and lot.is_indoor(c) and not lot.puddles.has(c):
-			lot.add_puddle(c)
+		if fake.lot.is_walkable(c) and fake.lot.is_indoor(c) and not fake.lot.puddles.has(c):
+			fake.lot.add_puddle(c)
 	if randf() < 0.5:
-		lot.add_plate(lot.plate_spot(fake.position))
+		fake.lot.add_plate(fake.lot.plate_spot(fake.position))
 	# mangia dal frigo: ha sempre fame, ma non ingrassa mai
 	if Cucina.fresh_units() > 0 and randf() < 0.6:
 		var eaten := Cucina.take(randi_range(2, 5) * (2 if angry else 1))
@@ -333,7 +344,7 @@ func _move_outside() -> void:
 			for c in Lot.edge_cells(e):
 				if Lot.in_bounds(c) and not lot.is_indoor(c) and lot.is_walkable(c):
 					spots.append(c)
-	fake.teleport(spots.pick_random())
+	fake.change_lot(lot, spots.pick_random())
 	_face_house()
 	Audio.sfx("sting_2", -10.0, 0.7)
 

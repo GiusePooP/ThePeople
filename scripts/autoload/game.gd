@@ -48,9 +48,11 @@ var departed_day: Dictionary = {}    # nome -> giorno della morte            # c
 var emergency_done: bool = false    # il segnale d'emergenza è andato in onda (lampioni spenti)
 var inquietudini = null
 var weather = null                  # Meteo (stagioni e tempo)
+var piani = null                    # Piani (scantinato, piano terra, piani di sopra, tetti)
 var deep_thefts: int = 0            # furti subiti navigando nel deep web
 var day_light: bool = false        # Compra/Costruisci: luce di mezzogiorno anche di notte
 var auto_ultra: bool = false
+var ui_hold: int = 0             # finestre che tengono il gioco in pausa (giornale)
 ## Il giocatore ha scelto una velocità mentre l'ultra automatica era attiva
 ## (es. il Sim è al lavoro): la si rispetta finché la situazione non cambia.
 var ultra_off: bool = false
@@ -105,6 +107,7 @@ func save_setting(section: String, key: String, value) -> void:
 
 
 func reset() -> void:
+	ui_hold = 0
 	money = START_MONEY
 	minutes = START_MINUTES
 	speed = 1
@@ -174,6 +177,8 @@ func user_speed(s: int) -> void:
 func set_speed(s: int) -> void:
 	if game_over and s > 0:
 		return   # a partita finita il mondo resta fermo
+	if ui_hold > 0 and s > 0:
+		return   # c'è una pagina aperta (il giornale): il tempo resta fermo finché non si chiude
 	speed = clampi(s, 0, SPEEDS.size() - 1)
 	speed_changed.emit(speed)
 
@@ -354,6 +359,13 @@ func _migrate_old_save() -> void:
 	if FileAccess.file_exists(OLD_SAVE) and not FileAccess.file_exists(slot_path(1)):
 		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 		DirAccess.rename_absolute(OLD_SAVE, slot_path(1))
+
+
+func delete_save(slot: int) -> void:
+	if FileAccess.file_exists(slot_path(slot)):
+		DirAccess.remove_absolute(slot_path(slot))
+	if current_slot == slot:
+		current_slot = 0   # la partita in corso non ha più uno slot: al prossimo salvataggio si sceglie
 
 
 func delete_all_saves() -> void:

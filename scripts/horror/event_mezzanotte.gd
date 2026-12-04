@@ -40,12 +40,12 @@ func start(resume_until: float = -1.0) -> void:
 	if resume_until <= 0.0:
 		Cucina.spoil(0.8, true)     # a mezzanotte il latte caglia, tutto marcisce di colpo
 		Giardino.wither(lot, 0.5)
-	var clocks := lot.furniture.filter(func(f): return f.def_id == "pendolo")
+	var clocks: Array = (Game.piani.all_furniture() if Game.piani else lot.furniture).filter(func(f): return f.def_id == "pendolo")
 	clock = clocks[0] if not clocks.is_empty() else null
 	who = HorrorFactory.mezzanotte(lot)
 	add_child(who)
 	if clock:
-		who.position = clock.position + clock.basis.z * 0.8
+		who.global_position = clock.global_position + clock.global_basis.z * 0.8
 	else:
 		who.position = Lot.cell_center(lot.front_door()[1])
 	_hands = who.find_child("Lancette", true, false)
@@ -64,8 +64,8 @@ func tick(dm: float) -> void:
 	if Game.minutes >= ends_at and not _leaving:
 		_go_home("Il Signor Mezzanotte guarda il suo quadrante, fa un inchino e rientra nell'orologio. Il pendolo riparte.")
 	if _leaving:
-		var dest := clock.position if clock and is_instance_valid(clock) else who.position
-		if who.fly_to(Vector3(dest.x, 0, dest.z), dm) or not is_instance_valid(clock):
+		var dest := clock.global_position if clock and is_instance_valid(clock) else who.global_position
+		if who.fly_to(dest, dm) or not is_instance_valid(clock):
 			over = true
 		return
 	if _target == null or not is_instance_valid(_target) or _target.dead:
@@ -76,7 +76,7 @@ func tick(dm: float) -> void:
 	if Game.minutes < _next_prank:
 		return
 	var p := _target.global_position
-	if who.fly_to(Vector3(p.x, 0, p.z), dm) or who.dist_to(_target) < 0.9:
+	if who.fly_to(p, dm) or who.dist_to(_target) < 0.9:   # sale e scende i piani passando per i solai
 		_prank(_target)
 		_target = null
 		_next_prank = Game.minutes + PRANK_EVERY * randf_range(0.7, 1.3)

@@ -30,6 +30,7 @@ var extra: Furniture = null      # oggetto in più (la TV guardata dal divano)
 var plate: Node3D = null         # piatto da lavare
 var chain_id: int = 0
 var extra_cell: Vector2i = Vector2i.ZERO
+var dest_lot = null               # piano di destinazione per "goto" (null = quello dove si è)
 var sleepwalk: bool = false        # il Sim sta camminando nel sonno            # azioni collegate (cucinare): se una fallisce cadono tutte
 var stage: int = 0
 
@@ -58,6 +59,19 @@ static func paper(n: Node3D, what: String) -> SimAction:
 	a.dur = 20.0 if what == "newspaper" else 12.0
 	a.fx = {"divertimento": 0.6} if what == "newspaper" else {}
 	a.pose = "read"
+	return a
+
+
+## Salire (dir = 1) o scendere (dir = -1) una rampa di scale.
+static func stairs(f: Furniture, dir: int, auto: bool = false) -> SimAction:
+	var a := SimAction.new()
+	a.kind = "stairs"
+	a.furniture = f
+	a.extra_cell = Vector2i(dir, 0)
+	a.label = "Sale le scale" if dir > 0 else "Scende le scale"
+	a.dur = 2.5
+	a.pose = "walk"
+	a.autonomous = auto
 	return a
 
 

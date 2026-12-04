@@ -7,6 +7,7 @@ var failures := 0
 
 
 func _ready() -> void:
+	Game.set_meta("no_popups", true)
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	main.dismiss_menus()

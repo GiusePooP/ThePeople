@@ -62,33 +62,44 @@ func setup(world: Node3D) -> void:
 		p.volume_db = -80.0
 		add_child(p)
 		_players[n] = p
-	_rain = GPUParticles3D.new()
-	_rain.amount = 900
-	_rain.lifetime = 0.9
-	_rain.visibility_aabb = AABB(Vector3(-20, -2, -20), Vector3(40, 30, 40))
+	_rain = _make_rain(2200, Vector3(40, 0.5, 40), 0.22)
+	world.add_child(_rain)
+	# un secondo velo di pioggia attaccato alla telecamera: visibile anche da vicino
+	_rain_near = _make_rain(500, Vector3(7, 0.5, 7), 0.16)
+	world.add_child(_rain_near)
+	if next_change <= 0.0:
+		next_change = Game.minutes + 360.0
+
+
+var _rain_near: GPUParticles3D
+
+
+func _make_rain(amount: int, box: Vector3, alpha: float) -> GPUParticles3D:
+	var r := GPUParticles3D.new()
+	r.amount = amount
+	r.lifetime = 0.9
+	r.local_coords = false
+	r.visibility_aabb = AABB(Vector3(-box.x - 5, -40, -box.z - 5), Vector3(box.x * 2 + 10, 60, box.z * 2 + 10))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(16, 0.5, 16)
+	pm.emission_box_extents = box
 	pm.direction = Vector3(0.1, -1, 0)
 	pm.spread = 3.0
 	pm.initial_velocity_min = 14.0
 	pm.initial_velocity_max = 18.0
 	pm.gravity = Vector3(0, -9.8, 0)
-	_rain.process_material = pm
+	r.process_material = pm
 	var drop := QuadMesh.new()
 	drop.size = Vector2(0.025, 0.4)
 	var dm := StandardMaterial3D.new()
-	dm.albedo_color = Color(0.7, 0.8, 0.95, 0.45)
+	dm.albedo_color = Color(0.72, 0.8, 0.92, alpha)
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	drop.material = dm
-	_rain.draw_pass_1 = drop
-	_rain.emitting = false
-	world.add_child(_rain)
-	_rain.position = Vector3(Lot.SIZE.x * 0.5, 14, Lot.SIZE.y * 0.5)
-	if next_change <= 0.0:
-		next_change = Game.minutes + 360.0
+	r.draw_pass_1 = drop
+	r.emitting = false
+	return r
 
 
 func reset() -> void:
@@ -165,7 +176,7 @@ func fog() -> float:
 func _process(delta: float) -> void:
 	if _players.is_empty():
 		return
-	var playing: bool = Game.speed > 0 and not Game.sims.is_empty()
+	var playing: bool = Game.speed > 0 and Game.mode == "live" and not Game.sims.is_empty()
 	var h := Game.hour_f()
 	var sun := sun_times()
 	var day: bool = h > float(sun[0]) and h < float(sun[1])
@@ -191,25 +202,42 @@ func _process(delta: float) -> void:
 		want.grilli = -16.0 if soc > 0.3 else -24.0
 	if day and se == "Estate" and h > 11.0 and h < 18.0 and state == "sereno":
 		want.cicale = -20.0
+	var frozen_a: bool = Game.speed == 0 or Game.mode != "live"
 	for k in _players:
 		var p: AudioStreamPlayer = _players[k]
-		var target: float = want[k] if playing else -80.0
+		# fermo: i suoni restano in sospeso e ripartono da dove erano
+		p.stream_paused = frozen_a
+		if frozen_a:
+			continue
+		var target: float = want[k] if not Game.sims.is_empty() else -80.0
 		p.volume_db = move_toward(p.volume_db, target, 20.0 * delta)
 		if p.volume_db > -70.0 and not p.playing:
 			p.play()
 		elif p.volume_db <= -79.0 and p.playing:
 			p.stop()
-	_rain.emitting = playing and state in ["pioggia", "temporale"] or (playing and state == "neve")
-	if state == "neve":
-		(_rain.draw_pass_1 as QuadMesh).size = Vector2(0.06, 0.06)
-		(_rain.process_material as ParticleProcessMaterial).initial_velocity_min = 1.5
-		(_rain.process_material as ParticleProcessMaterial).initial_velocity_max = 2.5
-		_rain.lifetime = 6.0
-	else:
-		(_rain.draw_pass_1 as QuadMesh).size = Vector2(0.025, 0.4)
-		(_rain.process_material as ParticleProcessMaterial).initial_velocity_min = 14.0
-		(_rain.process_material as ParticleProcessMaterial).initial_velocity_max = 18.0
-		_rain.lifetime = 0.9
+	# in pausa (e in Compra/Costruisci) la pioggia resta sospesa a mezz'aria
+	# e riparte da dove si era fermata
+	var wet: bool = state in ["pioggia", "temporale", "neve"]
+	var frozen: bool = Game.speed == 0 or Game.mode != "live"
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	for r in [_rain, _rain_near]:
+		var rr: GPUParticles3D = r
+		rr.emitting = wet
+		rr.speed_scale = 0.0 if frozen else 1.0
+		if not frozen and cam:
+			if rr == _rain:
+				var tgt: Vector3 = cam.global_position
+				var rig := cam.get_parent()
+				if rig and "target" in rig:
+					tgt = rig.target
+				rr.global_position = Vector3(tgt.x, 16.0, tgt.z)
+			else:
+				rr.global_position = cam.global_position + Vector3(0, 5.0, 0) - cam.global_transform.basis.z * 3.0
+		var snow := state == "neve"
+		(rr.draw_pass_1 as QuadMesh).size = Vector2(0.06, 0.06) if snow else Vector2(0.025, 0.4)
+		(rr.process_material as ParticleProcessMaterial).initial_velocity_min = 1.5 if snow else 14.0
+		(rr.process_material as ParticleProcessMaterial).initial_velocity_max = 2.5 if snow else 18.0
+		rr.lifetime = 6.0 if snow else (0.9 if rr == _rain else 0.45)
 	flash = maxf(0.0, flash - delta * 4.0)
 	if not playing:
 		return

@@ -113,7 +113,7 @@ static func torso(look: Dictionary) -> ImageTexture:
 	var img := _img(32, 32, top, rng)
 	# pantaloni / gonna in basso, cintura
 	_rect(img, 0, 27, 31, 31, look.bottom_color, rng)
-	if look.bottom != "gonna":
+	if look.bottom != "gonna" and not look.get("no_belt", false):
 		_rect(img, 0, 26, 31, 26, Color("#3a2618"), rng)
 		_put(img, 16, 26, Color("#c9a24a"))
 	# collo

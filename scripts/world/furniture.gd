@@ -335,9 +335,11 @@ func _blanket_mesh(sleepers: Array) -> ArrayMesh:
 				y -= (z - L * 0.5) / (over * 0.6) * 0.14   # e in fondo, sui piedi
 			for sx in sleepers:
 				# il corpo sotto: busto alto, gambe più basse, i piedi che alzano la punta
-				var prof := 0.12 * smoothstep(-L * 0.55, -L * 0.25, z) * (1.0 - smoothstep(L * 0.1, L * 0.45, z) * 0.45)
-				prof += 0.06 * exp(-pow((z - L * 0.38) / 0.08, 2.0))
-				y += prof * exp(-pow((x - float(sx)) / 0.24, 2.0))
+				# (abbastanza alto da coprire davvero il corpo: spalle, braccia e piedi sotto)
+				var prof := 0.26 * smoothstep(-L * 0.56, -L * 0.36, z) * (1.0 - smoothstep(L * 0.05, L * 0.45, z) * 0.4)
+				prof += 0.16 * exp(-pow((z - L * 0.4) / 0.1, 2.0))
+				# sezione piatta in alto e larga: copre anche le braccia lungo i fianchi
+				y += prof * exp(-pow((x - float(sx)) / 0.36, 4.0))
 			y += sin(x * 9.0 + z * 4.0) * 0.006            # pieghe
 			row.append(Vector3(x, y, z))
 		pts.append(row)

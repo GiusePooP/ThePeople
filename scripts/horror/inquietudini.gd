@@ -300,9 +300,16 @@ func on_hour(day: int, hour: int) -> void:
 	# passi in casa mentre tutti sono fermi (anche nel sonno)
 	if (night or d > 0.4) and randf() < 0.05 + d * 0.25:
 		footsteps()
-	# il telefono squilla da solo, a declino avanzato
-	if Game.society() < 0.35 and (hour >= 20 or hour < 4) and _ring_until < 0.0 and randf() < 0.12:
-		ring()
+	# il telefono squilla davvero: amici, numeri sbagliati, sondaggi... e, a declino
+	# avanzato, chi non dovrebbe più poter chiamare
+	if _ring_until < 0.0:
+		var friends := Game.neighbors.filter(func(e): return e.get("phone", false) and not e.get("dead", false))
+		if Game.society() < 0.35 and (hour >= 20 or hour < 4) and randf() < 0.12:
+			ring("morto")
+		elif hour >= 9 and hour <= 21 and not friends.is_empty() and randf() < 0.05 * Game.society() + 0.01:
+			ring("vicino", friends.pick_random().name)
+		elif hour >= 10 and hour <= 20 and randf() < 0.025:
+			ring("sondaggio" if randf() < 0.5 and Game.society() > 0.4 else "sbagliato")
 	# fine del declino: il segnale d'emergenza, poi il buio
 	if Game.society() <= 0.06 and not Game.emergency_done and hour >= 21:
 		emergency_broadcast()
@@ -327,12 +334,21 @@ func footsteps() -> void:
 			s.speak("who_there", 5.0)
 
 
-func ring() -> void:
+var _ring_kind := "morto"
+
+
+## Fa squillare il telefono di casa. kind: vicino (con chi), sbagliato, sondaggio,
+## muto (solo un respiro), morto (qualcuno che non c'è più).
+func ring(kind: String = "morto", who: String = "") -> void:
 	var phones: Array = main.lot.furniture.filter(func(f): return f.def_id == "telefono")
-	if phones.is_empty():
+	if phones.is_empty() or _ring_until > 0.0:
 		return
-	var gone := Game.neighbors.filter(func(e): return float(e.friend) >= 10.0)
-	_ring_from = (gone.pick_random() if not gone.is_empty() else Game.neighbors.pick_random()).name if not Game.neighbors.is_empty() else ""
+	_ring_kind = kind
+	if kind == "morto":
+		var gone := Game.neighbors.filter(func(e): return float(e.friend) >= 10.0)
+		_ring_from = (gone.pick_random() if not gone.is_empty() else Game.neighbors.pick_random()).name if not Game.neighbors.is_empty() else ""
+	else:
+		_ring_from = who
 	_ring_until = Game.minutes + 25.0
 	var ph: Furniture = phones[0]
 	_ring = Audio.player_3d("squillo", 2.0)
@@ -342,7 +358,7 @@ func ring() -> void:
 		if _ring and is_instance_valid(_ring) and Game.minutes < _ring_until:
 			_ring.play())
 	_ring.play()
-	Game.notify("Il telefono squilla. Sono le %s." % Game.clock_text())
+	Game.notify("Il telefono squilla.")
 
 
 func is_ringing() -> bool:
@@ -351,6 +367,8 @@ func is_ringing() -> bool:
 
 func _ring_tick() -> void:
 	if _ring_until > 0.0 and Game.minutes >= _ring_until:
+		if _ring_kind == "vicino" and _ring_from != "":
+			Game.notify("Chiamata persa: %s." % _ring_from)
 		_stop_ring()
 
 
@@ -367,12 +385,34 @@ func answer(sim: Sim) -> void:
 		Game.notify("Non c'è nessuno in linea. Solo un fruscio.")
 		return
 	var who := _ring_from if _ring_from != "" else "qualcuno"
+	var kind := _ring_kind
 	_stop_ring()
-	Audio.sfx_at(sim, sim.global_position + Vector3(0, 1.5, 0), "voce_telefono", -2.0)
-	var lines := ["«Non uscite.»", "«Siete ancora lì?»", "«Ho visto la vostra luce accesa.»", "«Apritemi. Sono qui fuori.»", "«Non sono più io.»"]
-	Game.notify("È la voce di %s. Ma %s non risponde al telefono da giorni. Dice solo: %s" % [who, who, Lang.t(lines.pick_random())])
-	sim.lose_sanity(10.0, "è impazzito dopo una telefonata da qualcuno che non c'era più.")
-	SimLife.remember(sim, "Una telefonata di %s, nel cuore della notte." % who, false)
+	match kind:
+		"vicino":
+			# una chiacchierata vera: la cornetta all'orecchio per un po'
+			var phones: Array = main.lot.furniture.filter(func(f): return f.def_id == "telefono")
+			Game.notify("È %s: ha chiamato per fare due chiacchiere." % who)
+			if not phones.is_empty():
+				var ad := {"id": "chiacchiera_tel", "label": "Al telefono con %s" % who, "dur": randf_range(15.0, 30.0), "fx": {"sociale": 2.2, "divertimento": 0.4},
+					"use": "near", "pose": "phone", "prop": "cornetta", "voice": "phone", "special": "phone_chat", "caller": who}
+				sim.queue.push_front(SimAction.use(phones[0], ad))
+				sim.queue_changed.emit()
+		"sbagliato":
+			var lines := ["«Pronto, Gino? ...Ah, scusi, ho sbagliato numero.»", "«È la pizzeria? No? Mi scusi.»", "«Mamma? ...Mi scusi.»"]
+			Game.notify(Lang.t(lines.pick_random()))
+		"sondaggio":
+			Game.notify("Un sondaggio telefonico. Dieci minuti di domande sul detersivo.")
+			sim.needs.divertimento = maxf(0.0, sim.needs.divertimento - 8.0)
+		"muto":
+			Audio.sfx_at(sim, sim.global_position + Vector3(0, 1.5, 0), "voce_telefono", -10.0, 0.6)
+			Game.notify("Dall'altra parte nessuno parla. Solo un respiro, lento.")
+			sim.lose_sanity(3.0, "")
+		_:
+			Audio.sfx_at(sim, sim.global_position + Vector3(0, 1.5, 0), "voce_telefono", -2.0)
+			var lines2 := ["«Non uscite.»", "«Siete ancora lì?»", "«Ho visto la vostra luce accesa.»", "«Apritemi. Sono qui fuori.»", "«Non sono più io.»"]
+			Game.notify("È la voce di %s. Ma %s non risponde al telefono da giorni. Dice solo: %s" % [who, who, Lang.t(lines2.pick_random())])
+			sim.lose_sanity(10.0, "è impazzito dopo una telefonata da qualcuno che non c'era più.")
+			SimLife.remember(sim, "Una telefonata di %s, nel cuore della notte." % who, false)
 
 
 # --- radio --------------------------------------------------------------------------

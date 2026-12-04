@@ -34,6 +34,8 @@ var _appear_scare := false
 var _last_js := -999.0
 var _js_count := 0
 var _stare := 0.0
+var _windup := -1.0
+var _base_y := 0.0                 # piano su cui sta fluttuando (sale e scende attraverso i solai)                # prima del jumpscare: si ferma e si gira verso la telecamera
 var _twitch := 0.0
 var _flickering: Array = []
 
@@ -54,7 +56,7 @@ func start(resume_until: float = -1.0) -> void:
 	_hunt_at = Game.minutes + (ends_at - Game.minutes) * 0.55
 	ghost = HorrorFactory.ghost(lot)
 	add_child(ghost)
-	ghost.position = _random_floor_point()
+	_place_ghost()
 	_goal = _random_floor_point()
 	_neck = ghost.get_node_or_null("Collo")
 	_voice = Audio.player_3d("lamento_1", 2.0, 11.0)
@@ -69,13 +71,17 @@ func tick(dm: float) -> void:
 	if Game.minutes >= ends_at:
 		over = true
 		return
-	ghost.position.y = 0.25 + sin(Time.get_ticks_msec() / 600.0) * 0.08
+	var want_y := (_hunting.global_position.y if _hunting and is_instance_valid(_hunting) else _goal.y)
+	_base_y = move_toward(_base_y, want_y, dm * 1.2)
+	ghost.position.y = _base_y + 0.25 + sin(Time.get_ticks_msec() / 600.0) * 0.08
 	if not _hunt_done and Game.minutes >= _hunt_at:
 		_hunt(dm)
+	elif _windup >= 0.0:
+		pass   # ferma: si sta girando verso chi guarda
 	elif _appear_until < 0.0:
 		_hunting = null
 		ghost.speed = 0.8
-		if ghost.fly_to(Vector3(_goal.x, ghost.position.y, _goal.z), dm):
+		if ghost.fly_to(Vector3(_goal.x, ghost.position.y, _goal.z), dm) and absf(_base_y - _goal.y) < 0.05:
 			_goal = _random_floor_point()
 	for s in alive_sims():
 		if ghost.dist_to(s) < 1.6 and Game.minutes - float(_scared.get(s, -999.0)) > 90.0:
@@ -94,6 +100,9 @@ func _process(delta: float) -> void:
 		return
 	_rt += delta
 	_flicker_lamps()
+	if _windup >= 0.0:
+		_windup_step(delta)
+		return
 	_twitch_head(delta)
 	if _rt >= _next_moan:
 		_next_moan = _rt + randf_range(8.0, 18.0)
@@ -113,10 +122,10 @@ func _process(delta: float) -> void:
 		_appear_until = -1.0
 		_next_appear = _rt + randf_range(30.0, 60.0)
 		if _appear_scare and _can_jumpscare():
-			_jumpscare()
-		else:
-			Audio.sfx("sting_3", -8.0, 0.7)
-		ghost.position = _random_floor_point()   # e non c'è più
+			_begin_windup()
+			return
+		Audio.sfx("sting_3", -8.0, 0.7)
+		_place_ghost()   # e non c'è più
 		_goal = _random_floor_point()
 	# guardarla troppo da vicino
 	var near: bool = in_view(ghost.global_position + Vector3(0, 1.2, 0)) and camera.dist < 11.0 \
@@ -125,9 +134,7 @@ func _process(delta: float) -> void:
 		_stare += delta
 		if _stare >= STARE_LIMIT and _can_jumpscare():
 			_stare = 0.0
-			ghost.face(camera.cam.global_position)
-			_jumpscare()
-			ghost.position = _random_floor_point()
+			_begin_windup()
 	else:
 		_stare = maxf(0.0, _stare - delta * 0.5)
 
@@ -135,23 +142,64 @@ func _process(delta: float) -> void:
 func _appear() -> void:
 	var t := camera.target
 	var best = null
+	var vl: Lot = Game.piani.active_lot() if Game.piani else lot   # compare al piano che si sta guardando
 	for i in 40:
 		var c := Vector2i(int(t.x) + randi_range(-4, 4), int(t.z) + randi_range(-4, 4))
-		if not lot.floors.has(c):
+		if not vl.floors.has(c) or vl.holes.has(c):
 			continue
-		var p := Lot.cell_center(c)
+		var p := Lot.cell_center(c) + Vector3(0, vl.position.y, 0)
 		if in_view(p + Vector3(0, 1.0, 0)) and in_view(p):
 			best = p
 			break
 	if best == null:
 		_next_appear = _rt + 8.0
 		return
-	ghost.position = Vector3(best.x, ghost.position.y, best.z)
+	ghost.position = Vector3(best.x, best.y + 0.25, best.z)
+	_base_y = best.y
 	ghost.face(camera.cam.global_position)
 	_appear_until = _rt + randf_range(1.8, 3.4)
 	_appear_scare = randf() < 0.5
 	Audio.sfx("respiro", 2.0)
 	Audio.sfx("sting_2", -6.0, 0.8)
+
+
+## Il jumpscare non parte di colpo: la donna si ferma, gira lentamente la testa e
+## il corpo verso la telecamera, poi scatta. Se esce dall'inquadratura, niente:
+## torna a vagare.
+func _begin_windup() -> void:
+	if not _ghost_on_screen():
+		_abort_windup()
+		return
+	_windup = _rt + randf_range(1.1, 1.6)
+	Audio.sfx("respiro", 0.0, 0.8)
+
+
+func _windup_step(delta: float) -> void:
+	var cp := camera.cam.global_position
+	var d := cp - ghost.global_position
+	var want := atan2(d.x, d.z)
+	ghost.rotation.y = lerp_angle(ghost.rotation.y, want, minf(1.0, delta * 3.0))
+	if _neck:
+		_neck.rotation = _neck.rotation.lerp(Vector3(0.05, 0, 0), minf(1.0, delta * 4.0))
+	if not _ghost_on_screen():
+		_abort_windup()
+		return
+	if _rt >= _windup:
+		_windup = -1.0
+		ghost.face(cp)
+		if _can_jumpscare():
+			_jumpscare()
+		_place_ghost()
+		_goal = _random_floor_point()
+
+
+func _abort_windup() -> void:
+	_windup = -1.0
+	_goal = _random_floor_point()   # torna a vagare, senza spaventi
+
+
+func _ghost_on_screen() -> bool:
+	return in_view(ghost.global_position + Vector3(0, 1.3, 0)) and in_view(ghost.global_position + Vector3(0, 0.4, 0))
 
 
 func _can_jumpscare() -> bool:
@@ -179,8 +227,8 @@ func _flicker_lamps() -> void:
 		if is_instance_valid(f):
 			f.set_light_level(1.0)
 	_flickering.clear()
-	for f in lot.furniture:
-		if f.has_light() and Vector2(f.position.x, f.position.z).distance_to(Vector2(ghost.position.x, ghost.position.z)) < 3.5:
+	for f in (Game.piani.all_furniture() if Game.piani else lot.furniture):
+		if f.has_light() and f.global_position.distance_to(ghost.global_position - Vector3(0, 0.25, 0)) < 3.8:
 			f.set_light_level(0.03 if randf() < 0.35 else randf_range(0.3, 1.3))
 			_flickering.append(f)
 
@@ -234,11 +282,23 @@ func exorcise(by: Sim) -> void:
 	over = true
 
 
+func _place_ghost() -> void:
+	var p := _random_floor_point()
+	ghost.position = p + Vector3(0, 0.25, 0)
+	_base_y = p.y
+
+
+## Un punto a caso sul pavimento di un piano qualsiasi (y = altezza del piano).
 func _random_floor_point() -> Vector3:
-	if lot.floors.is_empty():
+	var pool: Array = []
+	for l in ([Game.piani.lot(-1), Game.piani.lot(0), Game.piani.lot(1), Game.piani.lot(2)] if Game.piani else [lot]):
+		for c in l.floors:
+			if not l.holes.has(c):
+				pool.append([l, c])
+	if pool.is_empty():
 		return Lot.cell_center(Vector2i(randi() % Lot.SIZE.x, randi() % Lot.SIZE.y))
-	var c: Vector2i = lot.floors.keys().pick_random()
-	return Lot.cell_center(c)
+	var pick: Array = pool.pick_random()
+	return Lot.cell_center(pick[1]) + Vector3(0, pick[0].position.y, 0)
 
 
 func finish() -> void:

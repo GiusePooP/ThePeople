@@ -95,7 +95,8 @@ func _process(delta: float) -> void:
 	if _decay_t < 0.5:
 		return
 	_decay_t = 0.0
-	if randf() < k * k * 0.12:
+	# il nastro salta solo quando il mondo è già messo male (prima sembrava un difetto)
+	if k > 0.55 and randf() < (k - 0.55) * 0.5:
 		var pos := _music.get_playback_position()
 		if randf() < 0.7:
 			_music.seek(maxf(0.0, pos - randf_range(0.08, 0.35)))   # il nastro salta indietro

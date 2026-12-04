@@ -54,6 +54,17 @@ func handle_input(event: InputEvent) -> bool:
 				if sim:
 					sim.enqueue(SimAction.paper(paper, ["newspaper", "job", "trash"][i])))
 			return true
+		if col.has_meta("book"):
+			var book: Node3D = col.get_meta("book")
+			hud.show_pie(pos, "Libro per terra", ["Rimetti a posto il libro"], func(_i):
+				if sim:
+					var a := SimAction.new()
+					a.kind = "book"
+					a.label = "Rimetti a posto il libro"
+					a.plate = book
+					a.adef = {"id": "libro_terra", "carry": "libro"}
+					sim.enqueue(a))
+			return true
 		if col.has_meta("furniture"):
 			_click_furniture(col.get_meta("furniture"), pos)
 			return true
@@ -64,7 +75,9 @@ func handle_input(event: InputEvent) -> bool:
 	if lot.puddles.has(c):
 		hud.show_pie(pos, "Pozzanghera", ["Pulisci"], func(_i): sim.enqueue(SimAction.clean(c)))
 	elif lot.is_walkable(c):
-		sim.enqueue(SimAction.goto(c))
+		var g := SimAction.goto(c)
+		g.dest_lot = lot
+		sim.enqueue(g)
 	return true
 
 
@@ -126,7 +139,7 @@ func _social_menu(sim: Sim, other: Sim, cat: String, pos: Vector2) -> void:
 	if items.is_empty():
 		Game.notify("Niente da fare qui, per ora.")
 		return
-	hud.show_pie(pos, cat, items.map(func(x): return x.label), func(i):
+	hud.show_pie(pos, cat, items.map(func(x): return x.get("short", x.label)), func(i):
 		var ad: Dictionary = items[i]
 		if ad.has("blocked"):
 			Game.notify("%s: %s." % [Lang.t(Socialita.action(ad.id).get("label", ad.label)), Lang.t(ad.blocked)])
@@ -168,11 +181,11 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 			makers.append(func(): return Interazioni.tv_seat_action(lot, f, sim))
 	if f.def_id == "telefono" and Game.quartiere and Game.quartiere.debt_ringing:
 		labels.push_front("Rispondi al telefono")
-		var ansd := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "answer_debt"}
+		var ansd := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "phone", "prop": "cornetta", "special": "answer_debt"}
 		makers.push_front(func(): return SimAction.use(f, ansd))
 	if f.def_id == "telefono" and Game.inquietudini and Game.inquietudini.is_ringing():
 		labels.push_front("Rispondi al telefono")
-		var ans := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "answer_ghost"}
+		var ans := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "phone", "prop": "cornetta", "special": "answer_ghost"}
 		makers.push_front(func(): return SimAction.use(f, ans))
 	if f.def_id == "telefono":
 		# si chiamano solo gli amici (vicini conosciuti), e solo se rispondono

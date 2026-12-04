@@ -10,9 +10,19 @@ static func choose(sim: Sim) -> void:
 	var best_score := 0.0
 	var best: SimAction = null
 
-	for f in sim.lot.furniture:
-		if not f.is_free_for(sim):
+	# oggetti di tutti i piani: quelli lontani (o a un altro piano) pesano meno
+	var reach := {}
+	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
+		if not f.is_free_for(sim) or f.def.get("stairs", false):
 			continue
+		var fl: Lot = Piani.lot_of(f)
+		var dl := 0
+		if fl != null and fl != sim.lot:
+			if not reach.has(fl):
+				reach[fl] = not Game.piani.route(sim.lot, fl).is_empty()
+			if not reach[fl]:
+				continue
+			dl = absi(fl.level - sim.lot.level)
 		for ad in f.def.actions:
 			if ad.get("paint", false) and f.painting_done():
 				continue
@@ -29,14 +39,14 @@ static func choose(sim: Sim) -> void:
 			var s := _score(sim, ad.get("score_fx", ad.fx))
 			if s <= 0.0:
 				continue
-			var d := Vector2(sim.cell).distance_to(f.center())
+			var d := Vector2(sim.cell).distance_to(f.center()) + dl * 8.0
 			s /= 1.0 + d * 0.06
 			if s > best_score:
 				best_score = s
 				best = SimAction.use(f, ad, true)
 				if f.def_id == "tv":
 					# meglio guardarla comodi, se c'è un posto a sedere vicino
-					var seated := Interazioni.tv_seat_action(sim.lot, f, sim, true)
+					var seated := Interazioni.tv_seat_action(fl if fl else sim.lot, f, sim, true)
 					if seated:
 						best = seated
 
@@ -60,7 +70,7 @@ static func choose(sim: Sim) -> void:
 		best = SimAction.wash(sim.lot.plates[0], true)
 	# cibo marcio nel frigo, pattumiera piena: se ne occupa chi è libero
 	if best == null and randf() < 0.35:
-		for f in sim.lot.furniture:
+		for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
 			if f.def_id == "frigorifero" and Cucina.has_spoiled():
 				for x in Cucina.trash_chain(sim, f):
 					x.autonomous = true

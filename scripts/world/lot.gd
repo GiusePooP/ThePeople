@@ -18,7 +18,10 @@ const WALL_T := 0.14
 const STOP_CELL := Vector2i(11, 19)     # fermata del pulmino sul marciapiede
 const LAYER_WALLS := 4
 const LAYER_PLATES := 16          # piatti: si cliccano sempre, anche sopra un mobile
+const LEVEL_H := 3.0               # altezza di un piano (muro 2,7 + solaio)
 
+var level: int = 0               # piano: -1 scantinato, 0 terra, 1 e 2 piani di sopra
+var holes: Dictionary = {}       # Vector2i -> true: tromba delle scale che salgono dal piano di sotto
 var walls: Dictionary = {}       # Vector3i -> {"type": "wall"/"door"/"window", "color": int}
 var floors: Dictionary = {}      # Vector2i -> indice in Catalog.FLOORS
 var furniture: Array[Furniture] = []
@@ -26,6 +29,7 @@ var occupied: Dictionary = {}    # Vector2i -> Furniture
 var puddles: Dictionary = {}     # Vector2i -> MeshInstance3D
 var plates: Array[Node3D] = []   # piatti sporchi lasciati in giro
 var papers: Array[Node3D] = []   # giornali sul prato
+var books: Array[Node3D] = []    # libri lasciati per terra (lettura interrotta)
 const MAILBOX_CELL := Vector2i(10, 19)
 const DUMPSTER_CELL := Vector2i(17, 19)
 var _room_cache: Dictionary = {}
@@ -45,10 +49,18 @@ var _puddle_root: Node3D
 var _wall_mats: Dictionary = {}
 var _door_mat: Material
 var _glass_mat: ShaderMaterial
+var _door_mats: Array = []          # legno chiaro, legno scuro, rustico
+var _trim_mat: Material             # cornici di porte e finestre
+var _metal_mat: Material            # maniglie, cerniere, ferri
+var _shutter_mat: Material
 
 
 func _ready() -> void:
-	_build_ground()
+	if level == 0:
+		_build_ground()
+	else:
+		position.y = level * LEVEL_H
+		_build_storey_grid()
 	_floor_mi = MeshInstance3D.new()
 	_floor_mat = Ps1.vertex_colored()
 	_floor_mat.set_shader_parameter("depth_pull", 0.004)
@@ -62,6 +74,10 @@ func _ready() -> void:
 	_puddle_root = Node3D.new()
 	add_child(_puddle_root)
 	_door_mat = Ps1.mat(Color("#8b5a2b"))
+	_door_mats = [Ps1.mat(Color("#9a6434")), Ps1.mat(Color("#6e4222")), Ps1.mat(Color("#7a5a3a")), Ps1.mat(Color("#5a3a20"))]
+	_trim_mat = Ps1.mat(Color("#ece6da"))
+	_metal_mat = Ps1.mat(Color("#c8a440"))
+	_shutter_mat = Ps1.mat(Color("#4f7a56"))
 	_glass_mat = ShaderMaterial.new()
 	_glass_mat.shader = preload("res://shaders/vetro.gdshader")
 
@@ -153,7 +169,13 @@ func _cid(c: Vector2i) -> int:
 
 
 func is_walkable(c: Vector2i) -> bool:
+	if level != 0 and (not floors.has(c) or holes.has(c)):
+		return false   # ai piani e in cantina si cammina solo sul pavimento (non nel vuoto delle scale)
 	return in_bounds(c) and not occupied.has(c)
+
+
+func is_storey() -> bool:
+	return level != 0
 
 
 func rebuild_nav() -> void:
@@ -253,6 +275,10 @@ func access_cells_for(f: Furniture) -> Array:
 func placement_error(id: String, a: Vector2i, r: int, ignore: Furniture = null) -> String:
 	if Catalog.DEFS[id].get("wall", false):
 		return wall_item_error(id, a, r, ignore)
+	if Catalog.DEFS[id].get("stairs", false) and level >= 2:
+		return "Sopra non c'è un altro piano"
+	if level != 0 and (Catalog.DEFS[id].get("garden", false) or Giardino.is_tree(id)):
+		return "Le piante vanno in giardino"
 	var cells := Furniture.footprint(id, a, r)
 	for c in cells:
 		if not in_bounds(c):
@@ -261,10 +287,14 @@ func placement_error(id: String, a: Vector2i, r: int, ignore: Furniture = null) 
 			return "Spazio occupato"
 		if puddles.has(c):
 			return "C'è una pozzanghera"
-		if c == STOP_CELL:
+		if level == 0 and c == STOP_CELL:
 			return "Serve libera per il pulmino"
+		if level != 0 and not floors.has(c):
+			return "Qui non c'è pavimento"
+		if holes.has(c):
+			return "Lì c'è la tromba delle scale"
 		for s in Game.sims:
-			if s.visible and s.cell == c:
+			if s.visible and s.cell == c and s.lot == self:
 				return "C'è un Sim in mezzo"
 	for c in cells:
 		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
@@ -348,6 +378,9 @@ func move_furniture(f: Furniture, a: Vector2i, r: int) -> void:
 
 
 func remove_furniture(f: Furniture) -> void:
+	# quello che c'era appoggiato sopra (piatti) se ne va col mobile: niente oggetti a mezz'aria
+	for n in items_on(f):
+		remove_plate(n)
 	for c in f.cells():
 		if occupied.get(c) == f:
 			occupied.erase(c)
@@ -357,6 +390,19 @@ func remove_furniture(f: Furniture) -> void:
 			u.interrupt()
 	f.queue_free()
 	_mark_changed()
+
+
+## Oggetti appoggiati sopra un mobile (i piatti sul tavolo, sulla scrivania...).
+func items_on(f: Furniture) -> Array:
+	var out := []
+	var cs := f.cells()
+	for n in plates:
+		if not is_instance_valid(n) or n.position.y < 0.12:
+			continue
+		var c := Vector2i(floori(n.position.x), floori(n.position.z))
+		if cs.has(c):
+			out.append(n)
+	return out
 
 
 func furniture_at(c: Vector2i) -> Furniture:
@@ -431,6 +477,10 @@ func front_door() -> Array:
 
 func is_indoor(c: Vector2i) -> bool:
 	return floors.has(c)
+
+
+func indoor_cells() -> Array:
+	return floors.keys()
 
 
 ## Piazza una lapide nella cella libera più vicina, preferendo il giardino.
@@ -596,6 +646,69 @@ func add_paper(pos: Vector3) -> Node3D:
 	return n
 
 
+## Un libro lasciato a terra quando la lettura viene interrotta. owner = chi lo leggeva.
+func add_book(pos: Vector3, owner: String, color: Color = Color("#7a2a2a")) -> Node3D:
+	var n := Node3D.new()
+	n.position = Vector3(pos.x, 0.04, pos.z)
+	n.rotation.y = randf() * TAU
+	n.set_meta("owner", owner)
+	var cover := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.24, 0.05, 0.17)
+	cover.mesh = bm
+	cover.material_override = Ps1.mat(color)
+	cover.position.y = 0.0
+	n.add_child(cover)
+	var pages := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.22, 0.04, 0.16)
+	pages.mesh = pm
+	pages.material_override = Ps1.mat(Color("#efe8d4"))
+	pages.position = Vector3(0.012, 0.002, 0)
+	n.add_child(pages)
+	var body := StaticBody3D.new()
+	body.collision_layer = Furniture.LAYER_FURNITURE
+	body.collision_mask = 0
+	body.set_meta("book", n)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.45, 0.25, 0.45)
+	cs.shape = shape
+	body.add_child(cs)
+	n.add_child(body)
+	_puddle_root.add_child(n)
+	books.append(n)
+	_mark_changed()
+	return n
+
+
+func remove_book(n: Node3D) -> void:
+	books.erase(n)
+	if is_instance_valid(n):
+		n.queue_free()
+	_mark_changed()
+
+
+func book_of(owner: String) -> Node3D:
+	for n in books:
+		if is_instance_valid(n) and str(n.get_meta("owner", "")) == owner:
+			return n
+	return null
+
+
+## La libreria più vicina a un punto (dove si rimette a posto un libro).
+func nearest_shelf(p: Vector3) -> Furniture:
+	var best: Furniture = null
+	var bd := INF
+	for f in furniture:
+		if f.def_id == "libreria":
+			var d := p.distance_to(f.global_position)
+			if d < bd:
+				bd = d
+				best = f
+	return best
+
+
 func remove_paper(n: Node3D) -> void:
 	papers.erase(n)
 	if is_instance_valid(n):
@@ -616,7 +729,15 @@ func plate_spot(near: Vector3) -> Vector3:
 	var best := Vector3(near.x, 0.038, near.z)
 	var bd := 1.8
 	for f in furniture:
-		if f.def_id in ["tavolo", "piano_cucina", "computer"]:
+		if f.def_id == "computer":
+			# sul piano della scrivania, a destra della tastiera (non sopra la sedia)
+			var top: Vector3 = f.to_global(Vector3(0.3 + randf_range(-0.08, 0.08), 0.77, -0.42))
+			var dd := Vector2(top.x, top.z).distance_to(Vector2(near.x, near.z))
+			if dd < bd:
+				bd = dd
+				best = top
+			continue
+		if f.def_id in ["tavolo", "piano_cucina"]:
 			for c in f.cells():
 				var p := cell_center(c)
 				var d := Vector2(p.x, p.z).distance_to(Vector2(near.x, near.z))
@@ -658,6 +779,8 @@ func plate_goals(n: Node3D) -> Array:
 
 ## La cassetta della posta c'è sempre, anche nei salvataggi vecchi.
 func ensure_mailbox() -> void:
+	if level != 0:
+		return
 	for f in furniture:
 		if f.def_id == "cassetta_posta":
 			return
@@ -677,6 +800,8 @@ func drop_groceries(c: Vector2i, units: int, kind: String = "spesa") -> void:
 
 
 func ensure_dumpster() -> void:
+	if level != 0:
+		return
 	for f in furniture:
 		if f.def_id == "cassonetto":
 			return
@@ -721,6 +846,8 @@ func wall_error(e: Vector3i) -> String:
 	if not edge_valid(e):
 		return "Fuori dal lotto"
 	var cs := edge_cells(e)
+	if level != 0 and not (floors.has(cs[0]) or (cs.size() > 1 and floors.has(cs[1]))):
+		return "Ai piani i muri vanno sul bordo di un pavimento"
 	var a: Furniture = occupied.get(cs[0])
 	var b: Furniture = occupied.get(cs[1])
 	if a != null and a == b:
@@ -735,6 +862,16 @@ func set_wall(e: Vector3i, type: String = "wall", color: int = -1) -> void:
 		col = walls[e].color if walls.has(e) else 0
 		col2 = walls[e].get("color2", col) if walls.has(e) else 0
 	walls[e] = {"type": type, "color": col, "color2": col2}
+	_rebuild_walls()
+	_mark_changed()
+
+
+## Porta o finestra (o di nuovo muro pieno) su un muro esistente: i colori restano.
+func set_opening(e: Vector3i, type: String, variant: int = 0) -> void:
+	if not walls.has(e):
+		return
+	walls[e].type = type
+	walls[e].variant = variant
 	_rebuild_walls()
 	_mark_changed()
 
@@ -870,7 +1007,49 @@ func wall_height(e: Vector3i) -> float:
 
 
 func set_grid(on: bool) -> void:
-	_ground_mat.set_shader_parameter("show_grid", on)
+	if _ground_mat:
+		_ground_mat.set_shader_parameter("show_grid", on)
+	if _grid_mi:
+		_grid_mi.visible = on
+
+
+var _grid_mi: MeshInstance3D
+
+
+## Ai piani e in cantina: la griglia del lotto (in Costruisci) e, sotto terra, la terra.
+func _build_storey_grid() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_LINES)
+	var col := Color(1, 1, 1, 0.35)
+	for x in SIZE.x + 1:
+		st.set_color(col)
+		st.add_vertex(Vector3(x, 0.02, 0))
+		st.set_color(col)
+		st.add_vertex(Vector3(x, 0.02, SIZE.y))
+	for z in SIZE.y + 1:
+		st.set_color(col)
+		st.add_vertex(Vector3(0, 0.02, z))
+		st.set_color(col)
+		st.add_vertex(Vector3(SIZE.x, 0.02, z))
+	_grid_mi = MeshInstance3D.new()
+	_grid_mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_grid_mi.material_override = m
+	_grid_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_grid_mi.visible = false
+	add_child(_grid_mi)
+	if level < 0:
+		# la terra intorno allo scantinato
+		var earth := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(SIZE.x + 4, SIZE.y + 4)
+		earth.mesh = pm
+		earth.position = Vector3(SIZE.x * 0.5, -0.02, SIZE.y * 0.5)
+		earth.material_override = Ps1.mat(Color("#3a2c20"))
+		add_child(earth)
 
 
 # --- costruzione della grafica -----------------------------------------------
@@ -879,8 +1058,12 @@ func _build_ground() -> void:
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(SIZE.x + 100, SIZE.y + 100)
+	# suddiviso: con pochi vertici enormi la profondità "trema" (stile PS1) e il prato
+	# passava sopra i pavimenti appena posati
+	pm.subdivide_width = int(SIZE.x + 100) / 2
+	pm.subdivide_depth = int(SIZE.y + 100) / 2
 	ground.mesh = pm
-	ground.position = Vector3(SIZE.x * 0.5, 0.0, SIZE.y * 0.5)
+	ground.position = Vector3(SIZE.x * 0.5, -0.01, SIZE.y * 0.5)
 	_ground_mat = ShaderMaterial.new()
 	_ground_mat.shader = load("res://shaders/ground.gdshader")
 	_ground_mat.set_shader_parameter("lot_size", Vector2(SIZE))
@@ -914,15 +1097,27 @@ func _add_box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 
 
 func _rebuild_floors() -> void:
-	if floors.is_empty():
+	if floors.is_empty() and holes.is_empty():
 		_floor_mi.mesh = null
 		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in holes:
+		# tromba delle scale: un buco scuro nel pavimento
+		var hy := 0.03
+		for v in [Vector3(c.x, hy, c.y), Vector3(c.x + 1, hy, c.y), Vector3(c.x + 1, hy, c.y + 1), Vector3(c.x, hy, c.y), Vector3(c.x + 1, hy, c.y + 1), Vector3(c.x, hy, c.y + 1)]:
+			st.set_color(Color("#16130f"))
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(v.x, v.z) * 0.5)
+			st.add_vertex(v)
 	for c in floors:
+		if holes.has(c):
+			continue
+		if level > 0:
+			_slab(st, c)
 		var f: Dictionary = Catalog.FLOORS[floors[c]]
 		var col: Color = f.a if (c.x + c.y) % 2 == 0 else f.b
-		var y := 0.025
+		var y := 0.035
 		var inset := 0.0
 		var p0 := Vector3(c.x + inset, y, c.y + inset)
 		var p1 := Vector3(c.x + 1 - inset, y, c.y + inset)
@@ -935,6 +1130,51 @@ func _rebuild_floors() -> void:
 			st.add_vertex(v)
 	_floor_mi.mesh = st.commit()
 	_floor_mi.material_override = _floor_mat
+
+
+## Solaio sotto un pavimento dei piani di sopra: il soffitto del piano di sotto.
+func _slab(st: SurfaceTool, c: Vector2i) -> void:
+	var y0 := -(LEVEL_H - WALL_H) - 0.02
+	var y1 := 0.03
+	var col := Color("#d8d2c4")
+	var x0 := float(c.x)
+	var x1 := float(c.x + 1)
+	var z0 := float(c.y)
+	var z1 := float(c.y + 1)
+	var quads := [
+		[Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3.DOWN],
+	]
+	# bordi del solaio verso il vuoto (niente pavimento accanto)
+	if not floors.has(c + Vector2i(0, 1)) or holes.has(c + Vector2i(0, 1)):
+		quads.append([Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3.BACK])
+	if not floors.has(c + Vector2i(0, -1)) or holes.has(c + Vector2i(0, -1)):
+		quads.append([Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3.FORWARD])
+	if not floors.has(c + Vector2i(1, 0)) or holes.has(c + Vector2i(1, 0)):
+		quads.append([Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3.RIGHT])
+	if not floors.has(c + Vector2i(-1, 0)) or holes.has(c + Vector2i(-1, 0)):
+		quads.append([Vector3(x0, y1, z0), Vector3(x0, y1, z1), Vector3(x0, y0, z1), Vector3(x0, y0, z0), Vector3.LEFT])
+	for q in quads:
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_color(col if q[4] != Vector3.DOWN else Color("#ece8de"))
+			st.set_normal(q[4])
+			st.set_uv(Vector2(q[i].x + q[i].y, q[i].z) * 0.5)
+			st.add_vertex(q[i])
+
+
+## Mostra o nasconde il piano e ne attiva o spegne i clic (mobili, Sim, piatti).
+func set_shown(shown: bool, pickable: bool) -> void:
+	visible = shown
+	set_pickable(self, pickable and shown)
+
+
+static func set_pickable(n: Node, on: bool) -> void:
+	if n is CollisionObject3D:
+		var co := n as CollisionObject3D
+		if not co.has_meta("pick_layer"):
+			co.set_meta("pick_layer", co.collision_layer)
+		co.collision_layer = int(co.get_meta("pick_layer")) if on else 0
+	for ch in n.get_children():
+		set_pickable(ch, on)
 
 
 func _wall_mat(idx: int) -> Material:
@@ -952,6 +1192,7 @@ func _rebuild_walls() -> void:
 		ch.queue_free()
 	for e in walls:
 		_build_wall(e, walls[e])
+	_build_posts()
 	_update_wall_items()
 
 
@@ -962,7 +1203,7 @@ func _build_wall(e: Vector3i, w: Dictionary) -> void:
 	_walls_root.add_child(seg)
 	var mat := [_wall_mat(int(w.color)), _wall_mat(int(w.get("color2", w.color)))]   # [lato celle[0], lato celle[1]]
 	var h := wall_height(e)
-	var L := 1.0 + WALL_T
+	var L := SEG_L
 	_wall_pieces(seg, w, h, mat)
 	if h < WALL_H - 0.01:
 		# muro tagliato: il pezzo basso lo vede solo la telecamera di gioco;
@@ -1000,35 +1241,194 @@ func _build_wall(e: Vector3i, w: Dictionary) -> void:
 	seg.add_child(body)
 
 
+## Lunghezza di un pezzo di muro: si ferma prima dei vertici, dove c'è il pilastrino
+## d'angolo (così agli incroci i muri non si compenetrano).
+const SEG_L := 1.0 - WALL_T
+
+## Aperture delle finestre per modello: [larghezza, davanzale, architrave].
+const WINDOWS := [[0.6, 0.9, 2.0], [0.82, 0.7, 2.15], [0.48, 0.3, 2.25], [0.6, 0.9, 2.0]]
+
+
 func _wall_pieces(seg: Node3D, w: Dictionary, h: float, mat: Array) -> void:
 	var walls_up := h > WALL_LOW + 0.01
-	var L := 1.0 + WALL_T
+	var L := SEG_L
+	var v := int(w.get("variant", 0))
 	match w.type:
 		"window":
-			if walls_up:
-				_wpiece(seg, Vector3(L, 0.9, WALL_T), Vector3(0, 0.45, 0), mat)
-				_wpiece(seg, Vector3(L, h - 2.0, WALL_T), Vector3(0, 2.0 + (h - 2.0) * 0.5, 0), mat)
-				var sw := 0.2 + WALL_T * 0.5
-				_wpiece(seg, Vector3(sw, 1.1, WALL_T), Vector3(-(0.3 + sw * 0.5), 1.45, 0), mat)
-				_wpiece(seg, Vector3(sw, 1.1, WALL_T), Vector3(0.3 + sw * 0.5, 1.45, 0), mat)
-				_piece(seg, Vector3(0.6, 1.1, 0.03), Vector3(0, 1.45, 0), _glass_mat)
-				_piece(seg, Vector3(0.62, 0.05, WALL_T + 0.08), Vector3(0, 0.92, 0), _door_mat)
+			var spec: Array = WINDOWS[clampi(v, 0, WINDOWS.size() - 1)]
+			var ow: float = spec[0]
+			var y0: float = spec[1]
+			var y1: float = spec[2]
+			if walls_up and h > y1:
+				var sw := (L - ow) * 0.5
+				_wpiece(seg, Vector3(L, y0, WALL_T), Vector3(0, y0 * 0.5, 0), mat)
+				_wpiece(seg, Vector3(L, h - y1, WALL_T), Vector3(0, y1 + (h - y1) * 0.5, 0), mat)
+				_wpiece(seg, Vector3(sw, y1 - y0, WALL_T), Vector3(-(ow + sw) * 0.5, (y0 + y1) * 0.5, 0), mat)
+				_wpiece(seg, Vector3(sw, y1 - y0, WALL_T), Vector3((ow + sw) * 0.5, (y0 + y1) * 0.5, 0), mat)
+				_window_detail(seg, ow, y0, y1, v)
 			else:
 				_wpiece(seg, Vector3(L, h, WALL_T), Vector3(0, h * 0.5, 0), mat)
 		"door":
-			var sw := 0.1 + WALL_T * 0.5
-			_wpiece(seg, Vector3(sw, h, WALL_T), Vector3(-(0.4 + sw * 0.5), h * 0.5, 0), mat)
-			_wpiece(seg, Vector3(sw, h, WALL_T), Vector3(0.4 + sw * 0.5, h * 0.5, 0), mat)
+			var ow := 0.84 if v == 2 else 0.8
+			var sw := (L - ow) * 0.5
+			_wpiece(seg, Vector3(sw, h, WALL_T), Vector3(-(ow + sw) * 0.5, h * 0.5, 0), mat)
+			_wpiece(seg, Vector3(sw, h, WALL_T), Vector3((ow + sw) * 0.5, h * 0.5, 0), mat)
 			if walls_up:
-				_wpiece(seg, Vector3(0.8, h - 2.1, WALL_T), Vector3(0, 2.1 + (h - 2.1) * 0.5, 0), mat)
-				var hinge := Node3D.new()
-				hinge.position = Vector3(-0.4, 0, 0.0)
-				hinge.rotation.y = deg_to_rad(-100.0)
-				seg.add_child(hinge)
-				_piece(hinge, Vector3(0.78, 2.05, 0.05), Vector3(0.39, 1.03, 0), _door_mat)
+				_wpiece(seg, Vector3(ow, h - 2.1, WALL_T), Vector3(0, 2.1 + (h - 2.1) * 0.5, 0), mat)
+				_door_detail(seg, ow, v)
 		_:
 			_wpiece(seg, Vector3(L, h, WALL_T), Vector3(0, h * 0.5, 0), mat)
 
+
+## Cornice, vetri, traversi, davanzale (e persiane per il modello 3).
+func _window_detail(seg: Node3D, ow: float, y0: float, y1: float, v: int) -> void:
+	var t := 0.05
+	var d := WALL_T + 0.04
+	var hh := y1 - y0
+	var cy := (y0 + y1) * 0.5
+	_piece(seg, Vector3(ow + t * 2, t, d), Vector3(0, y1 + t * 0.5, 0), _trim_mat)
+	_piece(seg, Vector3(ow + t * 2, t, d), Vector3(0, y0 - t * 0.5, 0), _trim_mat)
+	_piece(seg, Vector3(t, hh, d), Vector3(-(ow + t) * 0.5, cy, 0), _trim_mat)
+	_piece(seg, Vector3(t, hh, d), Vector3((ow + t) * 0.5, cy, 0), _trim_mat)
+	_piece(seg, Vector3(ow, hh, 0.03), Vector3(0, cy, 0), _glass_mat)
+	# traversi del telaio
+	_piece(seg, Vector3(0.03, hh, 0.05), Vector3(0, cy, 0), _trim_mat)
+	_piece(seg, Vector3(ow, 0.03, 0.05), Vector3(0, y0 + hh * (0.62 if v == 2 else 0.5), 0), _trim_mat)
+	if v == 1:
+		for k in [-1.0, 1.0]:
+			_piece(seg, Vector3(0.025, hh, 0.045), Vector3(k * ow * 0.25, cy, 0), _trim_mat)
+	# davanzale sporgente da entrambi i lati
+	_piece(seg, Vector3(ow + 0.14, 0.04, WALL_T + 0.16), Vector3(0, y0 - 0.06, 0), _trim_mat)
+	if v == 3:
+		# persiane aperte, appoggiate al muro ai lati della finestra (fuori e dentro)
+		for side in [-1.0, 1.0]:
+			for face in [-1.0, 1.0]:
+				var sh := Node3D.new()
+				seg.add_child(sh)
+				sh.position = Vector3(side * (ow * 0.5 + t + ow * 0.25 + 0.01), cy, face * (WALL_T * 0.5 + 0.02))
+				_piece(sh, Vector3(ow * 0.5, hh, 0.025), Vector3.ZERO, _shutter_mat)
+				for k in 7:
+					_piece(sh, Vector3(ow * 0.5 - 0.04, 0.012, 0.035), Vector3(0, -hh * 0.42 + k * hh * 0.14, 0), _door_mats[1])
+
+
+## Cornice e anta (o ante) della porta, con pannelli, vetri, maniglia e cerniere.
+func _door_detail(seg: Node3D, ow: float, v: int) -> void:
+	var t := 0.06
+	var d := WALL_T + 0.05
+	_piece(seg, Vector3(ow + t * 2, t, d), Vector3(0, 2.1 + t * 0.5, 0), _trim_mat if v != 3 else _door_mats[3])
+	_piece(seg, Vector3(t, 2.1, d), Vector3(-(ow + t) * 0.5, 1.05, 0), _trim_mat if v != 3 else _door_mats[3])
+	_piece(seg, Vector3(t, 2.1, d), Vector3((ow + t) * 0.5, 1.05, 0), _trim_mat if v != 3 else _door_mats[3])
+	if v == 2:
+		# doppia anta: due ante, una per lato, aperte
+		for side in [-1.0, 1.0]:
+			var hinge := Node3D.new()
+			hinge.position = Vector3(side * ow * 0.5, 0, 0)
+			hinge.rotation.y = deg_to_rad(100.0) * side * -1.0
+			seg.add_child(hinge)
+			var leaf := Node3D.new()
+			leaf.position = Vector3(-side * ow * 0.25, 0, 0)
+			hinge.add_child(leaf)
+			_leaf(leaf, ow * 0.5 - 0.01, 0, side)
+		return
+	var hinge := Node3D.new()
+	hinge.position = Vector3(-ow * 0.5, 0, 0.0)
+	hinge.rotation.y = deg_to_rad(-100.0)
+	seg.add_child(hinge)
+	var leaf := Node3D.new()
+	leaf.position = Vector3(ow * 0.5, 0, 0)
+	hinge.add_child(leaf)
+	_leaf(leaf, ow - 0.02, v, 1.0)
+
+
+func _leaf(n: Node3D, w: float, v: int, handle_side: float) -> void:
+	var mat: Material = _door_mats[clampi(v, 0, 3)]
+	var dark: Material = _door_mats[1] if v != 1 else _door_mats[0]
+	_piece(n, Vector3(w, 2.05, 0.045), Vector3(0, 1.03, 0), mat)
+	match v:
+		1:
+			# a vetri: tre riquadri di vetro in alto, pannello sotto
+			for k in 3:
+				_piece(n, Vector3(w - 0.16, 0.34, 0.05), Vector3(0, 1.35 + k * 0.24, 0), _glass_mat)
+			_piece(n, Vector3(w - 0.16, 0.5, 0.055), Vector3(0, 0.55, 0), dark)
+		3:
+			# rustica: assi verticali e ferri a Z
+			var k := -w * 0.5 + 0.06
+			while k < w * 0.5:
+				_piece(n, Vector3(0.008, 2.0, 0.055), Vector3(k, 1.03, 0), dark)
+				k += 0.12
+			for yy in [0.35, 1.7]:
+				_piece(n, Vector3(w - 0.06, 0.05, 0.06), Vector3(0, yy, 0), _metal_mat)
+		_:
+			# classica: quattro pannelli in rilievo
+			for px in [-1.0, 1.0]:
+				for py in [0.55, 1.45]:
+					_piece(n, Vector3(w * 0.36, 0.62, 0.055), Vector3(px * w * 0.22, py, 0), dark)
+	# maniglia (da entrambe le facce) e cerniere
+	_piece(n, Vector3(0.09, 0.025, 0.1), Vector3(handle_side * (w * 0.5 - 0.08), 1.0, 0), _metal_mat)
+	for yy in [0.3, 1.75]:
+		_piece(n, Vector3(0.03, 0.1, 0.06), Vector3(-handle_side * (w * 0.5 - 0.015), yy, 0), _metal_mat)
+
+
+## Pilastrini agli incroci: quattro quarti, ognuno colorato come il lato del muro
+## che dà su quel quadrante, così gli angoli sono pieni e pitturati.
+func _build_posts() -> void:
+	var verts := {}
+	for e in walls:
+		var a := Vector2i(e.x, e.y)
+		var b := Vector2i(e.x + 1, e.y) if e.z == 0 else Vector2i(e.x, e.y + 1)
+		verts[a] = true
+		verts[b] = true
+	var q := WALL_T * 0.5
+	for vtx in verts:
+		var att := {
+			"+x": walls.get(Vector3i(vtx.x, vtx.y, 0)), "-x": walls.get(Vector3i(vtx.x - 1, vtx.y, 0)),
+			"+z": walls.get(Vector3i(vtx.x, vtx.y, 1)), "-z": walls.get(Vector3i(vtx.x, vtx.y - 1, 1)),
+		}
+		var h := 0.0
+		for k in att:
+			if att[k] != null:
+				var ee: Vector3i = {"+x": Vector3i(vtx.x, vtx.y, 0), "-x": Vector3i(vtx.x - 1, vtx.y, 0), "+z": Vector3i(vtx.x, vtx.y, 1), "-z": Vector3i(vtx.x, vtx.y - 1, 1)}[k]
+				h = maxf(h, wall_height(ee))
+		var post := Node3D.new()
+		post.position = Vector3(vtx.x, 0, vtx.y)
+		_walls_root.add_child(post)
+		for sx in [-1, 1]:
+			for sz in [-1, 1]:
+				var col := _quadrant_color(att, sx, sz)
+				var pos := Vector3(sx * q * 0.5, 0, sz * q * 0.5)
+				_piece(post, Vector3(q, h, q), pos + Vector3(0, h * 0.5, 0), _wall_mat(col))
+				if h < WALL_H - 0.01:
+					var full := MeshInstance3D.new()
+					var bm := BoxMesh.new()
+					bm.size = Vector3(q, WALL_H, q)
+					full.mesh = bm
+					full.material_override = _wall_mat(col)
+					full.position = pos + Vector3(0, WALL_H * 0.5, 0)
+					full.layers = MirrorView.REFLECTION_LAYER
+					full.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					post.add_child(full)
+		if h < WALL_H - 0.01:
+			for c in post.get_children():
+				if c is MeshInstance3D and c.layers != MirrorView.REFLECTION_LAYER:
+					c.layers = MirrorView.CUT_LAYER
+
+
+## Colore del quadrante (sx, sz) di un vertice: il lato del muro che ci affaccia.
+## Muri lungo x: colore = lato -z, colore2 = lato +z. Muri lungo z: colore = lato -x.
+func _quadrant_color(att: Dictionary, sx: int, sz: int) -> int:
+	var along_x = att["+x"] if sx > 0 else att["-x"]
+	if along_x != null:
+		return int(along_x.color) if sz < 0 else int(along_x.get("color2", along_x.color))
+	var along_z = att["+z"] if sz > 0 else att["-z"]
+	if along_z != null:
+		return int(along_z.color) if sx < 0 else int(along_z.get("color2", along_z.color))
+	for k in ["+x", "-x"]:
+		if att[k] != null:
+			return int(att[k].color) if sz < 0 else int(att[k].get("color2", att[k].color))
+	for k in ["+z", "-z"]:
+		if att[k] != null:
+			return int(att[k].color) if sx < 0 else int(att[k].get("color2", att[k].color))
+	return 0
 
 
 ## Pezzo di muro a due facce: metà spessore per lato, ognuna col suo colore.
@@ -1053,7 +1453,7 @@ func _piece(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 func serialize() -> Dictionary:
 	var w: Array = []
 	for e in walls:
-		w.append([e.x, e.y, e.z, walls[e].type, walls[e].color, walls[e].get("color2", walls[e].color)])
+		w.append([e.x, e.y, e.z, walls[e].type, walls[e].color, walls[e].get("color2", walls[e].color), int(walls[e].get("variant", 0))])
 	var fl: Array = []
 	for c in floors:
 		fl.append([c.x, c.y, floors[c]])
@@ -1066,10 +1466,15 @@ func serialize() -> Dictionary:
 	var pl: Array = []
 	for n in plates:
 		pl.append([n.position.x, n.position.y, n.position.z])
-	return {"walls": w, "floors": fl, "furniture": fu, "puddles": pu, "plates": pl}
+	var bk: Array = []
+	for n in books:
+		if is_instance_valid(n):
+			bk.append([n.position.x, n.position.z, str(n.get_meta("owner", ""))])
+	return {"walls": w, "floors": fl, "furniture": fu, "puddles": pu, "plates": pl, "books": bk}
 
 
 func clear_all() -> void:
+	holes.clear()
 	for f in furniture.duplicate():
 		f.queue_free()
 	furniture.clear()
@@ -1083,6 +1488,10 @@ func clear_all() -> void:
 	for n in papers:
 		n.queue_free()
 	papers.clear()
+	for n in books:
+		if is_instance_valid(n):
+			n.queue_free()
+	books.clear()
 	walls.clear()
 	floors.clear()
 	_rebuild_walls()
@@ -1093,7 +1502,7 @@ func clear_all() -> void:
 func deserialize(d: Dictionary) -> void:
 	clear_all()
 	for w in d.get("walls", []):
-		walls[Vector3i(int(w[0]), int(w[1]), int(w[2]))] = {"type": str(w[3]), "color": int(w[4]), "color2": int(w[5]) if w.size() > 5 else int(w[4])}
+		walls[Vector3i(int(w[0]), int(w[1]), int(w[2]))] = {"type": str(w[3]), "color": int(w[4]), "color2": int(w[5]) if w.size() > 5 else int(w[4]), "variant": int(w[6]) if w.size() > 6 else 0}
 	for fl in d.get("floors", []):
 		floors[Vector2i(int(fl[0]), int(fl[1]))] = int(fl[2])
 	_rebuild_walls()
@@ -1112,6 +1521,8 @@ func deserialize(d: Dictionary) -> void:
 		add_puddle(Vector2i(int(p[0]), int(p[1])))
 	for p in d.get("plates", []):
 		add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])))
+	for b in d.get("books", []):
+		add_book(Vector3(float(b[0]), 0, float(b[1])), str(b[2]))
 	ensure_mailbox()
 	ensure_dumpster()
 	_mark_changed()

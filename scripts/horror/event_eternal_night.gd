@@ -65,11 +65,11 @@ func tick(dm: float) -> void:
 			if s.dead:
 				continue
 			var d := f.dist_to(s)
-			if d < KILL_DIST and not lot.is_lit(s.cell):
+			if d < KILL_DIST and not s.lot.is_lit(s.cell):
 				_touch(f, s)
 			elif d < SCARE_DIST and watched:
 				s.scare(f.global_position, 0.8, "shadow")
-			if d < SCARE_DIST + 2.0 and not lot.is_lit(s.cell):
+			if d < SCARE_DIST + 2.0 and not s.lot.is_lit(s.cell):
 				s.lose_sanity(0.25 * dm, "è impazzito nel buio, circondato dalle figure.")
 
 

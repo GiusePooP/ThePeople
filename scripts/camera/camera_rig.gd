@@ -11,6 +11,7 @@ var target := Vector3(11, 0, 8)
 var yaw := deg_to_rad(35.0)
 var elev := deg_to_rad(48.0)
 var dist := 17.0
+var floor_y := 0.0      # altezza del piano che si sta guardando
 
 var _yaw_t := yaw
 var _elev_t := elev
@@ -77,6 +78,7 @@ func _process(delta: float) -> void:
 		var right := Vector3(cos(_yaw_t), 0, -sin(_yaw_t))
 		_target_t += (right * mv.x - fwd * mv.y) * delta * (6.0 + _dist_t * 0.6)
 		_target_t = _target_t.clamp(BOUNDS_MIN, BOUNDS_MAX)
+		_target_t.y = floor_y
 	var k := 1.0 - exp(-10.0 * delta)
 	yaw = lerp_angle(yaw, _yaw_t, k)
 	elev = lerpf(elev, _elev_t, k)
@@ -124,6 +126,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var right := Vector3(cos(_yaw_t), 0, -sin(_yaw_t))
 			_target_t += (-right * mm.relative.x + fwd * mm.relative.y) * 0.002 * _dist_t
 			_target_t = _target_t.clamp(BOUNDS_MIN, BOUNDS_MAX)
+			_target_t.y = floor_y
 		else:
 			_yaw_t -= mm.relative.x * 0.006
 			_elev_t = clampf(_elev_t + mm.relative.y * 0.004, deg_to_rad(18.0), deg_to_rad(80.0))
@@ -135,6 +138,13 @@ func _zoom(f: float) -> void:
 
 func focus_on(p: Vector3) -> void:
 	_target_t = Vector3(p.x, 0, p.z).clamp(BOUNDS_MIN, BOUNDS_MAX)
+	_target_t.y = floor_y
+
+
+## Cambio di piano: la telecamera sale o scende con la vista.
+func set_floor(y: float) -> void:
+	floor_y = y
+	_target_t.y = y
 
 
 func _text_focus() -> bool:
@@ -146,7 +156,7 @@ func _text_focus() -> bool:
 func ground_point(screen: Vector2) -> Variant:
 	var o := cam.project_ray_origin(screen)
 	var d := cam.project_ray_normal(screen)
-	return Plane(Vector3.UP, 0.0).intersects_ray(o, d)
+	return Plane(Vector3.UP, floor_y).intersects_ray(o, d)
 
 
 ## Primo oggetto fisico colpito dal raggio sotto il mouse (maschera di layer).

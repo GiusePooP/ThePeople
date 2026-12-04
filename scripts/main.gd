@@ -28,6 +28,7 @@ var inquietudini: Inquietudini
 var meteo: Meteo
 var newspaper: NewspaperUi
 var _picker: SlotPicker
+var piani: Piani
 
 
 func _ready() -> void:
@@ -39,6 +40,11 @@ func _ready() -> void:
 	lot = Lot.new()
 	lot.name = "Lotto"
 	add_child(lot)
+	piani = Piani.new()
+	piani.name = "Piani"
+	add_child(piani)
+	piani.setup(lot)
+	Game.piani = piani
 	car = CarPool.new()
 	car.name = "Pulmino"
 	add_child(car)
@@ -110,8 +116,11 @@ func _ready() -> void:
 	hud.speed_requested.connect(Game.user_speed)
 	Game.sim_died.connect(hud.show_death)
 	hud.walls_cycle.connect(_cycle_walls)
+	hud.floor_step.connect(func(d): piani.step_view(d))
+	piani.view_changed.connect(_on_view_changed)
 	hud.save_requested.connect(save_game)
 	hud.load_requested.connect(load_game)
+	hud.load_pick_requested.connect(func(): pick_slot("load", func(slot): load_game(slot)))
 	hud.new_requested.connect(func(): open_create_family(true))
 	hud.title_requested.connect(show_title)
 	hud.ps1_toggled.connect(_set_ps1)
@@ -134,7 +143,9 @@ func _ready() -> void:
 	Game.newspaper_read.connect(func(s): newspaper.open_for(s, director))
 	Game.selected_sim_changed.connect(func(s):
 		if s and s.visible:
-			camera.focus_on(s.position))
+			if Game.mode == "live" and s.lot and piani.view != s.lot.level:
+				piani.set_view(s.lot.level)
+			camera.focus_on(s.global_position))
 
 	var thumbs := Thumbnails.new()
 	add_child(thumbs)
@@ -266,6 +277,7 @@ func new_game(family: Array = []) -> void:
 	quartiere.reset()
 	hud.hide_game_over()
 	Game.init_neighbors()
+	piani.clear()
 	if Game.start_kind == "vuoto":
 		# lotto vuoto: solo la cassetta della posta, e più soldi per costruire
 		lot.clear_all()
@@ -296,7 +308,7 @@ func new_game(family: Array = []) -> void:
 func save_game(slot: int = -1) -> void:
 	var data := {
 		"money": Game.money, "minutes": Game.minutes, "free_will": Game.free_will,
-		"lot": lot.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
+		"lot": lot.serialize(), "piani": piani.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
 		"selected": Game.sims.find(Game.selected_sim),
 		"horror": director.serialize(),
 		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true), "neighbors": Game.neighbors.duplicate(true),
@@ -339,6 +351,7 @@ func load_game(slot: int = -1) -> void:
 		Game.init_neighbors()
 	Game.money_changed.emit(Game.money)
 	lot.deserialize(d.get("lot", {}))
+	piani.deserialize(d.get("piani", {}))
 	for sd in d.get("sims", []):
 		var s := _spawn_sim(str(sd.name), Sim.decode_look(sd.get("look", {})), Lot.STOP_CELL)
 		s.apply_saved(sd)
@@ -365,7 +378,7 @@ func load_game(slot: int = -1) -> void:
 func _spawn_sim(n: String, look: Dictionary, c: Vector2i) -> Sim:
 	var s := Sim.new()
 	s.name = n
-	add_child(s)
+	lot.add_child(s)   # i Sim stanno nel loro piano (al piano terra, il lotto)
 	s.setup(n, look, lot, c)
 	Game.sims.append(s)
 	return s
@@ -412,12 +425,12 @@ func _process(delta: float) -> void:
 	var dm := Game.game_delta(delta)
 	if dm > 0.0:
 		_simulate(dm)
-	if Game.mode == "buy" or (Game.mode == "build" and modes.build.tool == "plant"):
+	if Game.mode == "buy" or (Game.mode == "build" and modes.build.tool in ["plant", "stairs"]):
 		modes.buy.process_hold(delta)
 	_update_daylight()
 	_update_hover(delta)
 	var cd := camera.cam.global_position - camera.target
-	lot.update_cutaway(Vector2(cd.x, cd.z))
+	piani.active_lot().update_cutaway(Vector2(cd.x, cd.z))
 	_hud_timer -= delta
 	if _hud_timer <= 0.0:
 		_hud_timer = 0.12
@@ -505,6 +518,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Game.set_mode("build")
 	elif event.is_action_pressed("toggle_walls"):
 		_cycle_walls()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		piani.step_view(1 if event.keycode == KEY_PAGEUP else -1)
 	elif event.is_action_pressed("quick_save"):
 		if Game.current_slot > 0:
 			save_game(Game.current_slot)
@@ -552,12 +567,26 @@ const WALL_MODES := ["cut", "up", "down"]
 
 
 func _cycle_walls() -> void:
-	_set_walls(WALL_MODES[(WALL_MODES.find(lot.wall_mode) + 1) % WALL_MODES.size()])
+	_set_walls(WALL_MODES[(WALL_MODES.find(piani.wall_mode) + 1) % WALL_MODES.size()])
 
 
 func _set_walls(m: String) -> void:
-	lot.set_wall_mode(m)
+	piani.wall_mode = m
+	piani.active_lot().set_wall_mode(m)
 	hud.set_walls_button(m)
+
+
+## Cambio del piano guardato: telecamera, modalità e interfaccia seguono.
+func _on_view_changed(v: int) -> void:
+	var act := piani.active_lot()
+	camera.set_floor(mini(v, Piani.MAX_LEVEL) * Lot.LEVEL_H)
+	if modes.has("buy"):
+		modes.buy.cancel()
+		modes.buy.lot = act
+		modes.live.lot = act
+		modes.build.set_lot(act)
+		history.lot = act
+	hud.set_floor_label(piani.view_label(), v)
 
 
 func _on_hour(day: int, hour: int) -> void:

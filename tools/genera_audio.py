@@ -775,7 +775,9 @@ def mode_music(name, bpm, chords, scale_top, swing=0.58, seed_shift=0):
     pos = pos / pos[-1] * (nl - 1) / sr
     out = np.interp(pos * sr, np.arange(nl), out)
     out += lowpass(rng.standard_normal(nl), 5000, sr) * 0.004
-    out = lowpass(out, 10000, sr)
+    # filtro "circolare" (tre copie, si tiene quella in mezzo): così la fine si
+    # raccorda all'inizio senza scatti quando il brano riparte
+    out = lowpass(np.concatenate([out, out, out]), 10000, sr)[nl:2 * nl]
     out /= np.max(np.abs(out)) + 1e-9
     out *= 0.75
     d = os.path.join(OUT, "musica")

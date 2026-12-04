@@ -14,7 +14,7 @@ func _init(l: Lot) -> void:
 
 
 func snapshot() -> Dictionary:
-	return {"lot": lot.serialize(), "money": Game.money}
+	return {"lot": lot.serialize(), "money": Game.money, "target": lot}
 
 
 func push(snap: Dictionary) -> void:
@@ -32,12 +32,15 @@ func undo() -> bool:
 		Game.notify("Niente da annullare.")
 		return false
 	var snap: Dictionary = _stack.pop_back()
-	lot.deserialize(snap.lot)
+	var target: Lot = snap.get("target", lot)
+	if not is_instance_valid(target):
+		target = lot
+	target.deserialize(snap.lot)
 	Game.money = int(snap.money)
 	Game.money_changed.emit(Game.money)
 	# i Sim che stavano usando oggetti ricreati smettono di farlo
 	for s in Game.sims:
-		if s.current and s.current.furniture != null and not lot.furniture.has(s.current.furniture):
+		if s.current and s.current.furniture != null and (not is_instance_valid(s.current.furniture) or s.current.furniture.is_queued_for_deletion()):
 			s.interrupt()
 	return true
 

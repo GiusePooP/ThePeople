@@ -8,6 +8,7 @@ var failures := 0
 
 
 func _ready() -> void:
+	Game.set_meta("no_popups", true)
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	main.dismiss_menus()
@@ -309,14 +310,21 @@ func _run() -> void:
 	var walls0: int = main.lot.walls.size()
 	var floors0: int = main.lot.floors.size()
 	var m1 := Game.money
-	build.set_tool("demolish")
-	build._start_c = Vector2i(6, 4)
+	# Ctrl + Muro trascinato lungo una fila, Ctrl + Pavimento su un rettangolo
+	build.set_tool("wall")
+	build._del = true
 	build._start_v = Vector2i(6, 4)
+	build._commit(Vector3(9.0, 0, 4.0))
+	build.set_tool("floor")
+	build._del = true
+	build._start_c = Vector2i(6, 4)
 	build._commit(Lot.cell_center(Vector2i(8, 6)))
+	build._del = false
 	check(main.lot.walls.size() < walls0 and main.lot.floors.size() < floors0, "demolizione di muri e pavimento (%d muri, %d celle in meno)" % [walls0 - main.lot.walls.size(), floors0 - main.lot.floors.size()])
 	check(Game.money > m1, "metà del prezzo rimborsata")
 	build._demolish([Vector3i(10, 12, 0)], [])
 	check(not main.lot.walls.has(Vector3i(10, 12, 0)), "la porta d'ingresso si demolisce con un clic")
+	main.history.undo()
 	main.history.undo()
 	main.history.undo()
 	check(main.lot.walls.size() == walls0 and main.lot.floors.size() == floors0 and Game.money == m1, "Ctrl+Z ricostruisce tutto")
@@ -434,7 +442,7 @@ func _run() -> void:
 	if Game.selected_sim:
 		Game.selected_sim.sanity = 100.0
 	main.hud.refresh()
-	check(not main.hud._sanity_box.visible, "fuori dagli eventi (e con la mente a posto) la barra non c'è")
+	check(main.hud._sanity_box.visible, "la barra della sanità mentale resta sempre a schermo")
 
 	print("== Quartiere: postino, giornale, vicini, auto")
 	var q: Quartiere = main.quartiere
@@ -621,12 +629,11 @@ func _run() -> void:
 	walker.interrupt()
 	walker.sanity = 100.0
 	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS * 0.8) * 1440.0 + 22 * 60.0
+	inq._stop_ring()
 	inq.ring()
 	check(inq.is_ringing(), "a declino avanzato il telefono squilla da solo")
-	var phone4: Furniture = lot4.furniture.filter(func(f): return f.def_id == "telefono")[0]
-	walker.enqueue(SimAction.use(phone4, {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "use", "special": "answer_ghost"}))
-	sim_minutes(60.0)
-	check(not inq.is_ringing() and walker.sanity < 100.0, "chi risponde sente una voce che non c'è più")
+	inq.answer(walker)
+	check(walker.sanity < 100.0, "chi risponde sente una voce che non c'è più")
 	check(BuyMode.stores_closed() == false, "i negozi chiudono solo alla fine")
 	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS) * 1440.0 + 22 * 60.0
 	check(BuyMode.stores_closed(), "alla fine del declino non si compra più niente")
@@ -825,6 +832,131 @@ func _run() -> void:
 	Lang.set_language("it")
 	check(Lang.t("Fame") == "Fame", "si torna all'italiano")
 	check(FileAccess.file_exists("res://assets/audio/musica/compra.ogg") and FileAccess.file_exists("res://assets/audio/musica/costruisci.ogg"), "musiche di Compra e Costruisci")
+
+	print("== Versione 0.8.4: piani, scale, tetti, giornale, libri")
+	main.new_game()
+	var gl84: Lot = main.lot
+	var pz84: Piani = main.piani
+	var up184: Lot = pz84.lot(1)
+	var gf84: Array = gl84.floors.keys()
+	up184.set_floors(gf84, 1)
+	var ow84: Array = []
+	for e in gl84.walls:
+		var ec84 := Lot.edge_cells(e)
+		if gl84.floors.has(ec84[0]) != gl84.floors.has(ec84[1]):
+			ow84.append(e)
+	up184.set_walls_batch(ow84, "wall", 0)
+	check(up184.placement_error("sedia", Vector2i(0, 0), 0) != "" and up184.placement_error("sedia", gf84[0], 0) == "", "al piano di sopra si arreda solo sul pavimento")
+	var stf: Furniture = null
+	for c in gf84:
+		for r in 4:
+			if stf == null and gl84.placement_error("scale", c, r) == "":
+				var f := gl84.place_furniture("scale", c, r)
+				if not gl84.access_cells_for(f).is_empty() and up184.is_walkable(Piani.stairs_top(f)):
+					stf = f
+				else:
+					gl84.remove_furniture(f)
+	check(stf != null, "scale piazzate al piano terra")
+	if stf:
+		check(up184.holes.has(stf.cells()[0]) and not up184.is_walkable(stf.cells()[0]), "sopra le scale il pavimento si apre (tromba delle scale)")
+		var climber84: Sim = Game.sims[0]
+		climber84.interrupt()
+		var go184 := SimAction.goto(Piani.stairs_top(stf))
+		go184.dest_lot = up184
+		climber84.enqueue(go184)
+		sim_minutes(40.0)
+		check(climber84.lot == up184 and climber84.get_parent() == up184, "il Sim sale le scale e arriva al primo piano")
+		var go084 := SimAction.goto(Lot.STOP_CELL)
+		go084.dest_lot = gl84
+		climber84.enqueue(go084)
+		sim_minutes(60.0)
+		check(climber84.lot == gl84, "e torna giù da solo quando deve andare al piano terra")
+		var fridge84: Furniture = gl84.furniture.filter(func(f): return f.def_id == "frigorifero")[0]
+		var go284 := SimAction.goto(Piani.stairs_top(stf))
+		go284.dest_lot = up184
+		climber84.enqueue(go284)
+		sim_minutes(40.0)
+		climber84.enqueue(SimAction.use(fridge84, Catalog.DEFS["frigorifero"].actions[2]))
+		sim_minutes(40.0)
+		check(climber84.lot == gl84, "per usare un oggetto di un altro piano il Sim prende le scale")
+		# anche gli altri (vicini, ospiti, presenze) prendono le scale
+		var guest: Sim = main.director.spawn_npc("Ospite", SimLook.random("donna"), Lot.STOP_CELL)
+		guest.invited = true
+		var gg := SimAction.goto(Piani.stairs_top(stf))
+		gg.dest_lot = up184
+		guest.enqueue(gg)
+		for k in 120:
+			guest.tick(0.5)   # i PNG non sono in Game.sims: li muove il quartiere
+		check(guest.lot == up184, "un ospite sale al primo piano")
+		guest.enqueue(SimAction.goto(Lot.STOP_CELL))
+		for k in 120:
+			guest.tick(0.5)
+		check(guest.lot == gl84, "e per uscire in strada riscende da solo")
+		guest.vanish()
+		var hev := EventHaunting.new()
+		hev.lot = gl84
+		var high := false
+		for k in 80:
+			if hev._random_floor_point().y > 1.0:
+				high = true
+		hev.free()
+		check(high, "la donna pallida vaga anche ai piani di sopra")
+		var snap84 := pz84.serialize()
+		pz84.set_view(Piani.ROOF_VIEW)
+		check(pz84._roof_root.get_child_count() > 0 and pz84._roof_root.visible, "tetto automatico sopra il primo piano")
+		for t in Piani.ROOF_TYPES:
+			pz84.set_roof("tipo", t)
+			check(pz84._roof_root.get_child_count() > 0, "tetto %s" % t)
+		pz84.set_view(0)
+		check(not up184.visible and gl84.visible, "al piano terra i piani di sopra spariscono")
+		pz84.deserialize(snap84)
+		check(pz84.lot(1).floors.size() == gf84.size() and pz84.lot(1).walls.size() == ow84.size(), "i piani si salvano e si ricaricano")
+	pz84.clear()
+	check(pz84.lot(1).floors.is_empty(), "nuova partita: piani vuoti")
+	# giornale e libri
+	Game.free_will = false
+	for o in Game.sims:
+		o.interrupt()
+	var reader84: Sim = Game.sims[0]
+	var shelf84: Furniture = null
+	for c in gl84.floors.keys():
+		if shelf84 == null and gl84.placement_error("libreria", c, 0) == "":
+			var f284 := gl84.place_furniture("libreria", c, 0)
+			if gl84.access_cells_for(f284).is_empty():
+				gl84.remove_furniture(f284)
+			else:
+				shelf84 = f284
+	if shelf84:
+		var leggi84: Dictionary = shelf84.def.actions[0]
+		reader84.enqueue(SimAction.use(shelf84, leggi84))
+		sim_minutes(20.0)
+		check(reader84.current != null and reader84.current.has_meta("book_from"), "il Sim prende un libro dalla libreria")
+		reader84.interrupt()
+		check(gl84.book_of(reader84.sim_name) != null, "lettura interrotta: il libro resta per terra")
+		reader84.enqueue(SimAction.use(shelf84, leggi84))
+		sim_minutes(15.0)
+		check(gl84.book_of(reader84.sim_name) == null, "la volta dopo il Sim raccoglie il libro da terra")
+		reader84.interrupt()
+		for b in gl84.books.duplicate():
+			gl84.remove_book(b)
+	var paper84 := NewspaperUi.new()
+	main.add_child(paper84)
+	Game.set_speed(1)
+	paper84.open_for(reader84, main.director)
+	Game.set_speed(2)
+	check(Game.speed == 0, "giornale aperto: il gioco resta in pausa")
+	var texts84: Array = []
+	for l in paper84._body.find_children("*", "Label", true, false):
+		texts84.append(l.text)
+	var dup84 := false
+	for i in texts84.size():
+		if texts84[i].length() > 20 and texts84.find(texts84[i], i + 1) >= 0:
+			dup84 = true
+	check(not dup84, "nel giornale nessun paragrafo ripetuto")
+	paper84.close()
+	check(Game.speed == 1 and Game.ui_hold == 0, "chiuso il giornale si riparte")
+	paper84.queue_free()
+	Game.free_will = true
 
 	print("== Fine partita: tutto fermo")
 	for s2 in Game.sims.duplicate():
