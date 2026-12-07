@@ -85,7 +85,7 @@ func _timbre_buses() -> void:
 func _process(delta: float) -> void:
 	if not _mode_track or not _music.playing:
 		return
-	var k := 1.0 - Game.society()
+	var k := Game.distortion()
 	if k <= 0.0:
 		_music.pitch_scale = 1.0
 		return

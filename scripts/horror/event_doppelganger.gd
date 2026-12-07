@@ -152,7 +152,7 @@ func tick(dm: float) -> void:
 		if phase == "outside":
 			# di rado, con la mente fragile, la mattina lo si trova già in casa
 			var v := _victim()
-			if v and v.sanity < 40.0 and randf() < 0.15 and not _sneaked:
+			if v and fase >= 3 and (v.sanity < 40.0 or fase >= 4) and randf() < 0.15 + 0.1 * (fase - 3) and not _sneaked:
 				_sneaked = true
 				fake.change_lot(lot, door[1])
 				fake.invited = true
@@ -220,6 +220,11 @@ func _pester(angry: bool) -> void:
 		return
 	var v := _victim()
 	var r := randf()
+	# al culmine non gli basta più imitarlo: vuole il suo posto
+	if fase >= 5 and v != null and v.sim_name == copied and randf() < 0.06:
+		director.scare_player()
+		v.die("è stato trovato nell'armadio. L'altro dormiva nel suo letto.")
+		return
 	if r < 0.4:
 		_make_mess(angry)
 	elif v != null:
@@ -297,6 +302,7 @@ func try_kill(by: Sim) -> void:
 		Game.notify("%s affronta %s. È una lotta lunga e orribile. Alla fine, sul pavimento, resta solo una pelle vuota." % [by.sim_name, other()])
 		fake.vanish()
 		over = true
+		director.resolve("doppelganger")
 		return
 	angry_until = Game.minutes + ANGRY_FOR
 	_next_pester = Game.minutes + 2.0

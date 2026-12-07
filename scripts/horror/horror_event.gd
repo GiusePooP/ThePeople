@@ -10,6 +10,7 @@ var lot: Lot
 var camera: CameraRig
 var ends_at: float = 0.0
 var over: bool = false
+var fase: int = 4            # fase della maledizione quando è iniziato l'episodio (2..5)
 
 
 func setup(d, l: Lot, c: CameraRig) -> void:

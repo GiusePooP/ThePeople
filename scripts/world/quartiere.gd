@@ -4,16 +4,15 @@ extends Node3D
 ## bollette, il ragazzo dei giornali nei giorni feriali, i vicini che passano a
 ## salutare e le macchine sulla strada.
 ##
-## Col passare dei giorni il mondo fuori crolla (Game.society() scende da 1 a 0):
-## sirene, allarmi, incidenti e urla in lontananza sempre più spessi, per qualche
-## giorno passano convogli militari, le macchine sfrecciano sempre più veloci e
+## Quando un evento globale avanza (alieni, notte eterna), il mondo fuori crolla
+## (Game.society() scende da 1 a 0): sirene, allarmi, incidenti e urla in
+## lontananza sempre più spessi, nelle fasi d'assedio passano convogli militari, le macchine sfrecciano sempre più veloci e
 ## sempre più rare, i vicini rispondono sempre meno al telefono... poi più nessuno.
 
 const ROAD_Z := Lot.SIZE.y + 3.0
 const LANES := [Lot.SIZE.y + 2.4, Lot.SIZE.y + 4.6]
 const FAR_SOUNDS := ["sirena_lontana", "allarme_lontano", "incidente_lontano", "urla_lontane", "sirena_lontana"]
-const CONVOY_FROM := Game.DECLINE_START + 3     # i convogli passano per qualche giorno...
-const CONVOY_TO := Game.DECLINE_START + 9        # ...poi mai più
+const CONVOY_SOC := Vector2(0.3, 0.86)         # i convogli passano solo a mondo in crisi (non ancora finito)
 const BILL_DAYS_LATE := 5
 
 var lot: Lot
@@ -565,8 +564,7 @@ func _process(delta: float) -> void:
 		var k := 1.0 - soc
 		_next_far = _rt + randf_range(25.0, 60.0) / (0.35 + k)
 		Audio.sfx(FAR_SOUNDS.pick_random(), -26.0 + k * 8.0, randf_range(0.9, 1.08))
-	var day := Game.day()
-	if day >= CONVOY_FROM and day < CONVOY_TO and _rt >= _next_convoy:
+	if soc > CONVOY_SOC.x and soc < CONVOY_SOC.y and _rt >= _next_convoy:
 		_next_convoy = _rt + randf_range(80.0, 200.0)
 		if randf() < 0.6:
 			_spawn_convoy()
@@ -627,7 +625,8 @@ func _spawn_convoy() -> void:
 		v.position = Vector3((-40.0 - gap) if left else (Lot.SIZE.x + 40.0 + gap), 0, LANES[1] if left else LANES[0])
 		v.rotation.y = 0.0 if left else PI
 		_cars.append({"node": v, "speed": spd})
-	if Game.day() == CONVOY_FROM:
+	if not Game.has_meta("convoy_seen"):
+		Game.set_meta("convoy_seen", true)
 		Game.notify("Sulla strada passa un convoglio militare. Nessuno sa dove sia diretto.")
 
 

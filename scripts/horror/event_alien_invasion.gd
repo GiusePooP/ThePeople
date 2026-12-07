@@ -67,7 +67,7 @@ func tick(dm: float) -> void:
 		return
 	var elapsed := Game.minutes - _start
 	if _phase == "sky":
-		if elapsed >= SKY_PHASE:
+		if elapsed >= SKY_PHASE and fase >= 3:   # nelle prime fasi passa soltanto, basso, e se ne va
 			_phase = "descend"
 			ufo.position = Vector3(house_center().x - 22.0, PASS_HEIGHT + 4.0, house_center().y - 10.0)
 			var hc := house_center()
@@ -153,7 +153,7 @@ func _land() -> void:
 func _drop_aliens() -> void:
 	director.sting()
 	Game.notify("L'astronave è sopra la casa. Qualcosa è sceso nel giardino.")
-	for i in 3:
+	for i in [0, 0, 0, 2, 3, 5][fase]:
 		var c = random_cell(func(c: Vector2i) -> bool: return lot.is_walkable(c) and not lot.is_indoor(c) and Vector2(c).distance_to(house_center()) < 9.0)
 		if c == null:
 			continue
@@ -197,7 +197,7 @@ func _tick_ufo(dm: float) -> void:
 	# sceglie un bersaglio: prima i paralizzati, poi chi è in giardino
 	if _target == null or not is_instance_valid(_target) or _target.dead or not _target.visible:
 		_target = null
-		if Game.minutes >= _ufo_cool:
+		if Game.minutes >= _ufo_cool and fase >= 4:   # il raggio solo dall'assedio in poi
 			_target = nearest_sim(ufo.position, func(s): return s.is_stunned())
 			if _target == null:
 				_target = nearest_sim(ufo.position, func(s): return s.lot == lot and not lot.is_indoor(s.cell))

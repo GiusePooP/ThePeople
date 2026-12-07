@@ -15,15 +15,18 @@ const EVENT_ALIASES := {
 	"fantasma": "haunting", "infestata": "haunting", "haunting": "haunting",
 	"sosia": "doppelganger", "doppelganger": "doppelganger",
 	"mezzanotte": "mezzanotte", "orologio": "mezzanotte",
+	"hacker": "hacker", "sicari": "hacker",
 }
 
 const HELP := [
 	["aiuto", "questo elenco"],
 	["soldi <n>", "aggiunge (o toglie, se negativo) simoleon"],
-	["evento <notte|alieni|fantasma|sosia>", "fa partire subito un evento maggiore"],
-	["fine_evento", "chiude l'evento in corso"],
+	["evento <notte|alieni|fantasma|sosia|mezzanotte|sicari>", "fa partire subito un episodio"],
+	["fine_evento", "chiude l'episodio in corso"],
 	["stranezza", "provoca una piccola stranezza"],
-	["tensione <0-100>", "imposta la tensione del regista"],
+	["maledizioni", "le maledizioni e la loro fase"],
+	["fase <evento> <0-5>", "porta una maledizione a quella fase"],
+	["risolvi <evento>", "risolve una maledizione"],
 	["ora <hh[:mm]>", "porta l'orologio a quell'ora (oggi o domani)"],
 	["velocita <0-3>", "cambia la velocità del gioco"],
 	["bisogni <0-100> [nome]", "imposta tutti i bisogni (di tutti o di un Sim)"],
@@ -157,10 +160,26 @@ func run(text: String) -> String:
 		"stranezza":
 			d.minor_event()
 			return "Fatto."
-		"tensione":
-			if args.size() > 0:
-				d.dread = clampf(float(args[0]), 0.0, 200.0)
-			return "Tensione: %.0f" % d.dread
+		"maledizioni", "tensione":
+			var out: Array = []
+			for k in Maledizioni.ARCS:
+				out.append("%s: fase %d (%.0f)%s" % [Lang.t(Maledizioni.ARCS[k].nome), d.mal.phase(k), d.mal.level(k), " [ferma]" if d.mal.frozen(k) else ""])
+			return "\n".join(out)
+		"fase":
+			if args.size() < 2:
+				return "Uso: fase <evento> <0-5>"
+			var fid: String = EVENT_ALIASES.get(args[0].to_lower(), "")
+			if fid == "":
+				return "Evento sconosciuto: %s" % args[0]
+			d.mal.set_phase(fid, int(args[1]))
+			d._sync_phases()
+			return "%s: fase %d" % [Lang.t(Maledizioni.ARCS[fid].nome), d.mal.phase(fid)]
+		"risolvi":
+			var rid: String = EVENT_ALIASES.get(args[0].to_lower(), "") if not args.is_empty() else ""
+			if rid == "":
+				return "Quale? notte, alieni, fantasma, sosia, mezzanotte, hacker"
+			d.resolve(rid, "")
+			return "Risolto: %s" % Lang.t(Maledizioni.ARCS[rid].nome)
 		"ora":
 			if args.is_empty():
 				return Game.clock_text()

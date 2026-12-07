@@ -1020,7 +1020,10 @@ func _do(dm: float) -> void:
 		lose_sanity(0.06 * dm, "è impazzito parlando per ore con il proprio riflesso.")
 		if dead:
 			return
-		if sanity < 55.0 and mirror_talk >= 40.0 and Game.director and Game.director.active == null:
+		if Game.director:
+			Game.director.provoke_quiet("doppelganger", 5.0 / 60.0 * dm)   # il riflesso impara la voce
+		if mirror_talk >= 40.0 and Game.director and Game.director.active == null and Game.director.phase("doppelganger") >= 3 \
+				and Game.director.episode_ready("doppelganger"):
 			mirror_talk = 0.0
 			Game.director.skinwalker_from_mirror(self, a.furniture)
 			_end()
@@ -1059,33 +1062,19 @@ const DEEP_FINDS := [
 ]
 
 
-## Deep web: più si resta collegati di seguito, più cresce il rischio di essere derubati.
-## Ogni furto è circa il doppio del precedente (e una parte di quello che hai), ma un
-## singolo furto non porta mai sotto zero.
+## Deep web: ogni mezz'ora collegati qualcuno, dall'altra parte, si accorge di te
+## (la maledizione dell'hacker sale; i furti li fa lui, vedi Hacker).
 func _deepweb_tick(a: SimAction, dm: float) -> void:
 	a.dur = maxf(a.dur, a.elapsed + 30.0)
 	var before := int((a.elapsed - dm) / 30.0)
 	var now := int(a.elapsed / 30.0)
 	if now == before:
 		return
-	var hours := a.elapsed / 60.0
 	if Game.director:
 		Game.director.on_special(self, str(a.adef.get("special", "")))   # restare collegati attira cose
 	if randf() < 0.3:
 		Game.notify("%s, nel deep web: %s" % [sim_name, Lang.t(DEEP_FINDS.pick_random())])
 		lose_sanity(1.5, "")
-	if randf() < 0.03 + hours * 0.035 and Game.money > 0:
-		var amount := int(300.0 * pow(2.0, Game.deep_thefts) + Game.money * 0.1)
-		amount = mini(amount, Game.money)
-		Game.deep_thefts += 1
-		Game.money -= amount
-		Game.money_changed.emit(Game.money)
-		Audio.sfx("sting_2", -6.0, 0.7)
-		Game.notify("Qualcuno ha svuotato il conto mentre %s era collegato: spariti %s." % [sim_name, Game.format_money(amount)])
-		SimLife.remember(self, "Derubato nel deep web: %s." % Game.format_money(amount), true)
-		lose_sanity(4.0, "")
-		add_mood(-10.0, 600.0)
-		_finish()
 
 
 ## Attività "continue" (TV, computer, libri, radio, pianoforte, scacchi, acquario, sonno):

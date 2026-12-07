@@ -61,8 +61,6 @@ var game_over: bool = false
 var neighbors: Array = []
 
 ## Il mondo fuori crolla piano piano: 1 = tutto normale, 0 = non c'è più nessuno.
-const DECLINE_START := 6        # dal giorno 7 si sentono le prime sirene
-const DECLINE_DAYS := 20        # al giorno 26 fuori non c'è più nessuno
 const NEIGHBOR_NAMES := ["Ornella", "Pasquale", "Rita", "Tonino", "Graziella", "Vito", "Assunta", "Cosimo"]        # impostata da main: tutti dormono o sono fuori
 var start_kind: String = "casa"     # "casa" (arredata) o "vuoto" (lotto vuoto, più soldi)
 
@@ -183,8 +181,20 @@ func set_speed(s: int) -> void:
 	speed_changed.emit(speed)
 
 
+## Quanto si guastano musica e suoni: il mondo che crolla, o una maledizione in casa.
+func distortion() -> float:
+	var k := 1.0 - society()
+	if director:
+		k = maxf(k, director.dread / 100.0 * 0.7)
+	return clampf(k, 0.0, 1.0)
+
+
+## Quanto è "normale" il mondo fuori (1 = tutto a posto, 0 = non c'è più nessuno).
+## Non dipende più dai giorni: crolla solo con le fasi finali di un evento globale.
 func society() -> float:
-	return clampf(1.0 - (minutes / 1440.0 - DECLINE_START) / DECLINE_DAYS, 0.0, 1.0)
+	if director and director.mal:
+		return director.mal.society()
+	return 1.0
 
 
 func init_neighbors() -> void:

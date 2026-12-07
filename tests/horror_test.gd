@@ -58,7 +58,7 @@ func _run() -> void:
 
 	print("== Piccole stranezze")
 	await fresh()
-	d.dread = 60.0
+	d.mal.set_phase("haunting", 3)
 	for i in 40:
 		d.minor_event()
 		sim_minutes(5.0)
@@ -68,15 +68,105 @@ func _run() -> void:
 	await fresh()
 	var g: Sim = Game.sims[0]
 	var pc: Furniture = main.lot.place_furniture("computer", Vector2i(2, 14), 0)
-	var before := d.dread
+	var before := d.mal.level("hacker")
 	g.enqueue(SimAction.use(pc, pc.def.actions.filter(func(a): return a.id == "deepweb")[0]))
 	sim_minutes(70.0)
-	check(d.dread >= before + 12.0, "il deep web fa salire la tensione (%.0f -> %.0f)" % [before, d.dread])
+	check(d.mal.level("hacker") > before, "il deep web attira l'hacker (%.0f -> %.0f)" % [before, d.mal.level("hacker")])
+	main.lot.remove_furniture(pc)
 
-	print("== Crescendo spontaneo")
+	print("== Senza provocare niente, è una casa normale")
 	await fresh()
-	sim_minutes(10 * 1440.0)
-	check(d.used.size() >= 1 or d.active != null, "entro 10 giorni parte almeno un evento maggiore (%s)" % str(d.used))
+	Game.free_will = true    # vivono normalmente: di notte dormono
+	sim_minutes(8 * 1440.0)
+	check(d.used.is_empty() and d.active == null, "in 8 giorni tranquilli non parte nessun evento (%s)" % str(d.used))
+	check(Maledizioni.ARCS.keys().all(func(k): return d.mal.phase(k) == 0), "tutte le maledizioni restano a zero (%s)" % str(d.mal.lv))
+	check(Game.society() == 1.0, "e il mondo fuori resta normale")
+	d.reset()
+
+	print("== Maledizioni: si provocano, salgono, calano")
+	await fresh()
+	g = Game.sims[0]
+	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
+	d.on_special(g, "horror:alien_invasion")
+	d.on_special(g, "horror:alien_invasion")
+	check(d.mal.phase("alien_invasion") == 1, "il telescopio di notte, due volte: primi segnali (%.0f)" % d.mal.level("alien_invasion"))
+	Game.minutes = Game.day() * 1440.0 + 12.0 * 60.0
+	var lv0 := d.mal.level("alien_invasion")
+	d.on_special(g, "horror:alien_invasion")
+	check(d.mal.level("alien_invasion") - lv0 < 3.0, "di giorno le stelle non si vedono: sale poco")
+	d.on_special(g, "horror:alien_invasion:4")
+	check(d.mal.level("alien_invasion") >= lv0 + 4.0, "la frequenza vuota la fa salire anche di giorno")
+	lv0 = d.mal.level("alien_invasion")
+	Game.minutes += 3.0 * 1440.0
+	d.mal.daily()
+	check(d.mal.level("alien_invasion") < lv0, "lasciata in pace per qualche giorno, cala")
+	d.mal.set_phase("alien_invasion", 4)
+	lv0 = d.mal.level("alien_invasion")
+	Game.minutes += 3.0 * 1440.0
+	d.mal.daily()
+	check(d.mal.level("alien_invasion") > lv0, "dalla fase 4 non cala più: cresce da sola")
+	d.on_special(g, "horror:haunting")
+	check(d.mal.level("haunting") == 0.0 and d.mal.frozen("haunting"), "oltre la fase 3 un evento alla volta: gli altri restano fermi")
+	check(Game.society() < 1.0, "un evento globale in assedio si sente anche fuori")
+	var tele: Furniture = main.lot.place_furniture("telescopio", Vector2i(2, 14), 0)
+	var answer: Dictionary = tele.def.actions.filter(func(a): return a.id == "rispondi")[0]
+	check(d.action_ok(tele, answer), "in assedio si può rispondere al segnale")
+	g.skills.logica = 10.0
+	for i in 8:
+		if d.mal.phase("alien_invasion") == 0:
+			break
+		d.on_special(g, "answer_signal")
+	check(d.mal.phase("alien_invasion") == 0, "rispondendo al segnale (con Logica) gli alieni se ne vanno")
+	check(not d.action_ok(tele, answer), "a cose finite il segnale non c'è più")
+	check(Game.society() > 0.8, "il mondo fuori torna quasi normale")
+	main.lot.remove_furniture(tele)
+	var clk0: Furniture = main.lot.place_furniture("pendolo", Vector2i(16, 14), 0)
+	var wind: Dictionary = clk0.def.actions.filter(func(a): return a.id == "carica")[0]
+	check(wind.get("special", "") == "horror:mezzanotte", "caricare l'orologio provoca il Signor Mezzanotte")
+	for i in 4:
+		d.on_special(g, wind.special)
+	check(d.mal.phase("mezzanotte") == 2, "caricato troppe volte: fase 2 (%.0f)" % d.mal.level("mezzanotte"))
+	main.lot.remove_furniture(clk0)
+	var dead_one: Sim = Game.sims[1]
+	dead_one.die("test.")
+	check(d.mal.phase("haunting") >= 2, "un morto in casa richiama il fantasma")
+	d.mal.set_phase("haunting", 2)
+	d.on_special(g, "exorcism")
+	check(d.mal.phase("haunting") == 1, "nelle prime fasi la preghiera lo allontana di una fase")
+	d.reset()
+	await fresh()
+	Game.minutes = Game.day() * 1440.0 + 22.0 * 60.0
+	var owl: Sim = Game.sims[0]
+	owl.interrupt()
+	for f in main.lot.furniture.duplicate():
+		if f.has_light() or f.has_screen():
+			main.lot.remove_furniture(f)
+	for c in main.lot.floors:
+		if main.lot.is_indoor(c) and main.lot.is_walkable(c):
+			owl.teleport(c)
+			break
+	d._feed_darkness(22)
+	check(d.mal.level("eternal_night") > 0.0, "chi resta sveglio al buio, di notte, richiama le ombre")
+	d.mal.set_phase("eternal_night", 4)
+	d.start_event("eternal_night", -1.0, true)
+	check(d.active.fase == 4, "l'episodio ha la fase della maledizione")
+	sim_minutes(5.0)
+	d.active.over = true
+	sim_minutes(1.0)
+	check(d.mal.phase("eternal_night") == 0, "arrivare all'alba di una notte d'assedio senza morti spezza la notte eterna")
+	d.reset()
+	d.mal.set_phase("eternal_night", 2)
+	d.start_event("eternal_night", -1.0, true)
+	check(d.active.figures.size() < 10 and d.active.ends_at - Game.minutes < 7.0 * 60.0, "nelle prime fasi gli episodi sono brevi e leggeri")
+	d.reset()
+	d.mal.set_phase("haunting", 3)
+	var clues := [0]
+	var cc := func(_t): clues[0] += 1
+	Game.notified.connect(cc)
+	for i in 10:
+		d.clue("haunting")
+	Game.notified.disconnect(cc)
+	check(clues[0] >= 5, "le maledizioni lasciano indizi (%d)" % clues[0])
 	d.reset()
 
 	print("== Nessuno in casa")
@@ -87,7 +177,7 @@ func _run() -> void:
 	var notes := [0]
 	var cnt := func(_t): notes[0] += 1
 	Game.notified.connect(cnt)
-	d.dread = 90.0
+	d.mal.set_phase("haunting", 3)
 	for i in 20:
 		d.minor_event()
 	check(notes[0] == 0, "le stranezze non vengono notate mentre tutti sono al lavoro")
@@ -157,7 +247,6 @@ func _run() -> void:
 	await fresh()
 	var clk: Furniture = main.lot.place_furniture("pendolo", Vector2i(16, 14), 0)
 	Game.minutes = Game.day() * 1440.0 + 1440.0
-	d.cooldown_until = 0.0
 	var chimes0 := d.get_children().filter(func(c): return c is ClockChime).size()
 	d.on_hour(Game.day(), 0)
 	check(d.get_children().filter(func(c): return c is ClockChime).size() == chimes0 + 1 or d.active_id() == "mezzanotte", "a mezzanotte l'orologio batte i rintocchi")
@@ -177,6 +266,7 @@ func _run() -> void:
 	mz.stop_clock(Game.sims[1])
 	sim_minutes(30.0)
 	check(d.active == null, "fermando le lancette torna nell'orologio")
+	check(d.mal.phase("mezzanotte") == 0, "e la maledizione dell'orologio è risolta")
 	d.start_event("mezzanotte", -1.0, true)
 	sim_minutes(100.0)
 	check(d.active == null, "dura poco (al massimo un'ora e mezza)")
@@ -185,7 +275,7 @@ func _run() -> void:
 	print("== Lo skinwalker")
 	await fresh()
 	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
-	d.start_event("doppelganger")
+	d.start_event("doppelganger", -1.0, false, 3)
 	var dop: EventDoppelganger = d.active
 	check(dop != null and dop.fake != null and dop.fake.npc and dop.fake.is_fake and not Game.sims.has(dop.fake), "di notte bussa una copia di un familiare, che non si controlla")
 	check(Game.sims.any(func(s): return s.sim_name == dop.copied), "ha la faccia e il nome di un familiare")
@@ -215,6 +305,7 @@ func _run() -> void:
 	dop.try_kill(strong)
 	sim_minutes(1.0)
 	check(d.active == null, "con Forza, Creatività, Logica e Manualità alte si uccide")
+	check(d.mal.phase("doppelganger") == 0, "e la maledizione dello specchio è risolta")
 	await fresh()
 	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
 	d.start_event("doppelganger")
@@ -235,9 +326,10 @@ func _run() -> void:
 	var mirror: Furniture = main.lot.place_furniture("specchio", Vector2i(16, 14), 0)
 	talker.sanity = 50.0
 	talker.mirror_talk = 0.0
+	d.mal.set_phase("doppelganger", 3)
 	talker.enqueue(SimAction.use(mirror, mirror.def.actions.filter(func(a): return a.id == "parla_specchio")[0]))
 	sim_minutes(80.0)
-	check(d.active_id() == "doppelganger" and d.active.mode == "specchio" and d.active.copied == talker.sim_name, "parlando troppo allo specchio con la mente fragile esce lo skinwalker")
+	check(d.active_id() == "doppelganger" and d.active.mode == "specchio" and d.active.copied == talker.sim_name, "parlando troppo allo specchio (fase 3) esce lo skinwalker")
 	d.reset()
 	main.lot.remove_furniture(mirror)
 
@@ -269,11 +361,12 @@ func _run() -> void:
 	var started := Game.minutes
 	sim_minutes(8.0 * 60.0)
 	check(d.active == null, "la casa infestata finisce da sola (%.0f ore)" % ((Game.minutes - started) / 60.0))
-	check(d.cooldown_until - d.last_event_at >= 2.0 * 1440.0, "dopo un evento c'è una pausa di almeno due giorni")
-	d.dread = 100.0
+	check(float(d.next_ep.get("haunting", 0.0)) - d.last_event_at >= 0.8 * 1440.0, "dopo un episodio c'è una pausa")
+	d.mal.set_phase("haunting", 5)
 	for h in 24:
-		d.on_hour(Game.day(), 12)
-	check(d.pending == "", "nessun nuovo evento programmato durante la pausa")
+		d.on_hour(Game.day(), 0)
+	check(d.active == null and d.pending == "", "nessun nuovo episodio durante la pausa")
+	d.mal = Maledizioni.new()
 	d.active = null
 	d.start_event("alien_invasion", -1.0, true)
 	d.active.ends_at = Game.minutes + 99999.0   # un evento "rotto" che non finirebbe mai
@@ -284,6 +377,125 @@ func _run() -> void:
 	d.start_event("haunting", -1.0, true)
 	check(d.active_id() == "eternal_night", "due eventi non si sovrappongono mai")
 	d.reset()
+
+	print("== L'hacker")
+	await fresh()
+	var h: Hacker = d.hacker
+	var hs: Sim = Game.sims[0]
+	var pc2: Furniture = main.lot.place_furniture("computer", Vector2i(2, 14), 0)
+	var act := func(id: String) -> Dictionary: return pc2.def.actions.filter(func(a): return a.id == id)[0]
+	check(not d.action_ok(pc2, act.call("antivirus")) and not d.action_ok(pc2, act.call("traccia")), "senza hacker niente antivirus né tracciamento")
+	d.mal.set_phase("hacker", 1)
+	d._sync_phases()
+	Game.money = 1000
+	h.steal(12)
+	check(Game.money == 988 and h.stolen == 12 and h.code != "", "addebiti sconosciuti, con un codice (%s)" % h.code)
+	check(Game.society() == 1.0, "l'hacker è locale: fuori tutto normale")
+	check(d.action_ok(pc2, act.call("antivirus")), "nelle prime fasi si può installare un antivirus")
+	d.mal.set_phase("hacker", 2)
+	hs.skills.logica = 10.0
+	for i in 6:
+		if d.mal.phase("hacker") < 2:
+			break
+		d.on_special(hs, "antivirus")
+	check(d.mal.phase("hacker") == 1, "con molta Logica l'antivirus lo fa tornare indietro di una fase")
+	d.mal.set_phase("hacker", 3)
+	d._sync_phases()
+	check(h.pc_blocked, "in fase 3 il computer si blocca")
+	check(not d.action_ok(pc2, act.call("deepweb")) and d.action_ok(pc2, act.call("ripara_pc")), "col computer bloccato si può solo ripararlo")
+	var m0 := Game.money
+	h.on_hour(Game.day(), 14)
+	check(Game.money < m0, "in fase 3 il conto perde soldi ogni ora")
+	hs.skills.manualita = 10.0
+	for i in 6:
+		if not h.pc_blocked:
+			break
+		d.on_special(hs, "fix_pc")
+	check(not h.pc_blocked and h.pc_fixed, "con la Manualità si ripara il computer")
+	check(d.action_ok(pc2, act.call("traccia")), "riparato, si può tracciare la connessione")
+	d.on_special(hs, "trace")
+	check(h.traced, "il codice degli addebiti porta all'indirizzo")
+	var phone: Furniture = by_def("telefono") if main.lot.furniture.any(func(f): return f.def_id == "telefono") else main.lot.place_furniture("telefono", Vector2i(4, 14), 0)
+	var pol: Dictionary = phone.def.actions.filter(func(a): return a.id == "polizia_hacker")[0]
+	check(d.action_ok(phone, pol), "con l'indirizzo si può chiamare la polizia")
+	var stolen0 := h.stolen
+	m0 = Game.money
+	d.on_special(hs, "police")
+	check(d.mal.phase("hacker") == 0 and Game.money >= m0 + stolen0 / 2, "la polizia lo arresta e la banca rimborsa metà")
+	await fresh()
+	h = d.hacker
+	d.mal.set_phase("hacker", 4)
+	d._sync_phases()
+	var fr: Furniture = by_def("frigorifero")
+	for i in 30:
+		h.sabotage("guasto")
+	check(main.lot.furniture.any(func(f): return f.has_meta("guasto")), "in fase 4 gli elettrodomestici si guastano")
+	var broken: Furniture = main.lot.furniture.filter(func(f): return f.has_meta("guasto"))[0]
+	hs = Game.sims[0]
+	hs.skills.manualita = 10.0
+	for i in 6:
+		if not broken.has_meta("guasto"):
+			break
+		hs.enqueue(SimAction.use(broken, Hacker.REPAIR_AD))
+		sim_minutes(60.0)
+	check(not broken.has_meta("guasto"), "un guasto si ripara con la Manualità")
+	h.sabotage("tv")
+	h.sabotage("luci")
+	h.sabotage("frigo")
+	check(d.is_blackout(), "la casa obbedisce a lui: le luci saltano")
+	check(fr != null, "...e il frigo si spegne")
+	print("== I sicari")
+	d.mal.set_phase("hacker", 5)
+	d._sync_phases()
+	Game.money = 5000
+	Game.minutes = Game.day() * 1440.0 + 1440.0 + 2.0 * 60.0
+	d.start_event("hacker", -1.0, true)
+	check(d.active is EventSicari and d.active.men.size() == 2, "al culmine arrivano due sicari")
+	sim_minutes(25.0)
+	check(Game.money < 5000 and d.active != null, "si possono pagare (%s)" % Game.format_money(Game.money))
+	sim_minutes(20.0)
+	check(d.active == null, "presi i soldi se ne vanno")
+	check(float(d.next_ep.get("hacker", 0.0)) > Game.minutes + 1440.0, "ma torneranno, più avanti")
+	var weak2: Sim = Game.sims[1]
+	weak2.skills = SimLife.new_skills()
+	h.fight(weak2)
+	check(weak2.dead or h.kidnapped == weak2.sim_name, "chi li affronta senza Fisico muore o viene rapito")
+	print("== Il rapimento")
+	await fresh()
+	h = d.hacker
+	d.mal.set_phase("hacker", 5)
+	d._sync_phases()
+	var kid: Sim = Game.sims[1]
+	h.kidnap(kid)
+	check(kid.at_work and not kid.visible and Game.sims.has(kid), "il rapito resta in famiglia, ma non è in casa")
+	check(not h.kidnap_only, "c'è ancora qualcuno a casa")
+	Game.money = 3000
+	h.ransom_call(Game.sims[0])
+	check(h.kidnapped == "" and kid.visible and not kid.at_work, "pagando il riscatto torna a casa")
+	check(d.mal.phase("hacker") == 4, "e l'hacker scende di una fase")
+	main.save_game()
+	main.load_game()
+	await get_tree().process_frame
+	check(d.mal.phase("hacker") == 4 and d.hacker.code != "", "la maledizione sopravvive al salvataggio")
+	await fresh()
+	h = d.hacker
+	d.mal.set_phase("hacker", 5)
+	Game.sims[1].die("test.")
+	var last: Sim = Game.sims[0]
+	h.kidnap(last)
+	check(h.kidnap_only and not main.hud._over.visible, "rapito l'ultimo: la partita continua nella casa vuota")
+	main.save_game()
+	main.load_game()
+	await get_tree().process_frame
+	h = d.hacker
+	last = h.kidnapped_sim()
+	check(last != null and last.at_work and not last.visible, "il rapimento sopravvive al salvataggio")
+	last.skills = SimLife.new_skills()
+	for i in 3:
+		if h.kidnapped == "":
+			break
+		h.escape_scene(last)
+	check(h.kidnapped == "", "dopo tre giorni: o è scappato o non c'è più")
 
 	print("== Fine partita")
 	await fresh()

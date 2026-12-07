@@ -2,7 +2,7 @@
 
 Simulatore di vita 3D in stile *The Sims 1*, sviluppato con **Godot 4.7**… che a un certo punto smette di essere un simulatore di vita.
 
-All'inizio si gioca come in un normale sim. Poi, giorno dopo giorno, cominciano le stranezze: luci che tremano, oggetti spostati, qualcuno fermo in giardino a guardare la casa. Prima o poi arriva **l'evento**, e i tuoi Sim possono morire.
+All'inizio si gioca come in un normale sim. Poi qualcuno guarda troppo a lungo nel telescopio, parla col proprio riflesso, carica troppo l'orologio o naviga nel deep web… e cominciano le stranezze: luci che tremano, oggetti spostati, qualcuno fermo in giardino a guardare la casa. Se non si smette, arriva **l'evento**, e i tuoi Sim possono morire.
 ![The People](docs/screenshot.png)
 
 Una famiglia di due Sim vive in una casetta: hanno bisogni da soddisfare, un lavoro da tenere e una casa che puoi arredare e ricostruire come vuoi.
@@ -20,6 +20,43 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 ## Numerazione delle versioni
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
+
+## Novità della versione 0.9.1: gli eventi li provochi tu
+
+**Gli eventi non arrivano più col calendario: li provochi tu**
+- Finché non fai la cosa sbagliata, The People è un normale simulatore di vita. Niente più declino a giorni: il mondo fuori resta normale anche dopo settimane.
+- Ogni evento ha un suo **contatore**. Sale se continui a fare la cosa che lo provoca, e cala se smetti per qualche giorno:
+  - **Invasione aliena**: il telescopio di notte, la frequenza vuota della radio.
+  - **Notte eterna**: restare svegli di notte in una casa senza lampade, o con le luci saltate.
+  - **Lo skinwalker**: guardarsi allo specchio e parlare con il riflesso.
+  - **Il Signor Mezzanotte**: caricare troppo l'orologio a pendolo ("Carica l'orologio").
+  - **Casa infestata**: un Sim che muore in casa (il vecchio diario e i numeri sconosciuti la accelerano).
+  - **L'hacker** (nuovo): il deep web.
+- Ogni evento passa per **cinque fasi**: segnali, presenza, manifestazioni, assedio, culmine. Con le fasi gli episodi diventano più frequenti, più lunghi e più gravi: nelle prime si fanno solo vedere, all'assedio cominciano a uccidere.
+- **Fino alla fase 3 si torna indietro** smettendo di provocarlo. **Dalla fase 4 non si torna più indietro**: l'evento cresce da solo finché non lo risolvi. Intanto gli altri eventi restano fermi alla loro fase (oltre la fase 3, uno alla volta).
+- Le stranezze di prima (passi, sussurri, telefonate mute, oggetti spostati, figure in giardino) adesso sono **indizi**: dicono, sempre meno velati, cosa sta provocando l'evento e come se ne esce. In una casa tranquilla non succedono.
+- **Eventi globali** (alieni, notte eterna): fanno crollare il mondo fuori, con sirene, convogli militari e vicini che spariscono. Quello che succede nelle fasi finali resta anche dopo. **Eventi locali** (tutti gli altri): cambiano solo la casa, i suoni e la musica.
+
+**Come si risolvono**
+- Casa infestata: la **preghiera di liberazione** mentre lei è in casa (nelle prime fasi la allontana di una fase).
+- Skinwalker: affrontare l'altro con abilità alte.
+- Signor Mezzanotte: **fermare le lancette** mentre è fuori dall'orologio.
+- Notte eterna: arrivare all'alba di una notte d'assedio **senza perdere nessuno**.
+- Invasione aliena: **"Rispondi al segnale"** col telescopio, durante l'assedio (serve Logica).
+
+**L'hacker**
+- Addebiti sconosciuti sul conto, sempre con lo stesso codice. Poi mail strane, il computer che rallenta, il computer bloccato e il conto che si svuota ogni ora.
+- All'assedio la casa obbedisce a lui: la TV si accende di notte e lampeggia un numero, saltano le luci, il frigo si spegne, lo stereo parte a tutto volume, gli elettrodomestici si guastano ("Ripara il guasto", con la Manualità).
+- Al culmine, di notte, arrivano **due sicari**. Puoi affrontarli (conta il Fisico) o pagare (e torneranno). Chi perde muore o viene **rapito**.
+- Se il rapito ha ancora qualcuno a casa, ogni sera l'hacker chiama per il **riscatto**: pagando torna a casa e l'hacker scende di una fase. Il rapito può anche scappare da solo, sempre più facilmente col passare dei giorni.
+- Se il rapito era l'ultimo della famiglia, la partita continua nella casa vuota: per tre giorni c'è una scena di fuga al giorno, con prove sulle abilità, e poi è finita.
+- Nelle prime fasi **"Installa un antivirus"** (con molta Logica) lo fa tornare indietro di una fase.
+- Per fermarlo: **ripara il computer** (Manualità), **traccia la connessione** (Logica, e ricordarsi il codice degli addebiti), **chiama la polizia**. La banca restituisce metà di quello che ha rubato.
+- Indizio: il codice degli addebiti è lo stesso che una voce legge dopo il fischio del modem, nelle telefonate mute.
+
+**Altro**
+- Nuova finestra di scelta per sicari, riscatto, fuga e tracciamento (il gioco va in pausa finché non scegli).
+- Console: `maledizioni` mostra le fasi, `fase <evento> <0-5>` e `risolvi <evento>` le cambiano, `evento sicari` manda i sicari.
 
 ## Novità della versione 0.8.4: piani, scale e tetti
 
@@ -373,6 +410,7 @@ scripts/sim/mesh_util.gd    mesh a tornio low-poly
 scripts/ui/create_family.gd schermata "Crea la tua famiglia"
 scripts/ui/pause_menu.gd    menù di pausa, opzioni, crediti, uscita
 scripts/ui/console.gd       console dei comandi
+scripts/ui/choice_ui.gd     finestra di scelta (sicari, riscatto, fuga, tracciamento)
 scripts/ui/updater.gd       controllo e download degli aggiornamenti
 scripts/autoload/boot.gd    monta l'aggiornamento scaricato prima di tutto il resto
 tools/prepara_release.sh    prepara zip e pacchetto di aggiornamento
@@ -389,7 +427,10 @@ scripts/sim/autonomy.gd     libero arbitrio
 scripts/modes/*.gd          input delle modalità Vivi, Compra, Costruisci
 scripts/ui/*.gd             interfaccia, tema, icone del catalogo
 scripts/camera/camera_rig.gd telecamera orbitale
-scripts/horror/horror_director.gd  regista dell'orrore: tensione, piccoli eventi, programmazione
+scripts/horror/horror_director.gd  regista dell'orrore: maledizioni, indizi, episodi, risoluzioni
+scripts/horror/maledizioni.gd      contatori e fasi degli eventi (locali e globali)
+scripts/horror/hacker.gd           l'hacker: furti, computer, casa, sicari, rapimento
+scripts/horror/event_sicari.gd     i sicari dell'hacker
 scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
 scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi

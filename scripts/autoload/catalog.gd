@@ -287,7 +287,7 @@ func _build_defs() -> void:
 		_a("studia_cucina", "Studia cucina", 60, {"divertimento": 0.1}, {"skill": "cucina", "skill_rate": 0.02, "book": true, "prop": "libro"}),
 		_a("studia_meccanica", "Studia manualità", 60, {"divertimento": 0.1}, {"skill": "manualita", "skill_rate": 0.02, "book": true, "prop": "libro"}),
 		_a("diario", "Leggi il vecchio diario", 30, {"divertimento": 0.4}, {"special": "horror:haunting", "book": true, "prop": "diario"}),
-		_a("preghiera", "Recita una preghiera di liberazione", 60, {}, {"special": "exorcism", "requires_event": "haunting"})],
+		_a("preghiera", "Recita una preghiera di liberazione", 60, {}, {"special": "exorcism", "requires_curse": "haunting"})],
 		front, {"decor": 0.5})
 
 	# --- Bagno ---
@@ -403,7 +403,7 @@ func _build_defs() -> void:
 	], [
 		_a("balla", "Balla", 45, {"divertimento": 1.1, "energia": -0.05}, {"pose": "dance", "voice": "dance"}),
 		_a("radio", "Ascolta la radio", 60, {"divertimento": 0.6, "comfort": 0.2}, {"radio": true, "continuous": true}),
-		_a("frequenza", "Sintonizza una frequenza vuota", 20, {"divertimento": 0.2}, {"special": "horror:eternal_night"}),
+		_a("frequenza", "Sintonizza una frequenza vuota", 20, {"divertimento": 0.2}, {"special": "horror:alien_invasion:4"}),
 	], [Vector2(0, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, 2)])
 
 	# scrivania (fila dietro) con la sua sedia (fila davanti): ci si siede per usarlo
@@ -423,9 +423,12 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.5, 0.03, 0.5), Vector3(-0.45, 0.03, 0.4), "#7a7a80", {"top": 0.3}),
 	], [
 		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}, _pc({"continuous": true})),
-		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, _pc({"special": "horror:doppelganger", "deepweb": true, "continuous": true, "skill": "logica", "skill_rate": 0.012})),
+		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, _pc({"special": "horror:hacker", "deepweb": true, "continuous": true, "skill": "logica", "skill_rate": 0.012})),
 		_a("lavoro", "Cerca lavoro", 30, {}, _pc({"special": "job"})),
 		_a("spesa_online", "Ordina la spesa online (§120)", 8, {}, _pc({"special": "order_food"})),
+		_a("antivirus", "Installa un antivirus", 60, {}, _pc({"special": "antivirus", "requires_curse": "hacker", "curse_min": 1, "curse_max": 2, "skill": "logica", "skill_rate": 0.015})),
+		_a("ripara_pc", "Ripara il computer", 60, {}, _pc({"special": "fix_pc", "skill": "manualita", "skill_rate": 0.02})),
+		_a("traccia", "Traccia la connessione", 45, {}, _pc({"special": "trace", "skill": "logica", "skill_rate": 0.02})),
 	], [Vector2(-0.5, 1.5), Vector2(0.5, 1.5), Vector2(-1.5, 0.5), Vector2(1.5, 0.5)])
 
 	_def("telefono", "Telefono", 80, "Elettronica", Vector2i(1, 1), [
@@ -452,7 +455,8 @@ func _build_defs() -> void:
 	], [
 		_a("chiama", "Chiama un amico", 30, {"sociale": 1.8, "divertimento": 0.2}, {"voice": "phone", "special": "call_friend", "pose": "phone", "prop": "cornetta"}),
 		_a("ordina", "Ordina la spesa (§120)", 5, {}, {"voice": "phone", "special": "order_food", "pose": "phone", "prop": "cornetta"}),
-		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"voice": "phone_unknown", "special": "horror:haunting", "pose": "phone", "prop": "cornetta"}),
+		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"voice": "phone_unknown", "special": "horror:haunting:2", "pose": "phone", "prop": "cornetta"}),
+		_a("polizia_hacker", "Chiama la polizia", 10, {}, {"voice": "phone", "special": "police", "pose": "phone", "prop": "cornetta"}),
 	], front)
 
 	_def("telescopio", "Telescopio", 650, "Elettronica", Vector2i(1, 1), [
@@ -475,6 +479,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.09, 0.09, 0.09), Vector3(0, 0.93, 0.08), "#6a6a72"),
 	], [
 		_a("stelle", "Guarda le stelle", 60, {"divertimento": 0.7}, {"pose": "telescope", "special": "horror:alien_invasion", "skill": "logica", "skill_rate": 0.012}),
+		_a("rispondi", "Rispondi al segnale", 30, {}, {"pose": "telescope", "special": "answer_signal", "requires_curse": "alien_invasion", "curse_min": 4, "skill": "logica", "skill_rate": 0.01}),
 	], around, {"decor": 1.0})
 
 	# --- Decorazioni ---
@@ -664,7 +669,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.012, 0.11, 0.01), Vector3(0, 1.64, -0.04), "#1a1010"),
 		_p("box", Vector3(0.07, 0.012, 0.01), Vector3(0.03, 1.6, -0.04), "#1a1010"),
 	], [
-		_a("carica", "Carica l'orologio", 5, {"comfort": 0.3}, {"skill": "manualita", "skill_rate": 0.01}),
+		_a("carica", "Carica l'orologio", 5, {"comfort": 0.3}, {"special": "horror:mezzanotte", "skill": "manualita", "skill_rate": 0.01}),
 		_a("ferma", "Ferma le lancette", 4, {}, {"special": "stop_clock", "requires_event": "mezzanotte"}),
 	], front, {"decor": 3.5})
 

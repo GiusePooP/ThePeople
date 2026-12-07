@@ -79,7 +79,7 @@ func tick(dm: float) -> void:
 	if who.fly_to(p, dm) or who.dist_to(_target) < 0.9:   # sale e scende i piani passando per i solai
 		_prank(_target)
 		_target = null
-		_next_prank = Game.minutes + PRANK_EVERY * randf_range(0.7, 1.3)
+		_next_prank = Game.minutes + PRANK_EVERY * randf_range(0.7, 1.3) * (1.4 if fase <= 2 else (0.7 if fase >= 5 else 1.0))
 
 
 func _process(delta: float) -> void:
@@ -106,7 +106,7 @@ func _prank(s: Sim) -> void:
 	if pr.need == "energia" and s.is_sleeping():
 		s.interrupt()
 	s.needs[pr.need] = maxf(0.0, s.needs[pr.need] - pr.amount)
-	s.lose_sanity(5.0, "è morto di paura davanti al Signor Mezzanotte. Lui si è tolto il cilindro, dispiaciuto.")
+	s.lose_sanity(2.0 + fase * 1.5, "è morto di paura davanti al Signor Mezzanotte. Lui si è tolto il cilindro, dispiaciuto.")
 	if not s.dead:
 		s.scare(who.global_position, 0.5, "what_is")
 	Audio.sfx_at(self, who.global_position + Vector3(0, 2.0, 0), "risatina", 2.0, randf_range(0.9, 1.15))
@@ -116,6 +116,7 @@ func _prank(s: Sim) -> void:
 ## Un Sim ferma le lancette dell'orologio: il Signor Mezzanotte deve tornare dentro.
 func stop_clock(by: Sim) -> void:
 	by.lose_sanity(5.0, "")
+	director.resolve("mezzanotte")
 	_go_home("%s blocca il pendolo con la mano. Il Signor Mezzanotte si gira di scatto, il quadrante fermo sulle dodici, e torna nell'orologio senza dire niente." % by.sim_name)
 
 

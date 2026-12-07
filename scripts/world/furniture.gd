@@ -179,6 +179,8 @@ func state_data() -> Dictionary:
 		d.plant = plant.duplicate()
 	if potted:
 		d.pot = true
+	if has_meta("guasto"):
+		d.guasto = true
 	return d
 
 
@@ -191,6 +193,8 @@ func apply_state(d: Dictionary) -> void:
 	if d.has("plant"):
 		plant = d.plant.duplicate()
 	potted = bool(d.get("pot", false))
+	if d.get("guasto", false):
+		set_meta("guasto", true)
 	if def.has("garden"):
 		update_plant()
 

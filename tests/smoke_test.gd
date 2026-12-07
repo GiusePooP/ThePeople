@@ -628,14 +628,15 @@ func _run() -> void:
 	check(walker.is_sleeping() or walker.queue.is_empty(), "dopo il giro torna a dormire")
 	walker.interrupt()
 	walker.sanity = 100.0
-	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS * 0.8) * 1440.0 + 22 * 60.0
+	Game.director.mal.lv["alien_invasion"] = 88.0     # un evento globale al culmine: il mondo crolla
+	Game.minutes = Game.day() * 1440.0 + 22 * 60.0
 	inq._stop_ring()
 	inq.ring()
 	check(inq.is_ringing(), "a declino avanzato il telefono squilla da solo")
 	inq.answer(walker)
 	check(walker.sanity < 100.0, "chi risponde sente una voce che non c'è più")
 	check(BuyMode.stores_closed() == false, "i negozi chiudono solo alla fine")
-	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS) * 1440.0 + 22 * 60.0
+	Game.director.mal.lv["alien_invasion"] = 100.0
 	check(BuyMode.stores_closed(), "alla fine del declino non si compra più niente")
 	main.modes.buy.hold("sedia")
 	check(main.modes.buy.holding_id == "", "...nemmeno una sedia")
@@ -721,10 +722,16 @@ func _run() -> void:
 	check(not proxies.is_empty(), "i muri tagliati continuano a fare ombra (luce di casa chiusa dentro)")
 
 	print("== Il mondo che crolla")
+	Game.director.mal = Maledizioni.new()
 	Game.minutes = 0.0
 	check(Game.society() == 1.0, "all'inizio il mondo è normale")
-	Game.minutes = (Game.DECLINE_START + Game.DECLINE_DAYS + 1) * 1440.0
-	check(Game.society() == 0.0, "dopo qualche settimana fuori non c'è più nessuno")
+	Game.minutes = 30.0 * 1440.0
+	check(Game.society() == 1.0, "i giorni da soli non fanno crollare niente")
+	Game.director.mal.set_phase("hacker", 5)
+	check(Game.society() == 1.0, "un evento locale (l'hacker) non tocca il mondo fuori")
+	Game.director.mal = Maledizioni.new()
+	Game.director.mal.lv["alien_invasion"] = 100.0
+	check(Game.society() == 0.0, "al culmine di un evento globale fuori non c'è più nessuno")
 	var e0: Dictionary = Game.neighbors[0]
 	e0.friend = 100.0
 	check(Quartiere.phone_answer(e0, false) == "squilla", "a quel punto nessuno risponde più al telefono, neanche gli amici")
@@ -733,13 +740,16 @@ func _run() -> void:
 	q._next_car = 0.0
 	q._process(0.1)
 	check(q._cars.size() == nc, "e non passano più macchine")
-	Game.minutes = (Game.DECLINE_START + 4) * 1440.0 + 11.0 * 60.0
+	Game.director.mal.lv["alien_invasion"] = 70.0
+	Game.minutes = Game.day() * 1440.0 + 11.0 * 60.0
 	q._spawn_convoy()
-	check(q._cars.size() >= nc + 4, "per qualche giorno passano i convogli militari")
+	check(q._cars.size() >= nc + 4, "nelle fasi d'assedio passano i convogli militari")
 	Game.minutes = (Game.day() - Game.day() % 7 + 5) * 1440.0 + 23.0 * 60.0
 	check(Quartiere.invite_block(e0) != "", "di notte non si invita nessuno")
 	Game.minutes = (Game.day() - Game.day() % 7 + 5) * 1440.0 + 11.0 * 60.0
 	check(Quartiere.invite_block(e0) == "", "il sabato mattina sì")
+	Game.director.mal = Maledizioni.new()
+	Game.emergency_done = false
 
 	print("== Specchio, sonno e medicine")
 	var ms: Sim = Game.sims[0]

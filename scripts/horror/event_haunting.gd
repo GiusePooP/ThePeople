@@ -54,6 +54,8 @@ func start(resume_until: float = -1.0) -> void:
 		ends_at = minf(ends_at, dawn)
 	# la caccia è a metà dell'evento (verso le 2 se arriva a mezzanotte)
 	_hunt_at = Game.minutes + (ends_at - Game.minutes) * 0.55
+	if fase < 4:
+		_hunt_at = INF      # nelle prime fasi si fa solo vedere
 	ghost = HorrorFactory.ghost(lot)
 	add_child(ghost)
 	_place_ghost()
@@ -256,7 +258,7 @@ func _hunt(dm: float) -> void:
 	if ghost.dist_to(_hunting) < 0.7:
 		if _sleeping(_hunting):
 			director.scare_player()
-			if randf() < 0.25 and _hunting.sanity < 70.0:
+			if randf() < (0.4 if fase >= 5 else 0.25) and _hunting.sanity < (85.0 if fase >= 5 else 70.0):
 				_hunting.die("ha avuto un infarto nel sonno. Aveva gli occhi spalancati.")
 			else:
 				_hunting.interrupt()

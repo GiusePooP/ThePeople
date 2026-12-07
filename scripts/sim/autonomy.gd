@@ -13,7 +13,9 @@ static func choose(sim: Sim) -> void:
 	# oggetti di tutti i piani: quelli lontani (o a un altro piano) pesano meno
 	var reach := {}
 	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
-		if not f.is_free_for(sim) or f.def.get("stairs", false):
+		if not f.is_free_for(sim) or f.def.get("stairs", false) or f.has_meta("guasto"):
+			continue
+		if f.def_id == "computer" and Game.director and Game.director.hacker and Game.director.hacker.pc_blocked:
 			continue
 		var fl: Lot = Piani.lot_of(f)
 		var dl := 0

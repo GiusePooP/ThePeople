@@ -25,7 +25,7 @@ func start(resume_until: float = -1.0) -> void:
 	director.forced_night = true
 	Game.clock_glitch = true
 	_blackout_at = Game.minutes + randf_range(240.0, 420.0)
-	for i in 14:
+	for i in 4 + fase * 2:
 		_spawn()
 	Game.notify("Il sole non è tramontato: si è spento. E là fuori c'è qualcuno. Tanti qualcuno.")
 
@@ -35,7 +35,7 @@ func tick(dm: float) -> void:
 		over = true
 		return
 	_spawn_acc += dm
-	if _spawn_acc >= 25.0 and figures.size() < MAX_FIGURES:
+	if _spawn_acc >= 25.0 and figures.size() < mini(MAX_FIGURES, fase * 10):
 		_spawn_acc = 0.0
 		_spawn()
 		_spawn()
@@ -84,9 +84,11 @@ func _touch(f: HorrorEntity, s: Sim) -> void:
 	_touched[s] = Game.minutes
 	director.sting()
 	var r := randf()
-	if r < 0.1:
+	# nelle prime fasi spaventano soltanto; all'assedio portano via, al culmine di più
+	var kill: float = [0.0, 0.0, 0.0, 0.0, 0.1, 0.18][fase]
+	if r < kill:
 		s.die("è stato trascinato via dalle figure nere. Non si è più trovato.")
-	elif r < 0.14:
+	elif r < kill * 1.4:
 		var p := s.position
 		s.vanish(true)
 		Game.notify("%s si è fermato in mezzo al prato. La pelle è diventata nera, poi tutto il resto. Ora è una di loro." % s.sim_name)
@@ -95,7 +97,7 @@ func _touch(f: HorrorEntity, s: Sim) -> void:
 		nf.position = p
 		figures.append(nf)
 	else:
-		s.lose_sanity(30.0, "è morto di terrore quando una figura nera gli ha toccato la spalla.")
+		s.lose_sanity(10.0 + fase * 5.0, "è morto di terrore quando una figura nera gli ha toccato la spalla.")
 		if not s.dead:
 			s.scare(f.global_position, 1.0, "shadow")
 			Game.notify("Una figura nera ha toccato %s. Un gelo che non passa." % s.sim_name)

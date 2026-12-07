@@ -95,7 +95,7 @@ func _process(delta: float) -> void:
 	_rt = 0.0
 	var dread := _dread()
 	# notifiche di nessuno
-	if randf() < 0.0003 + dread * 0.0012:
+	if dread > 0.02 and randf() < 0.0003 + dread * 0.0012:
 		ghost_note()
 	# alle tre di notte (vere)
 	var h: int = Time.get_datetime_dict_from_system().hour
@@ -111,9 +111,10 @@ func _process(delta: float) -> void:
 	_ring_tick()
 
 
-## Quanto è "brutta" la situazione, 0..1: giorni, declino, mente fragile.
+## Quanto è "brutta" la situazione, 0..1: maledizioni, mondo fuori, mente fragile.
 func _dread() -> float:
-	var d := (1.0 - Game.society()) * 0.6 + clampf(Game.day() / 30.0, 0.0, 1.0) * 0.2
+	var t: float = Game.director.dread / 100.0 if Game.director else 0.0
+	var d := (1.0 - Game.society()) * 0.5 + t * 0.4
 	d += clampf((50.0 - _min_sanity()) / 50.0, 0.0, 1.0) * 0.4
 	return clampf(d, 0.0, 1.0)
 
@@ -298,7 +299,7 @@ func on_hour(day: int, hour: int) -> void:
 	var night := hour >= 22 or hour < 5
 	var d := _dread()
 	# passi in casa mentre tutti sono fermi (anche nel sonno)
-	if (night or d > 0.4) and randf() < 0.05 + d * 0.25:
+	if d > 0.05 and (night or d > 0.4) and randf() < 0.05 + d * 0.25:
 		footsteps()
 	# il telefono squilla davvero: amici, numeri sbagliati, sondaggi... e, a declino
 	# avanzato, chi non dovrebbe più poter chiamare
@@ -338,7 +339,7 @@ var _ring_kind := "morto"
 
 
 ## Fa squillare il telefono di casa. kind: vicino (con chi), sbagliato, sondaggio,
-## muto (solo un respiro), morto (qualcuno che non c'è più).
+## muto (solo un respiro), morto (qualcuno che non c'è più), modem e riscatto (l'hacker).
 func ring(kind: String = "morto", who: String = "") -> void:
 	var phones: Array = main.lot.furniture.filter(func(f): return f.def_id == "telefono")
 	if phones.is_empty() or _ring_until > 0.0:
@@ -403,6 +404,16 @@ func answer(sim: Sim) -> void:
 		"sondaggio":
 			Game.notify("Un sondaggio telefonico. Dieci minuti di domande sul detersivo.")
 			sim.needs.divertimento = maxf(0.0, sim.needs.divertimento - 8.0)
+		"modem":
+			# il fischio del modem, poi una voce sintetica legge il codice degli addebiti
+			Audio.sfx_at(sim, sim.global_position + Vector3(0, 1.5, 0), "voce_telefono", -8.0, 1.8)
+			var h = Game.director.hacker if Game.director else null
+			var c: String = h.code if h and h.code != "" else "..."
+			Game.notify("Un fischio acuto, come un vecchio modem. Poi una voce sintetica scandisce: «%s». E riattacca." % c)
+			sim.lose_sanity(2.0, "")
+		"riscatto":
+			if Game.director and Game.director.hacker:
+				Game.director.hacker.ransom_call(sim)
 		"muto":
 			Audio.sfx_at(sim, sim.global_position + Vector3(0, 1.5, 0), "voce_telefono", -10.0, 0.6)
 			Game.notify("Dall'altra parte nessuno parla. Solo un respiro, lento.")

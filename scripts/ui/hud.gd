@@ -1009,6 +1009,8 @@ func _refresh_live() -> void:
 		_family.add_child(l)
 		for s in Game.sims:
 			var away := " (spesa)" if s.away_until >= 0.0 else (" (lavoro)" if s.at_work else "")
+			if s.at_work and Game.director and Game.director.hacker and Game.director.hacker.kidnapped == s.sim_name:
+				away = " (rapito)"
 			var b := _button(s.sim_name + away, func(): Game.select_sim(s))
 			b.toggle_mode = true
 			b.button_pressed = s == Game.selected_sim
@@ -1067,7 +1069,9 @@ func _refresh_live() -> void:
 				b.add_theme_stylebox_override("normal", UiTheme.box(UiTheme.BUTTON, UiTheme.OK, 10, 2, 7))
 			_queue.add_child(b)
 
-	if sim.at_work:
+	if sim.at_work and Game.director and Game.director.hacker and Game.director.hacker.kidnapped == sim.sim_name:
+		_job.text = Lang.t("%s è stato rapito. Nessuno sa dove sia." % sim.sim_name)
+	elif sim.at_work:
 		_job.text = Lang.t("%s è al lavoro come %s. Torna alle 17:00." % [sim.sim_name, sim.job_title()])
 	elif sim.job.is_empty():
 		_job.text = Lang.t("Disoccupato. Usa il computer (si compra in modalità Compra) per cercare lavoro.")

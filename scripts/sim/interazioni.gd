@@ -156,8 +156,6 @@ static func check_mail(sim: Sim) -> void:
 	if dread > 30.0 and r < 0.15 + dread / 300.0:
 		var line: String = MAIL_CREEPY.pick_random()
 		Game.notify(line.replace("%s", sim.sim_name))
-		if Game.director:
-			Game.director.dread += 5.0
 		sim.scare(sim.global_position + Vector3(0, 0, 1), 0.4, "what_is")
 	elif r < 0.35:
 		var amount := randi_range(20, 140)
