@@ -77,6 +77,18 @@ const CLUES := {
 		"Una lampadina si è fulminata da sola. Al buio, qualcuno ha riso.",
 		"Chi resta sveglio al buio dice di sentire dei passi. Chi accende la luce, no.",
 	],
+	"infestazione": [
+		"Odore di cibo andato a male. Viene dai piatti lasciati in giro.",
+		"Sulle briciole di un piatto sporco cammina qualcosa.",
+		"Nel frigo c'è un buco rosicchiato nel cartone del latte.",
+		"Sul davanzale, un'esca per topi che nessuno ha messo. Sopra c'è scritto un numero: la disinfestazione.",
+	],
+	"fogna": [
+		"Lo scarico gorgoglia anche quando nessuno lo usa.",
+		"Sul bordo del lavandino, un anello nero che non va via.",
+		"Dai tubi arriva un rumore di passi, piccoli e bagnati.",
+		"Sotto la porta del bagno filtra un rivolo scuro.",
+	],
 	"mezzanotte": [
 		"L'orologio a pendolo ha battuto tredici colpi.",
 		"Le lancette del pendolo sono andate avanti di un'ora. Poi indietro di due.",
@@ -93,6 +105,8 @@ const PHASE_UP := {
 	"alien_invasion": ["", "Strane luci nel cielo, nelle notti limpide.", "Il cielo sopra la casa ronza.", "Qualcosa lassù ha guardato giù. E ha visto voi.", "Le stelle si sono fermate. Non è più solo la vostra casa.", "Il cielo è pieno. Ovunque."],
 	"eternal_night": ["", "Il buio in casa sembra più denso.", "La notte arriva prima.", "Fuori, al buio, qualcuno aspetta.", "La notte non vuole più finire.", "Il sole è solo un ricordo."],
 	"mezzanotte": ["", "Il ticchettio del pendolo si sente in tutta la casa.", "Lo sportello dell'orologio è socchiuso.", "A mezzanotte, nell'orologio, qualcuno ride.", "Il Signor Mezzanotte ha preso confidenza. Torna quando vuole.", "In casa è sempre mezzanotte."],
+	"infestazione": ["", "Una mosca ronza attorno ai piatti sporchi. Poi un'altra.", "Una fila di formiche attraversa la cucina, dritta verso il frigo.", "Uno scarafaggio corre sotto il frigo quando si accende la luce.", "Di notte, nei muri, qualcosa zampetta. Tanti qualcosa.", "I ratti non scappano più quando entrate in una stanza."],
+	"fogna": ["", "Dagli scarichi sale un odore strano.", "L'acqua nera risale dagli scarichi.", "L'acqua nera trabocca e si allarga sul pavimento.", "La casa sta allagando. Serve un idraulico.", "L'acqua nera è dappertutto."],
 	"hacker": ["", "La ventola del computer gira forte anche da spento.", "Il computer è più lento. Qualcun altro lo sta usando.", "Lo schermo del computer è nero. Una riga verde lampeggia: PAGA.", "La casa non risponde più a voi. Risponde a lui.", "Qualcuno ha pagato perché voi smettiate di esistere."],
 }
 
@@ -101,6 +115,10 @@ var camera: CameraRig
 var audio: DroneAudio
 var mal := Maledizioni.new()
 var hacker: Hacker
+## Moduli della casa che seguono le maledizioni (hacker, infestazione, fogna, acquario...):
+## ognuno può avere reset, on_hour, on_phase, on_resolved, action_ok, action_label,
+## on_special, on_used, serialize/deserialize, e le variabili key e curse.
+var modules: Array = []
 ## Tensione complessiva (0..100), calcolata dalle maledizioni: la leggono musica e giornale.
 var dread: float:
 	get:
@@ -138,8 +156,10 @@ func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
 	jumpscare.camera = c
 	add_child(jumpscare)
 	hacker = Hacker.new()
-	hacker.director = self
-	add_child(hacker)
+	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new()]:
+		m.director = self
+		add_child(m)
+		modules.append(m)
 	if not Game.sim_died.is_connected(_on_sim_died):
 		Game.sim_died.connect(_on_sim_died)
 
@@ -150,8 +170,8 @@ func reset() -> void:
 		active.queue_free()
 		active = null
 	mal = Maledizioni.new()
-	if hacker:
-		hacker.reset()
+	for m in modules:
+		m.reset()
 	pending = ""
 	_postponed = false
 	used.clear()
@@ -203,8 +223,9 @@ func resolve(id: String, text: String = "") -> void:
 	mal.resolve(id)
 	_known[id] = 0
 	next_ep[id] = Game.minutes + 1440.0
-	if id == "hacker" and hacker:
-		hacker.on_resolved()
+	for m in modules:
+		if m.curse == id and m.has_method("on_resolved"):
+			m.on_resolved()
 	if text != "":
 		Game.notify(text)
 	audio.sting()
@@ -222,8 +243,9 @@ func _sync_phases() -> void:
 		if p == old:
 			continue
 		_known[id] = p
-		if id == "hacker" and hacker:
-			hacker.on_phase(old, p)
+		for m in modules:
+			if m.curse == id and m.has_method("on_phase"):
+				m.on_phase(old, p)
 		if p > old:
 			var line: String = PHASE_UP[id][p]
 			if line != "":
@@ -271,6 +293,13 @@ func _on_sim_died(_n: String, _cause: String) -> void:
 		_sync_phases()
 
 
+func module(k: String):
+	for m in modules:
+		if m.key == k:
+			return m
+	return null
+
+
 ## La fase di una maledizione (comoda per azioni e menu).
 func phase(id: String) -> int:
 	return mal.phase(id)
@@ -284,9 +313,26 @@ func action_ok(f: Furniture, ad: Dictionary) -> bool:
 		var p := mal.phase(str(ad.requires_curse))
 		if p < int(ad.get("curse_min", 1)) or p > int(ad.get("curse_max", 5)):
 			return false
-	if hacker and not hacker.action_ok(f, ad):
-		return false
+	for m in modules:
+		if m.has_method("action_ok") and not m.action_ok(f, ad):
+			return false
 	return true
+
+
+## L'etichetta da mostrare nel menù (un modulo può aggiungere "(intasato!)" e simili).
+func action_label(f: Furniture, ad: Dictionary) -> String:
+	var l: String = ad.label
+	for m in modules:
+		if m.has_method("action_label"):
+			l = m.action_label(f, ad, l)
+	return l
+
+
+## Un Sim ha finito di usare un oggetto (anche senza special): i moduli lo sanno.
+func on_used(sim: Sim, f: Furniture, ad: Dictionary) -> void:
+	for m in modules:
+		if m.has_method("on_used"):
+			m.on_used(sim, f, ad)
 
 
 # --- orologio ----------------------------------------------------------------
@@ -297,8 +343,9 @@ func on_hour(day: int, hour: int) -> void:
 		_midnight_chime(day)
 	_feed_darkness(hour)
 	_sync_phases()
-	if hacker:
-		hacker.on_hour(day, hour)
+	for m in modules:
+		if m.has_method("on_hour"):
+			m.on_hour(day, hour)
 	if active:
 		active.on_hour(day, hour)
 		return
@@ -559,8 +606,9 @@ func on_special(sim: Sim, special: String) -> void:
 		"answer_signal":
 			_answer_signal(sim)
 			return
-	if hacker and hacker.on_special(sim, special):
-		return
+	for m in modules:
+		if m.has_method("on_special") and m.on_special(sim, special):
+			return
 	if not special.begins_with("horror:"):
 		return
 	var parts := special.split(":")
@@ -771,7 +819,10 @@ func saturation() -> float:
 # --- salvataggio -------------------------------------------------------------
 
 func serialize() -> Dictionary:
-	return {"mal": mal.serialize(), "hacker": hacker.serialize() if hacker else {}, "pending": pending, "used": used,
+	var mods := {}
+	for m in modules:
+		mods[m.key] = m.serialize()
+	return {"mal": mal.serialize(), "mods": mods, "pending": pending, "used": used,
 		"next_ep": next_ep.duplicate(), "known": _known.duplicate(),
 		"last": last_event, "last_at": last_event_at, "quiet_until": quiet_until,
 		"active": active_id(), "active_until": active.ends_at if active else 0.0, "active_fase": active.fase if active else 0}
@@ -780,8 +831,9 @@ func serialize() -> Dictionary:
 func deserialize(d: Dictionary) -> void:
 	reset()
 	mal.deserialize(d.get("mal", {}))
-	if hacker:
-		hacker.deserialize(d.get("hacker", {}))
+	var mods: Dictionary = d.get("mods", {})
+	for m in modules:
+		m.deserialize(mods.get(m.key, d.get(m.key, {})))
 	pending = str(d.get("pending", ""))
 	used = d.get("used", [])
 	next_ep = {}

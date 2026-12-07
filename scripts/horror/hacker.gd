@@ -29,6 +29,8 @@ const MAILS := [
 ]
 
 var director = null
+var key := "hacker"
+var curse := "hacker"
 var code := ""             # codice degli addebiti (torna nel fischio del modem)
 var number := ""           # il numero che la TV lampeggia di notte
 var stolen := 0            # quanto ha rubato finora (la polizia ne restituisce metà)

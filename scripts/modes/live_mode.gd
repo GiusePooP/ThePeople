@@ -173,7 +173,7 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 	if f.def_id == "cestino":
 		var fill := int(f.get_meta("fill", 0))
 		acts = acts.map(func(a): return a.merged({"label": "Svuota il cestino (%d/%d)" % [fill, Cucina.BIN_SIZE]}, true))
-	var labels: Array = acts.map(func(a): return Cucina.shop_label() if a.get("expand", "") == "shop" else a.label)
+	var labels: Array = acts.map(func(a): return Cucina.shop_label() if a.get("expand", "") == "shop" else (Game.director.action_label(f, a) if Game.director else a.label))
 	var makers: Array = acts.map(func(ad): return func(): return SimAction.use(f, ad))
 	# la TV si può guardare anche seduti, se nella stessa stanza c'è un divano o una sedia
 	if f.has_screen() and f.def_id == "tv" and sim and not f.has_meta("guasto"):

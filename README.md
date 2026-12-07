@@ -21,6 +21,24 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.2: infestazione, fogna e acquario
+
+**Infestazione**
+- I piatti sporchi lasciati in giro dalla famiglia (6 o più per più di un giorno) attirano animali, uno nuovo per fase: mosche, formiche, scarafaggi, topi, ratti. Girano per casa e mangiano il cibo del frigo.
+- Fino alla fase 3 basta pulire: smettendo, l'infestazione cala. La disinfestazione (dal telefono, §300) la fa scendere di due fasi.
+- Dalla fase 4 arriva una **malattia** che si attacca a tutta la famiglia: chi è malato si muove e fa tutto più lentamente. Si guarisce prendendo le medicine dall'armadietto **ogni giorno per 7 giorni**; un giorno saltato fa ricominciare. Al culmine, senza medicine per tre giorni, si muore.
+- Per uscirne nelle fasi 4-5 servono tutte e tre le cose: casa pulita, disinfestazione e nessun malato.
+- I piatti lasciati dallo skinwalker non contano.
+
+**La fogna**
+- WC, lavandini, docce e vasche si sporcano a ogni uso e, sporchi, a volte si intasano. Nuove azioni **Pulisci** e **Sturalo** (Manualità). Il menù avverte quando un sanitario è sporco o intasato, e i Sim da soli non usano quelli intasati.
+- Usarli intasati fa risalire l'**acqua nera**: trabocca, poi allaga la casa cella dopo cella (si ferma ai muri, passa dalle porte) e rovina gli oggetti che tocca, che vanno riparati.
+- Si risolve chiamando **l'idraulico** (§250). Il pavimento poi va pulito.
+
+**Acquario**
+- I pesci vanno nutriti: dopo tre giorni senza cibo muoiono e galleggiano a pancia in su. Si ricomprano ("Compra pesci nuovi", §60).
+- Ogni tanto tra i pesci nuovi ce n'è uno sbagliato: più grosso, verdastro, coi denti. Per ora si guarda e basta.
+
 ## Novità della versione 0.9.1: gli eventi li provochi tu
 
 **Gli eventi non arrivano più col calendario: li provochi tu**
@@ -431,6 +449,9 @@ scripts/horror/horror_director.gd  regista dell'orrore: maledizioni, indizi, epi
 scripts/horror/maledizioni.gd      contatori e fasi degli eventi (locali e globali)
 scripts/horror/hacker.gd           l'hacker: furti, computer, casa, sicari, rapimento
 scripts/horror/event_sicari.gd     i sicari dell'hacker
+scripts/horror/infestazione.gd     piatti sporchi, animali, malattia e cura
+scripts/horror/fogna.gd            sanitari sporchi e intasati, acqua nera, idraulico
+scripts/horror/acquario.gd         pesci da nutrire (e qualche pesce sbagliato)
 scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
 scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi

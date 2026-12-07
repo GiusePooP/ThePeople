@@ -179,9 +179,14 @@ func state_data() -> Dictionary:
 		d.plant = plant.duplicate()
 	if potted:
 		d.pot = true
-	if has_meta("guasto"):
-		d.guasto = true
+	for k in SAVED_META:
+		if has_meta(k):
+			d[k] = get_meta(k)
 	return d
+
+
+## Stati degli eventi salvati con l'oggetto (guasti, sanitari sporchi, pesci...).
+const SAVED_META := ["guasto", "sporco", "intasato", "fed_at", "pesci", "genere", "antica"]
 
 
 func apply_state(d: Dictionary) -> void:
@@ -193,8 +198,11 @@ func apply_state(d: Dictionary) -> void:
 	if d.has("plant"):
 		plant = d.plant.duplicate()
 	potted = bool(d.get("pot", false))
-	if d.get("guasto", false):
-		set_meta("guasto", true)
+	for k in SAVED_META:
+		if d.has(k):
+			set_meta(k, d[k])
+	if has_meta("pesci"):
+		set_fish(str(get_meta("pesci")))
 	if def.has("garden"):
 		update_plant()
 
@@ -266,6 +274,27 @@ func set_label(text: String) -> void:
 
 func is_active() -> bool:
 	return _active
+
+
+## Pesci dell'acquario: "vivi", "morti" (a pancia in su, grigi), "strano" (uno è... diverso).
+var _fish_parts: Array = []
+
+
+func set_fish(mode: String) -> void:
+	for i in _fish_parts.size():
+		var mi: MeshInstance3D = _fish_parts[i][0]
+		mi.transform = _fish_parts[i][1]
+		var col: Color = _fish_parts[i][2]
+		match mode:
+			"morti":
+				mi.rotate_z(PI)
+				mi.position.y = 1.17
+				col = Color("#9a9a8a")
+			"strano":
+				if i == 0:
+					mi.scale = Vector3(2.2, 2.4, 1.6)
+					col = Color("#8fa03a")
+		mi.material_override = _mat_for({"color": col, "kind": "box"})
 
 
 func has_screen() -> bool:
@@ -619,6 +648,8 @@ func _build() -> void:
 			mi.set_meta("g", p.g)
 		if p.get("idle_only", false) and not ghost:
 			_idle_parts.append(mi)
+		if p.get("fish", false) and not ghost:
+			_fish_parts.append([mi, mi.transform, p.color])
 		if p.get("active_only", false) and not ghost:
 			mi.visible = false
 			_active_parts.append(mi)

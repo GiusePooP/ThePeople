@@ -34,6 +34,7 @@ var memories: Array = []          # [{"d": giorno, "t": testo, "g": bello?}]
 var stats: Dictionary = {}
 var mood_mods: Array = []         # [[valore, fino_a_minuto]]
 var _sanity_warn := 100.0
+var sick := false                # malato (infestazione): si muove e fa tutto più lentamente
 var mirror_talk := 0.0           # minuti di fila passati a parlare col riflesso
 var _life_t := 0.0
 
@@ -563,7 +564,7 @@ func _walk(dm: float) -> void:
 		if _goals.is_empty() or not _plan(_goals):
 			_fail("%s non riesce più ad arrivarci." % sim_name, current)
 			return
-	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else (0.55 if current.sleepwalk else 1.0))
+	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else (0.55 if current.sleepwalk else 1.0)) * (0.6 if sick else 1.0)
 	while dist > 0.0 and not _path.is_empty():
 		var tgt: Vector3 = _path[0]
 		var to := tgt - position
@@ -993,6 +994,8 @@ func _do(dm: float) -> void:
 			return
 		_face(f.position)
 		return
+	if sick:
+		dm *= 0.65     # malato: ogni azione dura di più
 	a.elapsed += dm
 	for k in a.fx:
 		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm, 0.0, 100.0)
@@ -1212,6 +1215,8 @@ func _finish() -> void:
 			Game.newspaper_read.emit(self)
 	elif special != "" and Game.director:
 		Game.director.on_special(self, special)
+	if a.kind == "use" and Game.director and is_instance_valid(a.furniture):
+		Game.director.on_used(self, a.furniture, a.adef)
 	if a.kind == "clean":
 		lot.remove_puddle(a.target_cell)
 	if a.kind == "use" and not (a.adef.get("paint", false) and is_instance_valid(a.furniture) and not a.furniture.painting_done()):

@@ -249,7 +249,7 @@ func _make_mess(angry: bool) -> void:
 		if fake.lot.is_walkable(c) and fake.lot.is_indoor(c) and not fake.lot.puddles.has(c):
 			fake.lot.add_puddle(c)
 	if randf() < 0.5:
-		fake.lot.add_plate(fake.lot.plate_spot(fake.position))
+		fake.lot.add_plate(fake.lot.plate_spot(fake.position)).set_meta("no_count", true)   # non è colpa della famiglia
 	# mangia dal frigo: ha sempre fame, ma non ingrassa mai
 	if Cucina.fresh_units() > 0 and randf() < 0.6:
 		var eaten := Cucina.take(randi_range(2, 5) * (2 if angry else 1))

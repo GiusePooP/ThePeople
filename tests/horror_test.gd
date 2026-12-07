@@ -497,6 +497,98 @@ func _run() -> void:
 		h.escape_scene(last)
 	check(h.kidnapped == "", "dopo tre giorni: o è scappato o non c'è più")
 
+	print("== Infestazione")
+	await fresh()
+	var inf: Infestazione = d.module("infestazione")
+	var hc: Vector3 = Vector3(main.lot.floors.keys()[0].x + 0.5, 0.8, main.lot.floors.keys()[0].y + 0.5)
+	for i in 7:
+		main.lot.add_plate(hc + Vector3(0.05 * i, 0, 0))
+	var evp: Node3D = main.lot.add_plate(hc)
+	evp.set_meta("no_count", true)
+	check(inf.count_plates() == 7, "contano solo i piatti lasciati dalla famiglia")
+	for i in 26:
+		inf.on_hour(Game.day(), 14)
+	check(d.mal.level("infestazione") > 0.0, "piatti sporchi per più di un giorno attirano gli animali")
+	d.mal.set_phase("infestazione", 3)
+	inf.on_hour(Game.day(), 14)
+	check(inf._critters.size() == 20, "un animale nuovo per fase: mosche, formiche, scarafaggi (%d)" % inf._critters.size())
+	d.mal.set_phase("infestazione", 4)
+	inf.on_hour(Game.day(), 9)
+	check(inf.sick.size() == 1 and Game.sims.any(func(s): return s.sick), "in fase 4 arriva la malattia")
+	for i in 4:
+		inf._daily(Game.day(), 4)
+	check(inf.sick.size() == Game.sims.size(), "si attacca a tutta la famiglia")
+	var ill: Sim = Game.sims[0]
+	var med: Furniture = main.lot.place_furniture("medicinali", Vector2i(21, 14), 0)
+	var med_ad: Dictionary = med.def.actions[0]
+	for i in 7:
+		inf.on_used(ill, med, med_ad)
+		inf._daily(Game.day(), 4)
+	check(not ill.sick and not inf.sick.has(ill.sim_name), "sette giorni di medicine e guarisce")
+	d.mal.set_phase("infestazione", 5)
+	var other_ill: Sim = Game.sims[1]
+	inf.sick[other_ill.sim_name].untreated = 2
+	inf._daily(Game.day(), 5)
+	check(other_ill.dead, "al culmine, senza medicine, si muore")
+	check(d.action_ok(by_def("telefono") if main.lot.furniture.any(func(f): return f.def_id == "telefono") else main.lot.place_furniture("telefono", Vector2i(4, 14), 0), {"id": "disinfestazione"}), "si può chiamare la disinfestazione")
+	Game.money = 2000
+	inf.on_special(ill, "pest_control")
+	check(inf.disinfested and inf._critters.is_empty(), "la disinfestazione porta via gli animali")
+	check(d.mal.phase("infestazione") == 5, "ma senza casa pulita non è finita")
+	for pl in main.lot.plates.duplicate():
+		main.lot.remove_plate(pl)
+	for n in inf.sick.keys():
+		inf.heal(inf._sim(n))    # chi si era riammalato finisce la cura
+	inf.check_resolution()
+	check(d.mal.phase("infestazione") == 0, "casa pulita, disinfestata e nessun malato: è finita")
+
+	print("== La fogna")
+	await fresh()
+	var fo: Fogna = d.module("fogna")
+	var wc: Furniture = by_def("wc")
+	var wc_use: Dictionary = wc.def.actions.filter(func(a): return a.id == "usa")[0]
+	var plumber: Sim = Game.sims[0]
+	for i in 12:
+		fo.on_used(plumber, wc, wc_use)
+	check(Fogna.dirt(wc) >= 60.0, "a forza di usarlo il WC si sporca (%d)" % int(Fogna.dirt(wc)))
+	wc.set_meta("intasato", true)
+	check(d.action_label(wc, wc_use).contains("intasato"), "il menù avverte che è intasato")
+	check(d.action_ok(wc, wc.def.actions.filter(func(a): return a.id == "stura")[0]), "si può sturare")
+	fo.on_used(plumber, wc, wc_use)
+	check(d.mal.level("fogna") > 0.0 and main.lot.puddles.values().any(func(p): return p.has_meta("dark")), "usarlo intasato fa risalire l'acqua nera")
+	d.mal.set_phase("fogna", 4)
+	var dark0: int = main.lot.puddles.size()
+	for i in 6:
+		fo.on_hour(Game.day(), 14)
+	check(main.lot.puddles.size() > dark0, "in assedio l'acqua nera allaga la casa (%d -> %d)" % [dark0, main.lot.puddles.size()])
+	main.save_game()
+	main.load_game()
+	await get_tree().process_frame
+	wc = by_def("wc")
+	check(Fogna.clogged(wc) and main.lot.puddles.values().any(func(p): return p.has_meta("dark")), "WC intasato e acqua nera sopravvivono al salvataggio")
+	fo = d.module("fogna")
+	Game.money = 2000
+	fo.on_special(Game.sims[0], "plumber")
+	check(d.mal.phase("fogna") == 0 and not Fogna.clogged(wc), "l'idraulico risolve tutto (il pavimento resta da pulire)")
+
+	print("== Acquario")
+	await fresh()
+	var aq: Acquario = d.module("acquario")
+	var tank: Furniture = main.lot.place_furniture("acquario", Vector2i(16, 14), 0)
+	aq.on_hour(Game.day(), 10)
+	check(tank.has_meta("fed_at") and Acquario.state(tank) == "vivi", "pesci vivi appena comprati")
+	Game.minutes += 3.2 * 1440.0
+	aq.on_hour(Game.day(), 10)
+	check(Acquario.state(tank) == "morti", "senza cibo per tre giorni muoiono")
+	var buy: Dictionary = tank.def.actions.filter(func(a): return a.id == "compra_pesci")[0]
+	check(d.action_ok(tank, buy) and not d.action_ok(tank, tank.def.actions[0]), "si possono solo ricomprare")
+	var fisher: Sim = Game.sims[0]
+	fisher.interrupt()
+	Game.money = 1000
+	fisher.enqueue(SimAction.use(tank, buy))
+	sim_minutes(40.0)
+	check(Acquario.state(tank) in ["vivi", "strano"], "pesci nuovi (%s)" % Acquario.state(tank))
+
 	print("== Fine partita")
 	await fresh()
 	for s in Game.sims.duplicate():

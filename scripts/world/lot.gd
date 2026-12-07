@@ -813,7 +813,8 @@ func ensure_dumpster() -> void:
 
 # --- pozzanghere -------------------------------------------------------------
 
-func add_puddle(c: Vector2i) -> void:
+## Pozzanghera (di pipì, o di acqua nera della fogna se dark).
+func add_puddle(c: Vector2i, dark: bool = false) -> void:
 	if puddles.has(c) or not in_bounds(c):
 		return
 	var mi := MeshInstance3D.new()
@@ -824,10 +825,14 @@ func add_puddle(c: Vector2i) -> void:
 	mi.mesh = m
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/puddle.gdshader")
-	mat.set_shader_parameter("albedo", Color(0.93, 0.82, 0.25, 0.8))
+	mat.set_shader_parameter("albedo", Color(0.12, 0.11, 0.08, 0.92) if dark else Color(0.93, 0.82, 0.25, 0.8))
 	mi.material_override = mat
+	if dark:
+		mi.set_meta("dark", true)
+		mi.scale = Vector3(1.15, 1.0, 1.15)
 	mi.position = cell_center(c) + Vector3(0, 0.035, 0)
-	mi.scale = Vector3(1.0, 1.0, 0.7)
+	if not dark:
+		mi.scale = Vector3(1.0, 1.0, 0.7)
 	_puddle_root.add_child(mi)
 	puddles[c] = mi
 	_mark_changed()
@@ -1462,10 +1467,10 @@ func serialize() -> Dictionary:
 		fu.append(f.serialize())
 	var pu: Array = []
 	for c in puddles:
-		pu.append([c.x, c.y])
+		pu.append([c.x, c.y, 1 if puddles[c].has_meta("dark") else 0])
 	var pl: Array = []
 	for n in plates:
-		pl.append([n.position.x, n.position.y, n.position.z])
+		pl.append([n.position.x, n.position.y, n.position.z, 1 if n.has_meta("no_count") else 0])
 	var bk: Array = []
 	for n in books:
 		if is_instance_valid(n):
@@ -1518,9 +1523,11 @@ func deserialize(d: Dictionary) -> void:
 				fu.apply_state(f[6])
 	fix_wall_items()
 	for p in d.get("puddles", []):
-		add_puddle(Vector2i(int(p[0]), int(p[1])))
+		add_puddle(Vector2i(int(p[0]), int(p[1])), p.size() > 2 and int(p[2]) == 1)
 	for p in d.get("plates", []):
-		add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])))
+		var pn := add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])))
+		if p.size() > 3 and int(p[3]) == 1 and pn:
+			pn.set_meta("no_count", true)
 	for b in d.get("books", []):
 		add_book(Vector3(float(b[0]), 0, float(b[1])), str(b[2]))
 	ensure_mailbox()

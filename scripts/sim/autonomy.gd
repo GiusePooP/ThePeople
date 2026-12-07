@@ -13,7 +13,7 @@ static func choose(sim: Sim) -> void:
 	# oggetti di tutti i piani: quelli lontani (o a un altro piano) pesano meno
 	var reach := {}
 	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
-		if not f.is_free_for(sim) or f.def.get("stairs", false) or f.has_meta("guasto"):
+		if not f.is_free_for(sim) or f.def.get("stairs", false) or f.has_meta("guasto") or f.get_meta("intasato", false):
 			continue
 		if f.def_id == "computer" and Game.director and Game.director.hacker and Game.director.hacker.pc_blocked:
 			continue
@@ -29,6 +29,8 @@ static func choose(sim: Sim) -> void:
 			if ad.get("paint", false) and f.painting_done():
 				continue
 			if ad.get("special", "") not in ["", "meal"]:
+				continue
+			if Game.director and not Game.director.action_ok(f, ad):
 				continue
 			if ad.has("food_cost") and Cucina.fresh_units() < int(ad.food_cost):
 				continue

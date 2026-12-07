@@ -306,6 +306,8 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.14, 0.02, 0.02), Vector3(0.36, 0.71, -0.45), "#c8ccd4"),
 	], [
 		_a("usa", "Usa il WC", 12, {"vescica": 8.5}, {"use": "on", "pose": "sit", "seat": 0.44, "use_pos": Vector3(0, 0, 0.05), "undress": "gambe"}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
 	], front)
 
 	_def("lavandino", "Lavandino", 180, "Bagno", Vector2i(1, 1), [
@@ -325,6 +327,8 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.04, 0.1, 0.04), Vector3(0.12, 1.26, -0.42), "#e8a0c0"),
 	], [
 		_a("lava", "Lavati le mani", 8, {"igiene": 1.6}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
 	], front)
 
 	_def("doccia", "Doccia", 650, "Bagno", Vector2i(1, 1), [
@@ -336,6 +340,8 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.15, 0.04, 0.15), Vector3(0, 2.0, -0.33), "#9aa5b1"),
 	], [
 		_a("doccia", "Fai la doccia", 30, {"igiene": 3.5}, {"use": "on", "pose": "shower", "use_pos": Vector3(0, 0.1, 0), "undress": "nudo"}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
 	], front)
 
 	_def("vasca", "Vasca da bagno", 850, "Bagno", Vector2i(1, 2), [
@@ -361,6 +367,8 @@ func _build_defs() -> void:
 	], [
 		# seduto verso la testata (schiena al cuscino), le gambe verso il rubinetto
 		_a("bagno", "Fai un bagno rilassante", 45, {"igiene": 2.4, "comfort": 0.8}, {"use": "on", "pose": "sit", "seat": 0.35, "use_pos": Vector3(0, 0, 0.55), "use_yaw": PI, "undress": "nudo"}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
 	], [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(1, -0.5), Vector2(-1, -0.5)])
 
 	# --- Elettronica ---
@@ -457,6 +465,8 @@ func _build_defs() -> void:
 		_a("ordina", "Ordina la spesa (§120)", 5, {}, {"voice": "phone", "special": "order_food", "pose": "phone", "prop": "cornetta"}),
 		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"voice": "phone_unknown", "special": "horror:haunting:2", "pose": "phone", "prop": "cornetta"}),
 		_a("polizia_hacker", "Chiama la polizia", 10, {}, {"voice": "phone", "special": "police", "pose": "phone", "prop": "cornetta"}),
+		_a("disinfestazione", "Chiama la disinfestazione (§300)", 10, {}, {"voice": "phone", "special": "pest_control", "pose": "phone", "prop": "cornetta"}),
+		_a("idraulico", "Chiama l'idraulico (§250)", 10, {}, {"voice": "phone", "special": "plumber", "pose": "phone", "prop": "cornetta"}),
 	], front)
 
 	_def("telescopio", "Telescopio", 650, "Elettronica", Vector2i(1, 1), [
@@ -652,12 +662,13 @@ func _build_defs() -> void:
 	_def("acquario", "Acquario", 520, "Decorazioni", Vector2i(1, 1), [
 		_p("box", Vector3(0.8, 0.7, 0.45), Vector3(0, 0.35, -0.1), "#3a2a22"),
 		_p("box", Vector3(0.8, 0.5, 0.45), Vector3(0, 0.95, -0.1), "#7fc8e8", {"glass": true}),
-		_p("box", Vector3(0.1, 0.06, 0.02), Vector3(-0.15, 1.0, 0.0), "#ff8a2a"),
-		_p("box", Vector3(0.08, 0.05, 0.02), Vector3(0.18, 0.85, -0.15), "#e8c22a"),
+		_p("box", Vector3(0.1, 0.06, 0.02), Vector3(-0.15, 1.0, 0.0), "#ff8a2a", {"fish": true}),
+		_p("box", Vector3(0.08, 0.05, 0.02), Vector3(0.18, 0.85, -0.15), "#e8c22a", {"fish": true}),
 		_p("box", Vector3(0.82, 0.05, 0.47), Vector3(0, 1.22, -0.1), "#2b2b30"),
 	], [
 		_a("pesci", "Guarda i pesci", 20, {"divertimento": 0.5, "comfort": 0.3}, {"continuous": true}),
-		_a("nutri", "Dai da mangiare ai pesci", 4, {"divertimento": 0.2}),
+		_a("nutri", "Dai da mangiare ai pesci", 4, {"divertimento": 0.2}, {"feed_fish": true}),
+		_a("compra_pesci", "Compra pesci nuovi (§60)", 10, {}, {"special": "buy_fish"}),
 	], front, {"decor": 3.0})
 
 	_def("pendolo", "Orologio a pendolo", 600, "Decorazioni", Vector2i(1, 1), [
