@@ -145,6 +145,8 @@ func job_pay() -> int:
 # --- coda --------------------------------------------------------------------
 
 func enqueue(a: SimAction) -> bool:
+	if not a.autonomous and not at_work and Game.director and Game.director.refuses(self, a):
+		return false
 	if at_work:
 		Game.notify("%s è al lavoro fino alle 17:00." % sim_name)
 		return false
@@ -754,7 +756,7 @@ func _enter_do(a: SimAction) -> void:
 		_piano = Pianista.new()
 		a.furniture.add_child(_piano)
 		_piano.position = Vector3(0, 0.9, 0)
-		_piano.setup(self)
+		_piano.setup(self, str(a.adef.get("genre", "classica")))
 	if a.adef.has("table_plate"):
 		a.plate = lot.add_plate(a.adef.table_plate, true)
 	if a.adef.get("radio", false) and is_instance_valid(a.furniture):
@@ -996,6 +998,8 @@ func _do(dm: float) -> void:
 		return
 	if sick:
 		dm *= 0.65     # malato: ogni azione dura di più
+	if a.adef.get("hook", false) and Game.director:
+		Game.director.on_action_tick(self, a, dm)
 	a.elapsed += dm
 	for k in a.fx:
 		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm, 0.0, 100.0)

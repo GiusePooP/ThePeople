@@ -24,6 +24,7 @@ const ARCS := {
 	"hacker": {"nome": "L'hacker", "globale": false},
 	"infestazione": {"nome": "Infestazione", "globale": false},
 	"fogna": {"nome": "La fogna", "globale": false},
+	"pianoforte": {"nome": "Il pianoforte", "globale": false},
 }
 
 var lv: Dictionary = {}         # id -> contatore
@@ -79,6 +80,13 @@ func feed(id: String, amount: float) -> int:
 	if float(fed_today[id]) >= MIN_DAILY:
 		fed_at[id] = Game.minutes
 	return phase(id) - before
+
+
+## Si fa la cosa giusta: nelle fasi 1-3 cala un po' (non sotto lo zero).
+func soothe(id: String, amount: float) -> void:
+	if phase(id) >= 4 or level(id) <= 0.0:
+		return
+	lv[id] = maxf(0.0, level(id) - amount)
 
 
 ## Un passo indietro (riscatto pagato, antivirus): torna a metà della fase prima.

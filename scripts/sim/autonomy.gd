@@ -30,7 +30,7 @@ static func choose(sim: Sim) -> void:
 				continue
 			if ad.get("special", "") not in ["", "meal"]:
 				continue
-			if Game.director and not Game.director.action_ok(f, ad):
+			if ad.get("no_auto", false) or (Game.director and not Game.director.action_ok(f, ad)):
 				continue
 			if ad.has("food_cost") and Cucina.fresh_units() < int(ad.food_cost):
 				continue

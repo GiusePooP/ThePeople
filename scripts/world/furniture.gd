@@ -186,7 +186,7 @@ func state_data() -> Dictionary:
 
 
 ## Stati degli eventi salvati con l'oggetto (guasti, sanitari sporchi, pesci...).
-const SAVED_META := ["guasto", "sporco", "intasato", "fed_at", "pesci", "genere", "antica"]
+const SAVED_META := ["guasto", "sporco", "intasato", "fed_at", "pesci", "in_fiamme", "fuoco_controllato"]
 
 
 func apply_state(d: Dictionary) -> void:

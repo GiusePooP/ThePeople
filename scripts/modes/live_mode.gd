@@ -158,7 +158,8 @@ func _special_action(kind: String, label: String, target: Sim) -> SimAction:
 func _click_furniture(f: Furniture, pos: Vector2) -> void:
 	var sim: Sim = Game.selected_sim
 	var acts: Array = []
-	for ad in ([Hacker.REPAIR_AD] if f.has_meta("guasto") else f.def.actions):
+	var over: Array = Game.director.menu_override(f) if Game.director else []
+	for ad in (over if not over.is_empty() else f.def.actions):
 		if ad.get("special", "") == "job" and sim and not sim.job.is_empty():
 			continue
 		if Game.director == null and (ad.has("requires_event") or ad.has("requires_curse")):
@@ -176,7 +177,7 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 	var labels: Array = acts.map(func(a): return Cucina.shop_label() if a.get("expand", "") == "shop" else (Game.director.action_label(f, a) if Game.director else a.label))
 	var makers: Array = acts.map(func(ad): return func(): return SimAction.use(f, ad))
 	# la TV si può guardare anche seduti, se nella stessa stanza c'è un divano o una sedia
-	if f.has_screen() and f.def_id == "tv" and sim and not f.has_meta("guasto"):
+	if f.has_screen() and f.def_id == "tv" and sim and over.is_empty():
 		var seated := Interazioni.tv_seat_action(lot, f, sim)
 		if seated:
 			labels.append(seated.label)

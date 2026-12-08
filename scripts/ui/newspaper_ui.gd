@@ -233,7 +233,10 @@ func _fill(sim, director) -> void:
 	var main: Array
 	var last: String = director.last_event if director else ""
 	var recent: bool = director != null and last != "" and Game.minutes - director.last_event_at < 3.5 * 1440.0
-	if soc < 0.8 and rng.randf() < 0.75:
+	var special: Dictionary = Game.get_meta("prima_pagina") if Game.has_meta("prima_pagina") else {}
+	if not special.is_empty() and Game.day() >= int(special.day) - 1 and Game.day() <= int(special.day) + 1:
+		main = [special.t, special.b]
+	elif soc < 0.8 and rng.randf() < 0.75:
 		var k := clampi(int((1.0 - soc) * DECLINE.size()), 0, DECLINE.size() - 1)
 		main = DECLINE[mini(k, DECLINE.size() - 1)]
 	elif recent and EVENT_NEWS.has(last):

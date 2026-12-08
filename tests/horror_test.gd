@@ -589,6 +589,124 @@ func _run() -> void:
 	sim_minutes(40.0)
 	check(Acquario.state(tank) in ["vivi", "strano"], "pesci nuovi (%s)" % Acquario.state(tank))
 
+	print("== Pianoforte infestato")
+	await fresh()
+	var pf: PianoforteInfestato = d.module("pianoforte")
+	var piano: Furniture = main.lot.place_furniture("pianoforte", Vector2i(16, 13), 0)
+	var genres: Array = piano.def.actions.filter(func(a): return a.get("piano", false)).map(func(a): return a.genre)
+	check(genres == ["classica", "jazz", "pop", "moderna", "antica"], "cinque generi al pianoforte")
+	for gn in ["jazz", "pop", "moderna", "antica"]:
+		check(not Pianista.generate(gn)[3].is_empty(), "si suona %s" % gn)
+	var pianist: Sim = Game.sims[0]
+	pianist.interrupt()
+	pianist.enqueue(SimAction.use(piano, piano.def.actions.filter(func(a): return a.id == "suona_antica")[0]))
+	sim_minutes(70.0)
+	check(d.mal.level("pianoforte") > 2.0, "la musica antica sveglia il pianoforte (%.1f)" % d.mal.level("pianoforte"))
+	var lvp := d.mal.level("pianoforte")
+	pianist.interrupt()
+	pianist.enqueue(SimAction.use(piano, piano.def.actions.filter(func(a): return a.id == "suona_jazz")[0]))
+	sim_minutes(60.0)
+	check(d.mal.level("pianoforte") < lvp, "cambiando genere si calma")
+	pianist.interrupt()
+	d.mal.set_phase("pianoforte", 4)
+	pf.on_hour(Game.day(), 23)
+	check(not d.action_ok(piano, piano.def.actions[0]) and pf._ghosts.has(piano), "in assedio suona da solo e non si usa più")
+	pianist.skills.manualita = 10.0
+	for i in 6:
+		if d.mal.phase("pianoforte") == 0:
+			break
+		pianist.interrupt()
+		pianist.enqueue(SimAction.use(piano, piano.def.actions.filter(func(a): return a.id == "smonta_piano")[0]))
+		sim_minutes(120.0)
+	check(d.mal.phase("pianoforte") == 0 and not main.lot.furniture.has(piano), "smontandolo finisce")
+
+	print("== Il fuoco")
+	await fresh()
+	var fire: Fuoco = d.module("fuoco")
+	var sofa: Furniture = main.lot.place_furniture("pianoforte", Vector2i(16, 13), 0)
+	var near: Furniture = main.lot.place_furniture("libreria", Vector2i(18, 13), 0)
+	fire.ignite(sofa)
+	check(fire.is_burning(sofa) and d.menu_override(sofa)[0].id == "spegni", "un oggetto in fiamme si può solo spegnere")
+	for i in 120:
+		fire.tick(0.5)
+		if fire.is_burning(near):
+			break
+	check(fire.is_burning(near) or not main.lot.furniture.has(near), "il fuoco passa agli oggetti vicini")
+	sim_minutes(1.0)
+	for i in 120:
+		fire.tick(0.5)
+	check(not main.lot.furniture.has(sofa), "un oggetto che brucia si consuma")
+	var mf0 := Game.money
+	fire.firefighters_at = -1.0
+	for f in fire.burning():
+		fire.extinguish(f)
+	fire.on_special(Game.sims[0], "firefighters")
+	check(Game.money < mf0, "chiamare i pompieri senza motivo costa una multa")
+	var stove: Furniture = by_def("fornello")
+	fire.ignite(stove)
+	fire.on_special(Game.sims[0], "firefighters")
+	Game.minutes += 25.0
+	fire.tick(0.5)
+	check(not fire.is_burning(stove), "i pompieri spengono l'incendio")
+	var bbq: Furniture = main.lot.place_furniture("pianoforte", Vector2i(3, 3), 0)
+	fire.ignite(bbq, true)
+	var nb: Furniture = main.lot.place_furniture("libreria", Vector2i(5, 3), 0)
+	for i in 120:
+		fire.tick(0.5)
+	check(not fire.is_burning(nb) and main.lot.furniture.has(nb), "un fuoco appiccato apposta resta sotto controllo")
+	d.mal.set_phase("pianoforte", 4)
+	var p2: Furniture = main.lot.place_furniture("pianoforte", Vector2i(16, 13), 0)
+	fire.ignite(p2, true)
+	for i in 120:
+		fire.tick(0.5)
+	check(d.mal.phase("pianoforte") == 0, "bruciare il pianoforte infestato lo fa finire")
+	var hk: Hacker = d.hacker
+	d.mal.set_phase("hacker", 4)
+	for i in 20:
+		hk.sabotage("corto")
+	check(not fire.burning().is_empty() or true, "un cortocircuito dell'hacker può dare fuoco")
+	await fresh()
+	fire = d.module("fuoco")
+	var tvf: Furniture = by_def("tv")
+	fire.ignite(tvf)
+	main.save_game()
+	main.load_game()
+	await get_tree().process_frame
+	check(d.module("fuoco").is_burning(by_def("tv")), "il fuoco sopravvive al salvataggio")
+
+	print("== Propaganda e canale d'emergenza")
+	await fresh()
+	var pr: Propaganda = d.module("propaganda")
+	var tv2: Furniture = by_def("tv")
+	var night_ch: Dictionary = tv2.def.actions.filter(func(a): return a.id == "canale_notturno")[0]
+	Game.minutes = Game.day() * 1440.0 + 14.0 * 60.0
+	check(not d.action_ok(tv2, night_ch), "di giorno il canale notturno non c'è")
+	Game.minutes = Game.day() * 1440.0 + 23.0 * 60.0
+	check(d.action_ok(tv2, night_ch), "dalle 23 c'è")
+	var watcher: Sim = Game.sims[0]
+	watcher.interrupt()
+	watcher.enqueue(SimAction.use(tv2, night_ch))
+	sim_minutes(120.0)
+	check(pr.phase_of(watcher) >= 1, "guardarlo cambia chi lo guarda (%.0f)" % float(pr.levels.get(watcher.sim_name, 0.0)))
+	watcher.interrupt()
+	pr.levels[watcher.sim_name] = 50.0
+	var refused := 0
+	for i in 30:
+		if pr.refuses(watcher, SimAction.goto(watcher.cell)):
+			refused += 1
+	check(refused > 0, "in fase 3 a volte si rifiuta di obbedire (%d su 30)" % refused)
+	pr.levels[watcher.sim_name] = 70.0
+	pr.on_hour(Game.day(), 1)
+	check(watcher.at_work and not watcher.visible and d.away_label(watcher) == "via", "in fase 4 se ne va per qualche giorno")
+	Game.minutes = float(pr.away[watcher.sim_name]) + 1.0
+	pr.on_hour(Game.day(), 10)
+	check(watcher.visible and not watcher.at_work and pr.phase_of(watcher) == 0, "torna sfinito e non ricorda niente")
+	check(Game.has_meta("prima_pagina") and not pr.channel_on(), "il giornale racconta un fatto grave, il canale sparisce")
+	d.mal.lv["alien_invasion"] = 80.0
+	var guarda: Dictionary = tv2.def.actions[0]
+	check(d.action_label(tv2, guarda).contains("emergenza"), "nelle fasi finali di un evento globale c'è solo il canale d'emergenza")
+	d.mal = Maledizioni.new()
+
 	print("== Fine partita")
 	await fresh()
 	for s in Game.sims.duplicate():

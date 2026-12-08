@@ -104,6 +104,11 @@ static func _pc(extra: Dictionary = {}) -> Dictionary:
 	return d
 
 
+static func _piano_ad(genre: String) -> Dictionary:
+	return {"skill": "creativita", "skill_rate": 0.015, "use": "on", "pose": "sit_piano", "seat": 0.47, "use_pos": Vector3(0, 0, 0.62), "use_yaw": PI,
+		"piano": true, "continuous": true, "genre": genre, "hook": genre != "antica"}
+
+
 static func _a(id: String, label: String, dur: float, fx: Dictionary, extra: Dictionary = {}) -> Dictionary:
 	var d := {"id": id, "label": label, "dur": dur, "fx": fx, "use": "near", "pose": "use"}
 	d.merge(extra, true)
@@ -389,6 +394,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.012, 0.45, 0.012), Vector3(0.12, 1.33, -0.1), "#aab0bb", {"rot": Vector3(0, 0, -0.45)}),
 	], [
 		_a("guarda", "Guarda la TV", 120, {"divertimento": 0.8}, {"pose": "stand", "voice": "tv", "voice_rate": 0.3, "continuous": true}),
+		_a("canale_notturno", "Guarda il canale notturno", 60, {"divertimento": 0.5, "comfort": 0.3}, {"pose": "stand", "voice": "tv", "voice_rate": 0.1, "continuous": true, "propaganda": true, "hook": true, "no_auto": true}),
 	], [Vector2(0, 2), Vector2(-1, 2), Vector2(1, 2), Vector2(0, 3), Vector2(-1, 3), Vector2(1, 3)])
 
 	_def("stereo", "Stereo", 280, "Elettronica", Vector2i(1, 1), [
@@ -465,6 +471,7 @@ func _build_defs() -> void:
 		_a("ordina", "Ordina la spesa (§120)", 5, {}, {"voice": "phone", "special": "order_food", "pose": "phone", "prop": "cornetta"}),
 		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"voice": "phone_unknown", "special": "horror:haunting:2", "pose": "phone", "prop": "cornetta"}),
 		_a("polizia_hacker", "Chiama la polizia", 10, {}, {"voice": "phone", "special": "police", "pose": "phone", "prop": "cornetta"}),
+		_a("pompieri", "Chiama i pompieri", 6, {}, {"voice": "phone", "special": "firefighters", "pose": "phone", "prop": "cornetta"}),
 		_a("disinfestazione", "Chiama la disinfestazione (§300)", 10, {}, {"voice": "phone", "special": "pest_control", "pose": "phone", "prop": "cornetta"}),
 		_a("idraulico", "Chiama l'idraulico (§250)", 10, {}, {"voice": "phone", "special": "plumber", "pose": "phone", "prop": "cornetta"}),
 	], front)
@@ -646,7 +653,13 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.05, 0.42, 0.05), Vector3(-0.25, 0.21, 0.73), "#3a2a22"),
 		_p("box", Vector3(0.05, 0.42, 0.05), Vector3(0.25, 0.21, 0.73), "#3a2a22"),
 	], [
-		_a("suona", "Suona il pianoforte", 45, {"divertimento": 1.0, "comfort": 0.2}, {"skill": "creativita", "skill_rate": 0.015, "use": "on", "pose": "sit_piano", "seat": 0.47, "use_pos": Vector3(0, 0, 0.62), "use_yaw": PI, "piano": true, "continuous": true}),
+		_a("suona", "Suona musica classica", 45, {"divertimento": 1.0, "comfort": 0.2}, _piano_ad("classica")),
+		_a("suona_jazz", "Suona jazz", 45, {"divertimento": 1.1, "comfort": 0.1}, _piano_ad("jazz")),
+		_a("suona_pop", "Suona pop", 45, {"divertimento": 1.1, "comfort": 0.15}, _piano_ad("pop")),
+		_a("suona_moderna", "Suona musica moderna", 45, {"divertimento": 0.9, "comfort": 0.1}, _piano_ad("moderna")),
+		_a("suona_antica", "Suona musica antica", 45, {"divertimento": 0.9, "comfort": 0.25}, _piano_ad("antica").merged({"no_auto": true, "hook": true}, true)),
+		_a("smonta_piano", "Smonta il pianoforte", 90, {}, {"special": "dismantle_piano", "requires_curse": "pianoforte", "skill": "manualita", "skill_rate": 0.02}),
+		_a("brucia_piano", "Brucia il pianoforte", 20, {}, {"special": "burn_piano", "requires_curse": "pianoforte"}),
 	], [Vector2(0, 1)], {"decor": 2.5})
 
 	_def("barbecue", "Barbecue da giardino", 380, "Cucina", Vector2i(1, 1), [

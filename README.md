@@ -21,6 +21,31 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.3: pianoforte, fuoco e canale notturno
+
+**Il pianoforte infestato**
+- Al pianoforte ora si sceglie il genere: **classica, jazz, pop, moderna, antica**. Ogni genere suona in modo diverso (jazz in swing, pop ad arpeggi, moderna dissonante, antica lentissima in una scala strana).
+- Suonare troppa **musica antica** sveglia il pianoforte. Nelle fasi 1-3, di notte, suona qualche nota da solo, sempre più spesso; si torna indietro cambiando genere e lasciando stare la musica antica per qualche giorno.
+- Nelle fasi 4-5 non smette più di suonare, giorno e notte: non si può usare e sveglia chi dorme.
+- Si risolve distruggendolo: **Smonta il pianoforte** (Manualità) o **Brucia il pianoforte**.
+
+**Il fuoco**
+- Un oggetto in fiamme si consuma in una quarantina di minuti e il fuoco passa agli oggetti vicini. Chi gli sta troppo vicino rischia di morire; il fumo sveglia chi dorme.
+- **Spegni il fuoco** sull'oggetto in fiamme: si può fare a mano, ma si rischia di restare avvolti dalle fiamme (meno con Fisico e Manualità).
+- **Chiama i pompieri** dal telefono: arrivano in una ventina di minuti e spengono tutto. Chiamarli senza motivo costa una multa.
+- Un fuoco appiccato apposta (bruciare il pianoforte) resta sotto controllo e non si allarga.
+- Incendi per caso: dal fornello (meno con la Cucina alta), dal barbecue, da un cortocircuito quando l'hacker si è preso la casa.
+
+**Il canale notturno**
+- Tra le 23 e le 4 la TV ha un canale in più: **Guarda il canale notturno**. Chi lo guarda troppo cambia, ognuno per conto suo:
+  - fasi 1-2: fissa la TV spenta, mormora slogan, disegna simboli sui vetri;
+  - fase 3: ogni tanto si rifiuta di obbedire, si gira verso di te e scuote la testa;
+  - fasi 4-5: se ne va di casa per qualche giorno, come quando è al lavoro, e torna sfinito senza ricordare niente.
+- Il giorno dopo il giornale racconta un fatto grave fatto da "un uomo" o "una donna" senza nome, e il canale sparisce per qualche giorno.
+
+**Il canale d'emergenza**
+- Nelle fasi finali di un evento globale la TV ha un solo canale: il segnale d'emergenza.
+
 ## Novità della versione 0.9.2: infestazione, fogna e acquario
 
 **Infestazione**
@@ -452,6 +477,10 @@ scripts/horror/event_sicari.gd     i sicari dell'hacker
 scripts/horror/infestazione.gd     piatti sporchi, animali, malattia e cura
 scripts/horror/fogna.gd            sanitari sporchi e intasati, acqua nera, idraulico
 scripts/horror/acquario.gd         pesci da nutrire (e qualche pesce sbagliato)
+scripts/horror/pianoforte.gd       il pianoforte infestato (musica antica)
+scripts/horror/fuoco.gd            incendi, spegnimento, pompieri
+scripts/horror/fiamme.gd           le fiamme sopra un oggetto che brucia
+scripts/horror/propaganda.gd       il canale notturno e il canale d'emergenza
 scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
 scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi

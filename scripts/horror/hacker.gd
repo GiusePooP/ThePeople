@@ -174,7 +174,7 @@ func steal(amount: int) -> void:
 ## Fase 4: qualcosa in casa smette di obbedire.
 func sabotage(kind: String = "") -> void:
 	if kind == "":
-		kind = ["tv", "luci", "frigo", "stereo", "guasto", "telefono"].pick_random()
+		kind = ["tv", "luci", "frigo", "stereo", "guasto", "telefono", "corto"].pick_random()
 	match kind:
 		"tv":
 			var tv := _find("tv")
@@ -213,9 +213,25 @@ func sabotage(kind: String = "") -> void:
 		"telefono":
 			if Game.inquietudini:
 				Game.inquietudini.ring("modem")
+		"corto":
+			# un cortocircuito: un elettrodomestico prende fuoco
+			var fire = director.module("fuoco")
+			var cands := _all_furniture().filter(func(f): return f.def_id in BREAKABLE + ["computer"] and not f.has_meta("in_fiamme"))
+			if fire and not cands.is_empty() and randf() < 0.5:
+				var f: Furniture = cands.pick_random()
+				director._note("Uno schiocco, una scintilla dalla presa di %s. Poi il fumo." % f.def.name.to_lower())
+				fire.ignite(f)
 
 
 # --- azioni ------------------------------------------------------------------
+
+func menu_override(f: Furniture) -> Array:
+	return [REPAIR_AD] if f.has_meta("guasto") and not f.has_meta("in_fiamme") else []
+
+
+func away_label(s: Sim) -> String:
+	return "rapito" if kidnapped != "" and s.sim_name == kidnapped else ""
+
 
 ## Si può usare quest'azione adesso? (computer bloccato, cose rotte, tracciamento)
 func action_ok(f: Furniture, ad: Dictionary) -> bool:
