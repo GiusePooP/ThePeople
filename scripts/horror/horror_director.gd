@@ -101,6 +101,12 @@ const CLUES := {
 		"Qualcuno ha lasciato un biglietto sotto la scacchiera: «Gioca con me. Ma pensa, prima di muovere.»",
 		"La sedia di fronte alla scacchiera è fredda come il marmo.",
 	],
+	"quadro": [
+		"Sulla tela del cavalletto c'è un'impronta umida, come di una mano palmata.",
+		"La vernice verde del quadro non si asciuga. Odora di mare.",
+		"Chi guarda il quadro troppo a lungo sente il rumore delle onde.",
+		"Nel vecchio diario, un'ultima pagina parla di un quadro e di un rito. Andrebbe letta.",
+	],
 	"mezzanotte": [
 		"L'orologio a pendolo ha battuto tredici colpi.",
 		"Le lancette del pendolo sono andate avanti di un'ora. Poi indietro di due.",
@@ -121,6 +127,7 @@ const PHASE_UP := {
 	"fogna": ["", "Dagli scarichi sale un odore strano.", "L'acqua nera risale dagli scarichi.", "L'acqua nera trabocca e si allarga sul pavimento.", "La casa sta allagando. Serve un idraulico.", "L'acqua nera è dappertutto."],
 	"pianoforte": ["", "Il pianoforte sembra scordato, anche se nessuno l'ha toccato.", "Di notte, dal pianoforte, qualche nota.", "Il pianoforte suona da solo, sempre più a lungo.", "Il pianoforte non smette più di suonare.", "La musica antica riempie la casa, giorno e notte."],
 	"morte": ["", "Il re nero sulla scacchiera è girato verso la sedia vuota.", "La sedia vuota davanti alla scacchiera è sempre un po' spostata, come se qualcuno si fosse appena alzato.", "Mentre giochi da solo, senti qualcuno respirare dall'altra parte del tavolo.", "", ""],
+	"quadro": ["", "Dal mare arriva un odore di alghe, fin qui.", "La mattina c'è nebbia. Viene dal mare.", "In città tutti hanno fatto lo stesso sogno.", "Il quadro è finito. Sotto il mare, qualcosa ha aperto un occhio.", "Il mare è salito. E con lui, Lui."],
 	"hacker": ["", "La ventola del computer gira forte anche da spento.", "Il computer è più lento. Qualcun altro lo sta usando.", "Lo schermo del computer è nero. Una riga verde lampeggia: PAGA.", "La casa non risponde più a voi. Risponde a lui.", "Qualcuno ha pagato perché voi smettiate di esistere."],
 }
 
@@ -170,7 +177,7 @@ func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
 	jumpscare.camera = c
 	add_child(jumpscare)
 	hacker = Hacker.new()
-	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new(), MorteScacchi.new(), Paralisi.new()]:
+	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new(), MorteScacchi.new(), Paralisi.new(), QuadroSenzaNome.new()]:
 		m.director = self
 		add_child(m)
 		modules.append(m)
@@ -861,7 +868,7 @@ func memorial(n: String) -> void:
 
 ## Valori per l'atmosfera (nebbia e colori), letti da main.
 func fog_density() -> float:
-	return dread / 100.0 * 0.02 + (0.025 if active else 0.0)
+	return dread / 100.0 * 0.02 + (0.025 if active else 0.0) + mal.phase("quadro") * 0.007   # la nebbia del mare
 
 
 func saturation() -> float:

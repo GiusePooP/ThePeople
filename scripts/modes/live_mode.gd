@@ -220,11 +220,24 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 			inv.dur = 10.0
 			labels.append("Invita %s a casa" % e.name)
 			makers.append(func(): return SimAction.use(f, inv))
-	if f.def_id == "cavalletto":
+	var qm = Game.director.module("quadro") if Game.director else null
+	if f.def_id == "cavalletto" and over.is_empty() and qm and QuadroSenzaNome.is_nameless(f):
+		# il quadro senza nome non si vende e non si toglie
+		labels.clear()
+		makers.clear()
+		for e in qm.easel_menu(f):
+			var ead: Dictionary = e[1]
+			labels.append(e[0])
+			makers.append(func(): return SimAction.use(f, ead))
+	elif f.def_id == "cavalletto" and over.is_empty():
 		# il quadro si fa in più sessioni: continua, ricomincia o vendi
 		labels.clear()
 		makers.clear()
 		var paint: Dictionary = f.def.actions[0]
+		if f.painting.is_empty() and qm:
+			var nl: Dictionary = QuadroSenzaNome.PAINT_AD
+			labels.append("Dipingi il quadro senza nome")
+			makers.append(func(): return SimAction.use(f, nl))
 		if f.painting.is_empty():
 			labels.append("Dipingi un nuovo quadro")
 			makers.append(func(): return SimAction.use(f, paint))

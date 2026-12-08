@@ -21,6 +21,19 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.5: il quadro senza nome
+
+**Il quadro senza nome**
+- Sul cavalletto c'è una nuova voce: **Dipingi il quadro senza nome**. È il dipinto più lungo del gioco (tre volte un quadro normale) e mentre lo si dipinge si sveglia **Vael-Ghur, Colui che Dorme sotto il Mare**.
+- È un evento **globale**. Le fasi 1-3 seguono la percentuale del quadro: nebbia che sale dal mare, la famiglia (e tutta la città) che fa lo stesso sogno, sette sul giornale. Quando il quadro è finito si salta alla **fase 4**: il mondo fuori comincia a crollare, fino alla fine del mondo al culmine.
+- Non si può vendere né togliere dal cavalletto.
+- Come si risolve:
+  - nelle fasi 1-3 basta **distruggerlo**;
+  - finito, non si lascia più distruggere: bisogna **dipingerci sopra** (serve Creatività alta) oppure **bruciarlo col rito** scritto nelle ultime pagine del **vecchio diario** (va letto mentre l'evento è in assedio).
+
+**Altro**
+- I test che dipendevano dal caso (il fuoco che si allarga, il contagio, il rifiuto di obbedire) ora sono affidabili: la 0.9.3 non era stata pubblicata per uno di questi.
+
 ## Novità della versione 0.9.4: la Morte agli scacchi e la paralisi del sonno
 
 **La Morte agli scacchi**
@@ -493,6 +506,7 @@ scripts/horror/fiamme.gd           le fiamme sopra un oggetto che brucia
 scripts/horror/propaganda.gd       il canale notturno e il canale d'emergenza
 scripts/horror/morte_scacchi.gd    la Morte alla scacchiera (domande di logica, rivincita)
 scripts/horror/paralisi.gd         la paralisi del sonno
+scripts/horror/quadro.gd           il quadro senza nome (evento globale)
 scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
 scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi

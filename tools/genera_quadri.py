@@ -301,7 +301,49 @@ def q10_mezzanotte():
     finish(img, "quadro_10")
 
 
+def q11_senza_nome():
+    """Il quadro senza nome: il mare di notte, una città sommersa dagli angoli
+    sbagliati e, sotto la superficie, una forma enorme che dorme. Ha un occhio solo,
+    verticale, socchiuso, e una corona di fronde sottili che ondeggiano."""
+    rr = random.Random(1111)
+    img = canvas((14, 26, 26), (4, 10, 12))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 250, W, H], fill=(8, 22, 24))                          # il mare
+    for i in range(40):                                                    # riflessi
+        y = rr.randint(255, 470)
+        x = rr.randint(0, W)
+        d.line([(x, y), (x + rr.randint(20, 70), y)], fill=(30, 60, 58), width=2)
+    # la città sommersa: torri storte che escono dall'acqua
+    for k in range(7):
+        x = 40 + k * 85 + rr.randint(-15, 15)
+        h = rr.randint(60, 150)
+        lean = rr.randint(-25, 25)
+        d.polygon([(x, 252), (x + 34, 252), (x + 34 + lean, 252 - h), (x + lean - 6, 252 - h + 12)], fill=(20, 34, 30))
+    # la forma che dorme: un dorso immenso, appena sotto la superficie
+    ell(d, 320, 330, 260, 110, (18, 40, 34))
+    ell(d, 320, 300, 150, 90, (24, 52, 42))
+    # l'occhio verticale, socchiuso
+    ell(d, 320, 290, 16, 52, (150, 160, 60))
+    ell(d, 320, 290, 5, 46, (10, 8, 6))
+    # la corona di fronde sottili
+    for k in range(26):
+        a = math.pi + k / 25 * math.pi
+        x0 = 320 + math.cos(a) * 140
+        y0 = 300 + math.sin(a) * 80
+        x1 = 320 + math.cos(a) * rr.randint(200, 290)
+        y1 = 300 + math.sin(a) * rr.randint(130, 200)
+        d.line([(x0, y0), ((x0 + x1) / 2 + rr.randint(-20, 20), (y0 + y1) / 2), (x1, y1)], fill=(30, 66, 52), width=4)
+    # la luna, verde, velata di nebbia
+    ell(d, 520, 70, 34, 34, (170, 190, 150))
+    finish(img, "quadro_11")
+
+
 if __name__ == "__main__":
+    import sys
+    if "11" in sys.argv[1:]:
+        q11_senza_nome()
+        print("quadro senza nome generato")
+        sys.exit(0)
     for f in [q01_famiglia, q02_finestra, q03_occhi, q04_sorriso, q05_luna, q06_raggio,
               q07_dorme, q08_mano, q09_specchio, q10_mezzanotte]:
         f()

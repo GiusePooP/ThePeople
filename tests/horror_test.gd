@@ -515,7 +515,9 @@ func _run() -> void:
 	d.mal.set_phase("infestazione", 4)
 	inf.on_hour(Game.day(), 9)
 	check(inf.sick.size() == 1 and Game.sims.any(func(s): return s.sick), "in fase 4 arriva la malattia")
-	for i in 4:
+	for i in 12:
+		if inf.sick.size() == Game.sims.size():
+			break
 		inf._daily(Game.day(), 4)
 	check(inf.sick.size() == Game.sims.size(), "si attacca a tutta la famiglia")
 	var ill: Sim = Game.sims[0]
@@ -627,11 +629,11 @@ func _run() -> void:
 	var near: Furniture = main.lot.place_furniture("libreria", Vector2i(18, 13), 0)
 	fire.ignite(sofa)
 	check(fire.is_burning(sofa) and d.menu_override(sofa)[0].id == "spegni", "un oggetto in fiamme si può solo spegnere")
-	for i in 120:
-		fire.tick(0.5)
+	for i in 40:
+		fire._spread(sofa)
 		if fire.is_burning(near):
 			break
-	check(fire.is_burning(near) or not main.lot.furniture.has(near), "il fuoco passa agli oggetti vicini")
+	check(fire.is_burning(near), "il fuoco passa agli oggetti vicini")
 	sim_minutes(1.0)
 	for i in 120:
 		fire.tick(0.5)
@@ -691,10 +693,10 @@ func _run() -> void:
 	watcher.interrupt()
 	pr.levels[watcher.sim_name] = 50.0
 	var refused := 0
-	for i in 30:
+	for i in 80:
 		if pr.refuses(watcher, SimAction.goto(watcher.cell)):
 			refused += 1
-	check(refused > 0, "in fase 3 a volte si rifiuta di obbedire (%d su 30)" % refused)
+	check(refused > 0, "in fase 3 a volte si rifiuta di obbedire (%d su 80)" % refused)
 	pr.levels[watcher.sim_name] = 70.0
 	pr.on_hour(Game.day(), 1)
 	check(watcher.at_work and not watcher.visible and d.away_label(watcher) == "via", "in fase 4 se ne va per qualche giorno")
@@ -755,6 +757,58 @@ func _run() -> void:
 	sim_minutes(30.0)
 	check(pa._fig == null and dreamer.sanity < 80.0, "poi sparisce, e lascia meno sanità mentale")
 	check(pa.chance(dreamer) < 0.03, "è rara")
+
+	print("== Il quadro senza nome")
+	await fresh()
+	var qm: QuadroSenzaNome = d.module("quadro")
+	var easel: Furniture = main.lot.place_furniture("cavalletto", Vector2i(16, 13), 0)
+	check(qm.easel_menu(easel)[0][1].id == "dipingi_senza_nome", "sul cavalletto si può iniziare il quadro senza nome")
+	var painter: Sim = Game.sims[0]
+	painter.interrupt()
+	for k in painter.needs:
+		painter.needs[k] = 100.0
+	painter.enqueue(SimAction.use(easel, QuadroSenzaNome.PAINT_AD))
+	sim_minutes(200.0)
+	check(QuadroSenzaNome.is_nameless(easel) and d.mal.phase("quadro") >= 1, "dipingendolo si sveglia qualcosa (%d%%, fase %d)" % [int(easel.painting_progress() * 100.0), d.mal.phase("quadro")])
+	check(d.fog_density() > 0.0, "dal mare sale la nebbia")
+	check(not qm.easel_menu(easel).any(func(e): return e[1].get("special", "") == "sell_painting"), "non si può vendere")
+	painter.interrupt()
+	painter.enqueue(SimAction.use(easel, QuadroSenzaNome.DESTROY_AD))
+	sim_minutes(20.0)
+	check(d.mal.phase("quadro") == 0 and easel.painting.is_empty(), "nelle prime fasi basta distruggerlo")
+	easel.set_painting({"img": 11, "progress": 0.99, "value": 0, "nameless": true})
+	painter.enqueue(SimAction.use(easel, QuadroSenzaNome.PAINT_AD))
+	sim_minutes(60.0)
+	check(d.mal.phase("quadro") == 4, "finito, si salta alla fase 4")
+	check(Game.society() < 1.0, "è un evento globale: il mondo fuori comincia a crollare")
+	painter.interrupt()
+	painter.enqueue(SimAction.use(easel, QuadroSenzaNome.DESTROY_AD))
+	sim_minutes(20.0)
+	check(d.mal.phase("quadro") >= 4 and QuadroSenzaNome.is_nameless(easel), "finito, non si lascia distruggere")
+	var shelf: Furniture = by_def("libreria") if main.lot.furniture.any(func(f): return f.def_id == "libreria") else main.lot.place_furniture("libreria", Vector2i(3, 3), 0)
+	qm.on_used(painter, shelf, {"id": "diario"})
+	check(qm.ritual_known and qm.easel_menu(easel).any(func(e): return e[1].id == "rito"), "il vecchio diario insegna il rito")
+	painter.interrupt()
+	painter.enqueue(SimAction.use(easel, QuadroSenzaNome.RITUAL_AD))
+	sim_minutes(45.0)
+	check(d.module("fuoco").is_burning(easel) or not main.lot.furniture.has(easel), "il rito dà fuoco al quadro")
+	for i in 120:
+		d.module("fuoco").tick(0.5)
+	check(d.mal.phase("quadro") == 0 and not main.lot.furniture.has(easel), "bruciato col rito, torna a dormire")
+	await fresh()
+	qm = d.module("quadro")
+	easel = main.lot.place_furniture("cavalletto", Vector2i(16, 13), 0)
+	easel.set_painting({"img": 11, "progress": 1.0, "value": 0, "nameless": true})
+	d.mal.set_phase("quadro", 5)
+	painter = Game.sims[0]
+	painter.skills.creativita = 10.0
+	for i in 6:
+		if d.mal.phase("quadro") == 0:
+			break
+		painter.interrupt()
+		painter.enqueue(SimAction.use(easel, QuadroSenzaNome.OVERPAINT_AD))
+		sim_minutes(150.0)
+	check(d.mal.phase("quadro") == 0, "dipingendoci sopra (Creatività alta) finisce anche al culmine")
 
 	print("== Fine partita")
 	await fresh()

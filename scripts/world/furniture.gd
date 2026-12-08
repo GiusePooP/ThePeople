@@ -211,7 +211,7 @@ func apply_state(d: Dictionary) -> void:
 
 const PAINTINGS := 10
 const PAINTING_TITLES := ["La famiglia", "Alla finestra", "Il bosco ci guarda", "Il sorriso", "Luna rossa",
-	"Il raggio", "Chi ti guarda dormire", "Dalla porta", "Allo specchio", "Il Signor Mezzanotte"]
+	"Il raggio", "Chi ti guarda dormire", "Dalla porta", "Allo specchio", "Il Signor Mezzanotte", "Il quadro senza nome"]
 var painting: Dictionary = {}          # {"img": 1..10, "progress": 0..1, "value": int}
 var _canvas_mat: ShaderMaterial
 
@@ -235,7 +235,7 @@ func clear_painting() -> void:
 
 
 func painting_title() -> String:
-	return PAINTING_TITLES[clampi(int(painting.get("img", 1)) - 1, 0, PAINTINGS - 1)]
+	return PAINTING_TITLES[clampi(int(painting.get("img", 1)) - 1, 0, PAINTING_TITLES.size() - 1)]
 
 
 func set_painting(d: Dictionary) -> void:

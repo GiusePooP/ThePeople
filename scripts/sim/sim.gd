@@ -1006,9 +1006,17 @@ func _do(dm: float) -> void:
 	if a.adef.get("paint", false) and is_instance_valid(a.furniture):
 		# il quadro avanza a ogni sessione; più creatività = più veloce
 		var f: Furniture = a.furniture
-		f.add_painting_progress(dm / PAINT_TIME * (1.0 + skills.get("creativita", 0.0) * 0.1))
+		var step: float = dm / PAINT_TIME * (1.0 + float(skills.get("creativita", 0.0)) * 0.1)
+		var qm = Game.director.module("quadro") if Game.director else null
+		if a.adef.get("nameless", false) and qm:
+			qm.paint_step(f, step)       # il quadro senza nome (0.9.5)
+		else:
+			f.add_painting_progress(step)
 		if f.painting_done():
-			_painting_finished(f)
+			if f.painting.get("nameless", false) and qm:
+				qm.on_finished(self, f)
+			else:
+				_painting_finished(f)
 			_finish()
 			return
 	if a.adef.get("deepweb", false):
