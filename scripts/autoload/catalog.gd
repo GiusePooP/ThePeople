@@ -564,7 +564,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.05, 0.1, 0.05), Vector3(-0.15, 0.81, 0.12), "#f2efe8"),
 		_p("cyl", Vector3(0.05, 0.14, 0.05), Vector3(0.1, 0.83, -0.15), "#2b2b30"),
 	], [
-		_a("scacchi", "Gioca a scacchi", 60, {"divertimento": 0.7}, {"skill": "logica", "skill_rate": 0.022, "continuous": true}),
+		_a("scacchi", "Gioca a scacchi", 60, {"divertimento": 0.7}, {"skill": "logica", "skill_rate": 0.022, "continuous": true, "hook": true}),
 	], around, {"decor": 0.6})
 
 	_def("panca_pesi", "Panca per pesi", 380, "Hobby", Vector2i(1, 2), [

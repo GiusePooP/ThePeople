@@ -326,3 +326,55 @@ static func ufo(lot: Lot) -> HorrorEntity:
 	for mi in e.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return e
+
+
+## La Morte: tonaca nera col cappuccio, teschio bianco, mani ossute, la falce appoggiata.
+static func death(lot: Lot) -> HorrorEntity:
+	var robe := HorrorEntity.mat(Color(0.03, 0.03, 0.035))
+	var bone := HorrorEntity.mat(Color(0.9, 0.88, 0.8))
+	var eye := HorrorEntity.mat(Color(0.0, 0.0, 0.0), true)
+	var metal := HorrorEntity.mat(Color(0.62, 0.64, 0.68))
+	var wood := HorrorEntity.mat(Color(0.32, 0.22, 0.14))
+	var e := HorrorEntity.new()
+	e.lot = lot
+	e.speed = 0.6
+	var cloak := CylinderMesh.new()
+	cloak.top_radius = 0.16
+	cloak.bottom_radius = 0.42
+	cloak.height = 1.55
+	cloak.radial_segments = 8
+	e.add_mesh(cloak, Vector3(0, 0.78, 0), robe)
+	var hood := e.add_mesh(HorrorEntity.sphere(0.2, 0.42), Vector3(0, 1.72, -0.02), robe)
+	hood.name = "Cappuccio"
+	var skull := e.add_mesh(HorrorEntity.sphere(0.13, 0.28), Vector3(0, 1.7, 0.07), bone)
+	skull.name = "Testa"
+	for side in [-1.0, 1.0]:
+		e.add_mesh(HorrorEntity.sphere(0.03), Vector3(side * 0.05, 1.73, 0.18), eye)
+		var arm := e.add_mesh(HorrorEntity.capsule(0.06, 0.8), Vector3(side * 0.22, 1.15, 0.12), robe)
+		arm.rotation.x = -0.9
+		e.add_mesh(HorrorEntity.sphere(0.05), Vector3(side * 0.22, 0.92, 0.42), bone)
+	var pole := e.add_mesh(HorrorEntity.capsule(0.025, 2.2), Vector3(0.45, 1.1, 0.1), wood)
+	pole.rotation.z = -0.08
+	var blade := BoxMesh.new()
+	blade.size = Vector3(0.75, 0.08, 0.02)
+	var b := e.add_mesh(blade, Vector3(0.18, 2.12, 0.1), metal)
+	b.rotation.z = 0.35
+	return e
+
+
+## La figura della paralisi del sonno: altissima, magrissima, braccia fino a terra.
+static func sleep_figure(lot: Lot) -> HorrorEntity:
+	var skin := HorrorEntity.mat(Color(0.12, 0.11, 0.12))
+	var eyes := HorrorEntity.mat(Color(1.0, 1.0, 0.95), true, 2.5)
+	var e := HorrorEntity.new()
+	e.lot = lot
+	e.add_mesh(HorrorEntity.capsule(0.12, 1.9), Vector3(0, 1.25, 0), skin).scale = Vector3(1.0, 1.0, 0.6)
+	e.add_mesh(HorrorEntity.sphere(0.12, 0.3), Vector3(0, 2.3, 0), skin)
+	for side in [-1.0, 1.0]:
+		var arm := e.add_mesh(HorrorEntity.capsule(0.03, 1.9), Vector3(side * 0.17, 1.2, 0.02), skin)
+		arm.rotation.z = side * 0.04
+		e.add_mesh(HorrorEntity.capsule(0.045, 1.1), Vector3(side * 0.07, 0.5, 0), skin)
+		e.add_mesh(HorrorEntity.sphere(0.022), Vector3(side * 0.045, 2.33, 0.1), eyes)
+	for mi in e.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return e

@@ -21,6 +21,16 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.4: la Morte agli scacchi e la paralisi del sonno
+
+**La Morte agli scacchi**
+- Chi gioca troppo spesso **da solo** a una scacchiera con **due sedie vicine** prima o poi trova un avversario. Gli indizi arrivano prima: il re nero girato verso la sedia vuota, un pezzo mosso di notte, un respiro dall'altra parte del tavolo.
+- Dalla fase 3, mentre un Sim gioca, la sedia vuota si sposta e si siede **la Morte**. Il Sim non può alzarsi: cinque domande di logica, ne servono tre giuste. Con più **Logica** si scartano subito le risposte sbagliate (una con Logica 4, due con Logica 7).
+- Chi vince la manda via. Chi perde ha **due giorni** per la rivincita: alla scadenza va alla scacchiera da solo, che lo voglia o no. Se perde anche quella, muore (solo lui).
+
+**Paralisi del sonno**
+- Raramente, verso le tre di notte, un Sim che dorme "si sveglia" ma non riesce a muoversi. Ai piedi del letto c'è una figura altissima e magrissima (o, a volte, solo un'ombra). Resta lì per un po', poi sparisce. Lascia meno sanità mentale ed energia. Più la mente è fragile, più capita.
+
 ## Novità della versione 0.9.3: pianoforte, fuoco e canale notturno
 
 **Il pianoforte infestato**
@@ -481,6 +491,8 @@ scripts/horror/pianoforte.gd       il pianoforte infestato (musica antica)
 scripts/horror/fuoco.gd            incendi, spegnimento, pompieri
 scripts/horror/fiamme.gd           le fiamme sopra un oggetto che brucia
 scripts/horror/propaganda.gd       il canale notturno e il canale d'emergenza
+scripts/horror/morte_scacchi.gd    la Morte alla scacchiera (domande di logica, rivincita)
+scripts/horror/paralisi.gd         la paralisi del sonno
 scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
 scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi

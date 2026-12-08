@@ -95,6 +95,12 @@ const CLUES := {
 		"Dopo la musica antica, in casa fa più freddo. Dopo il jazz, no.",
 		"Su un foglio infilato nel pianoforte: «Non la suonate più. Se non basta, bruciatelo.»",
 	],
+	"morte": [
+		"Un pezzo degli scacchi è caduto. Il re bianco, a faccia in giù.",
+		"Sulla scacchiera qualcuno ha mosso il nero. Nessuno gioca col nero.",
+		"Qualcuno ha lasciato un biglietto sotto la scacchiera: «Gioca con me. Ma pensa, prima di muovere.»",
+		"La sedia di fronte alla scacchiera è fredda come il marmo.",
+	],
 	"mezzanotte": [
 		"L'orologio a pendolo ha battuto tredici colpi.",
 		"Le lancette del pendolo sono andate avanti di un'ora. Poi indietro di due.",
@@ -114,6 +120,7 @@ const PHASE_UP := {
 	"infestazione": ["", "Una mosca ronza attorno ai piatti sporchi. Poi un'altra.", "Una fila di formiche attraversa la cucina, dritta verso il frigo.", "Uno scarafaggio corre sotto il frigo quando si accende la luce.", "Di notte, nei muri, qualcosa zampetta. Tanti qualcosa.", "I ratti non scappano più quando entrate in una stanza."],
 	"fogna": ["", "Dagli scarichi sale un odore strano.", "L'acqua nera risale dagli scarichi.", "L'acqua nera trabocca e si allarga sul pavimento.", "La casa sta allagando. Serve un idraulico.", "L'acqua nera è dappertutto."],
 	"pianoforte": ["", "Il pianoforte sembra scordato, anche se nessuno l'ha toccato.", "Di notte, dal pianoforte, qualche nota.", "Il pianoforte suona da solo, sempre più a lungo.", "Il pianoforte non smette più di suonare.", "La musica antica riempie la casa, giorno e notte."],
+	"morte": ["", "Il re nero sulla scacchiera è girato verso la sedia vuota.", "La sedia vuota davanti alla scacchiera è sempre un po' spostata, come se qualcuno si fosse appena alzato.", "Mentre giochi da solo, senti qualcuno respirare dall'altra parte del tavolo.", "", ""],
 	"hacker": ["", "La ventola del computer gira forte anche da spento.", "Il computer è più lento. Qualcun altro lo sta usando.", "Lo schermo del computer è nero. Una riga verde lampeggia: PAGA.", "La casa non risponde più a voi. Risponde a lui.", "Qualcuno ha pagato perché voi smettiate di esistere."],
 }
 
@@ -163,7 +170,7 @@ func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
 	jumpscare.camera = c
 	add_child(jumpscare)
 	hacker = Hacker.new()
-	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new()]:
+	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new(), MorteScacchi.new(), Paralisi.new()]:
 		m.director = self
 		add_child(m)
 		modules.append(m)

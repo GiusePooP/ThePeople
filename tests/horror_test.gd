@@ -707,6 +707,55 @@ func _run() -> void:
 	check(d.action_label(tv2, guarda).contains("emergenza"), "nelle fasi finali di un evento globale c'è solo il canale d'emergenza")
 	d.mal = Maledizioni.new()
 
+	print("== La Morte agli scacchi")
+	await fresh()
+	var mo: MorteScacchi = d.module("morte")
+	var board: Furniture = main.lot.place_furniture("scacchiera", Vector2i(16, 13), 0)
+	var chess: Dictionary = board.def.actions[0]
+	var solo: Sim = Game.sims[0]
+	solo.interrupt()
+	solo.enqueue(SimAction.use(board, chess))
+	sim_minutes(60.0)
+	check(d.mal.level("morte") == 0.0, "senza due sedie vicine, giocare da soli non succede niente")
+	solo.interrupt()
+	main.lot.place_furniture("sedia", Vector2i(15, 12), 1)
+	main.lot.place_furniture("sedia", Vector2i(17, 14), 3)
+	for k in solo.needs:
+		solo.needs[k] = 100.0
+	solo.enqueue(SimAction.use(board, chess))
+	sim_minutes(50.0)
+	check(d.mal.level("morte") > 0.0, "con due sedie, le partite da soli la chiamano (%.1f)" % d.mal.level("morte"))
+	solo.interrupt()
+	d.mal.set_phase("morte", 3)
+	solo.skills.logica = 10.0
+	for k in solo.needs:
+		solo.needs[k] = 100.0
+	solo.enqueue(SimAction.use(board, chess))
+	sim_minutes(30.0)
+	check(d.mal.phase("morte") == 0 and not mo._playing, "in fase 3 la Morte si siede; rispondendo bene la si batte")
+	solo.interrupt()
+	var loser: Sim = Game.sims[1]
+	d.mal.set_phase("morte", 3)
+	mo._end_match(loser, 1)
+	check(mo.rematch_sim == loser.sim_name and mo.rematch_at > Game.minutes and not loser.dead, "chi perde ha due giorni per la rivincita")
+	mo._end_match(loser, 2)
+	check(loser.dead, "chi perde anche la rivincita muore")
+
+	print("== Paralisi del sonno")
+	await fresh()
+	var pa: Paralisi = d.module("paralisi")
+	var dreamer: Sim = Game.sims[0]
+	dreamer.needs.energia = 5.0
+	dreamer.enqueue(SimAction.use(by_def("letto"), by_def("letto").def.actions[0]))
+	sim_minutes(40.0)
+	check(dreamer.is_sleeping(), "dorme")
+	dreamer.sanity = 80.0
+	pa.start(dreamer)
+	check(pa._fig != null, "ai piedi del letto c'è qualcuno")
+	sim_minutes(30.0)
+	check(pa._fig == null and dreamer.sanity < 80.0, "poi sparisce, e lascia meno sanità mentale")
+	check(pa.chance(dreamer) < 0.03, "è rara")
+
 	print("== Fine partita")
 	await fresh()
 	for s in Game.sims.duplicate():
