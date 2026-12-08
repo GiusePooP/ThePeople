@@ -245,6 +245,8 @@ func _relocate(doll: Furniture, near: Vector2i = Vector2i(-99, -99)) -> Furnitur
 		var r := randi() % 4
 		if l.placement_error(id, c, r, doll) == "":
 			var st: Dictionary = doll.state_data()
+			st.erase("in_fiamme")
+			st.erase("fuoco_controllato")
 			l.remove_furniture(doll)
 			var nd := l.place_furniture(id, c, r)
 			nd.apply_state(st)
@@ -292,6 +294,8 @@ func _sell(sim: Sim, doll: Furniture) -> void:
 
 ## Bruciarla: di giorno resta ferma; di notte scappa dalle fiamme.
 func _burn(sim: Sim, doll: Furniture) -> void:
+	if doll.has_meta("in_fiamme"):
+		return
 	var k := kind(doll)
 	if k in ["maledetta", "assassina"] and night() and randf() < NIGHT_ESCAPE:
 		var nd := _relocate(doll)

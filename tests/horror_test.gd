@@ -855,9 +855,10 @@ func _run() -> void:
 	Game.minutes = Game.day() * 1440.0 + 1440.0 + 2.0 * 60.0
 	var esc := 0
 	for i in 10:
-		var before_d: Furniture = bm.cursed_doll()
-		bm._burn(maker, before_d)
-		if not d.module("fuoco").is_burning(bm.cursed_doll()):
+		bm._burn(maker, bm.cursed_doll())
+		if d.module("fuoco").is_burning(bm.cursed_doll()):
+			d.module("fuoco").extinguish(bm.cursed_doll())   # stavolta non è scappata: si riprova
+		else:
 			esc += 1
 	check(esc >= 5, "di notte scappa dalle fiamme (%d su 10)" % esc)
 	for f in d.module("fuoco").burning():
