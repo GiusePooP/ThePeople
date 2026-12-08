@@ -378,3 +378,36 @@ static func sleep_figure(lot: Lot) -> HorrorEntity:
 	for mi in e.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return e
+
+
+## Il bambolotto quando cammina: abito da marinaretto, testa di porcellana crepata,
+## un coltellino da cucina in mano. Alto poco più di mezzo metro.
+static func killer_doll(lot: Lot) -> HorrorEntity:
+	var navy := HorrorEntity.mat(Color(0.12, 0.16, 0.28))
+	var white := HorrorEntity.mat(Color(0.93, 0.92, 0.88))
+	var face := HorrorEntity.mat(Color(0.9, 0.86, 0.79))
+	var hair := HorrorEntity.mat(Color(0.23, 0.16, 0.1))
+	var eye := HorrorEntity.mat(Color(0.05, 0.05, 0.05), true)
+	var steel := HorrorEntity.mat(Color(0.75, 0.77, 0.8))
+	var e := HorrorEntity.new()
+	e.lot = lot
+	e.speed = 0.35
+	for side in [-1.0, 1.0]:
+		e.add_mesh(HorrorEntity.capsule(0.035, 0.16), Vector3(side * 0.05, 0.08, 0), white)
+		e.add_mesh(HorrorEntity.capsule(0.025, 0.16), Vector3(side * 0.13, 0.24, 0.02), navy).rotation.z = side * 0.3
+		e.add_mesh(HorrorEntity.sphere(0.022), Vector3(side * 0.035, 0.44, 0.08), eye)
+	var body := BoxMesh.new()
+	body.size = Vector3(0.2, 0.18, 0.12)
+	e.add_mesh(body, Vector3(0, 0.25, 0), navy)
+	var collar := BoxMesh.new()
+	collar.size = Vector3(0.22, 0.05, 0.13)
+	e.add_mesh(collar, Vector3(0, 0.33, -0.005), white)
+	var head := e.add_mesh(HorrorEntity.sphere(0.09, 0.19), Vector3(0, 0.43, 0), face)
+	head.name = "Testa"
+	e.add_mesh(HorrorEntity.sphere(0.092, 0.09), Vector3(0, 0.48, -0.01), hair)
+	var knife := BoxMesh.new()
+	knife.size = Vector3(0.015, 0.14, 0.03)
+	e.add_mesh(knife, Vector3(0.17, 0.2, 0.08), steel).rotation.x = -0.6
+	for mi in e.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return e

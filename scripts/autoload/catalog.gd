@@ -500,6 +500,52 @@ func _build_defs() -> void:
 	], around, {"decor": 1.0})
 
 	# --- Decorazioni ---
+	# --- costruiti al banco da lavoro (0.9.6), non in vendita ---
+	var doll_acts := [
+		_a("gioca_bambola", "Gioca con la bambola", 30, {"sociale": 0.8, "divertimento": 0.8}, {"voice": "chat", "voice_rate": 0.5, "hook": true}),
+		_a("pettina", "Pettinala", 15, {"sociale": 0.4, "divertimento": 0.5, "comfort": 0.2}, {"hook": true}),
+		_a("vendi_bambola", "Vendi la bambola", 5, {}, {"special": "sell_doll"}),
+		_a("brucia_bambola", "Brucia la bambola", 15, {}, {"special": "burn_doll"}),
+	]
+	_def("bambola", "Bambola di porcellana", 60, "Decorazioni", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.24, 0.26, 0.24), Vector3(0, 0.13, 0), "#c97a8a", {"top": 0.45}),
+		_p("box", Vector3(0.2, 0.04, 0.03), Vector3(0, 0.22, 0.06), "#f2efe8"),
+		_p("sph", Vector3(0.15, 0.16, 0.15), Vector3(0, 0.33, 0), "#efe2d2"),
+		_p("sph", Vector3(0.16, 0.1, 0.16), Vector3(0, 0.38, -0.01), "#6b4226"),
+		_p("box", Vector3(0.025, 0.025, 0.01), Vector3(-0.03, 0.34, 0.07), "#3a6fb0"),
+		_p("box", Vector3(0.025, 0.025, 0.01), Vector3(0.03, 0.34, 0.07), "#1a1a1a"),
+		_p("cyl", Vector3(0.04, 0.16, 0.04), Vector3(-0.1, 0.19, 0.02), "#efe2d2", {"rot": Vector3(0, 0, 0.4)}),
+		_p("cyl", Vector3(0.04, 0.16, 0.04), Vector3(0.1, 0.19, 0.02), "#efe2d2", {"rot": Vector3(0, 0, -0.4)}),
+	], doll_acts, around, {"decor": 0.5, "unbuyable": true})
+	# il bambolotto: abito da marinaretto, testa di porcellana crepata, capelli dipinti
+	_def("bambolotto", "Bambolotto da marinaio", 60, "Decorazioni", Vector2i(1, 1), [
+		_p("box", Vector3(0.07, 0.14, 0.07), Vector3(-0.05, 0.07, 0), "#e8e4dc"),
+		_p("box", Vector3(0.07, 0.14, 0.07), Vector3(0.05, 0.07, 0), "#e8e4dc"),
+		_p("box", Vector3(0.2, 0.18, 0.12), Vector3(0, 0.23, 0), "#1f2a48"),
+		_p("box", Vector3(0.22, 0.05, 0.13), Vector3(0, 0.31, -0.005), "#f2efe8"),
+		_p("sph", Vector3(0.17, 0.18, 0.17), Vector3(0, 0.42, 0), "#e6dccb"),
+		_p("sph", Vector3(0.175, 0.08, 0.175), Vector3(0, 0.47, -0.01), "#3a2a1a"),
+		_p("box", Vector3(0.035, 0.03, 0.01), Vector3(-0.035, 0.43, 0.082), "#111111"),
+		_p("box", Vector3(0.035, 0.03, 0.01), Vector3(0.035, 0.43, 0.082), "#111111"),
+		_p("box", Vector3(0.005, 0.07, 0.005), Vector3(0.02, 0.4, 0.085), "#5a4a3a", {"rot": Vector3(0, 0, 0.5)}),
+		_p("box", Vector3(0.05, 0.14, 0.05), Vector3(-0.13, 0.22, 0), "#1f2a48"),
+		_p("box", Vector3(0.05, 0.14, 0.05), Vector3(0.13, 0.22, 0), "#1f2a48"),
+	], doll_acts, around, {"decor": 0.5, "unbuyable": true})
+	_def("giocattolo", "Cavallino di legno", 40, "Decorazioni", Vector2i(1, 1), [
+		_p("box", Vector3(0.36, 0.03, 0.1), Vector3(0, 0.03, 0), "#8a5a32"),
+		_p("box", Vector3(0.24, 0.12, 0.1), Vector3(0, 0.2, 0), "#c99a5a"),
+		_p("box", Vector3(0.08, 0.16, 0.08), Vector3(0.13, 0.32, 0), "#c99a5a", {"rot": Vector3(0, 0, -0.3)}),
+		_p("box", Vector3(0.03, 0.1, 0.03), Vector3(-0.09, 0.09, 0), "#8a5a32"),
+		_p("box", Vector3(0.03, 0.1, 0.03), Vector3(0.09, 0.09, 0), "#8a5a32"),
+	], [_a("gioca_cavallino", "Gioca col cavallino", 20, {"divertimento": 0.7})], around, {"decor": 0.8, "unbuyable": true})
+	_def("casetta_uccelli", "Casetta per uccelli", 50, "Decorazioni", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.06, 1.2, 0.06), Vector3(0, 0.6, 0), "#6a4a2a"),
+		_p("box", Vector3(0.3, 0.26, 0.26), Vector3(0, 1.32, 0), "#d9b37a"),
+		_p("box", Vector3(0.36, 0.03, 0.32), Vector3(-0.08, 1.5, 0), "#a33a2a", {"rot": Vector3(0, 0, 0.5)}),
+		_p("box", Vector3(0.36, 0.03, 0.32), Vector3(0.08, 1.5, 0), "#a33a2a", {"rot": Vector3(0, 0, -0.5)}),
+		_p("cyl", Vector3(0.08, 0.01, 0.08), Vector3(0, 1.34, 0.131), "#2a1a10", {"rot": Vector3(PI * 0.5, 0, 0)}),
+	], [], around, {"decor": 1.2, "unbuyable": true})
+
 	_def("pianta", "Pianta in vaso", 60, "Decorazioni", Vector2i(1, 1), [
 		_p("cyl", Vector3(0.35, 0.35, 0.35), Vector3(0, 0.17, 0), "#c4673a"),
 		_p("cyl", Vector3(0.3, 0.02, 0.3), Vector3(0, 0.35, 0), "#4a3020"),
@@ -622,6 +668,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.12, 0.12, 0.12), Vector3(-0.2, 0.98, 0.0), "#e8c22a"),
 	], [
 		_a("ripara", "Aggiusta vecchi oggetti", 60, {"divertimento": 0.3}, {"skill": "manualita", "skill_rate": 0.02, "special": "repair"}),
+		_a("costruisci", "Costruisci qualcosa", 150, {"divertimento": 0.4}, {"skill": "manualita", "skill_rate": 0.025, "special": "build_random"}),
 	], [Vector2(-0.5, 1), Vector2(0.5, 1)])
 
 	_def("pianoforte", "Pianoforte verticale", 1200, "Hobby", Vector2i(2, 1), [

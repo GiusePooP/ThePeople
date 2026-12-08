@@ -27,6 +27,7 @@ const ARCS := {
 	"pianoforte": {"nome": "Il pianoforte", "globale": false},
 	"morte": {"nome": "La Morte agli scacchi", "globale": false},
 	"quadro": {"nome": "Il quadro senza nome", "globale": true},
+	"bambola": {"nome": "La bambola", "globale": false},
 }
 
 var lv: Dictionary = {}         # id -> contatore

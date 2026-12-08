@@ -21,6 +21,22 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.6: il banco da lavoro e la bambola
+
+**Il banco da lavoro costruisce**
+- Nuova azione **Costruisci qualcosa** al banco da lavoro (Manualità): dopo un paio d'ore esce un oggetto a caso, che compare accanto al banco. Sedia, lampada, cavallino di legno, casetta per uccelli, scultura... o una bambola. Se in casa non c'è posto, l'oggetto si vende da solo.
+
+**La bambola**
+- Con la bambola si gioca ("Gioca con la bambola", "Pettinala"): Sociale e Divertimento. Quasi sempre è una bambola qualunque.
+- **Raramente è maledetta.** Sale tenendola in casa e, di più, giocandoci. È fastidiosa, non assassina: è la sanità mentale che fa il resto.
+  - Fase 1: si gira tra un'occhiata e l'altra.
+  - Fase 2: cambia stanza; di notte ride.
+  - Fase 3: la mattina è accanto al cuscino di qualcuno; le cose spariscono.
+  - Fasi 4-5: dispetti continui (nasconde gli oggetti, apre il frigo, scrive sui muri, sveglia chi dorme). Se la si butta, la mattina dopo è di nuovo in casa.
+  - Nelle fasi 1-3 basta venderla.
+- **Rarissimamente è un bambolotto vestito da marinaio.** Dalla seconda notte, alle 22, si alza e cammina piano verso un Sim. Se lo raggiunge c'è una lotta: vincere dipende dal Fisico. Chi perde quasi sempre se la cava con graffi, paura ed energia a terra, ma può anche morire. Chi vince ogni tanto lo distrugge.
+- **Come se ne esce:** bruciarla di giorno, quando non si muove. Di notte scappa dalle fiamme: il fuoco va quasi sempre a vuoto.
+
 ## Novità della versione 0.9.5: il quadro senza nome
 
 **Il quadro senza nome**
@@ -507,6 +523,7 @@ scripts/horror/propaganda.gd       il canale notturno e il canale d'emergenza
 scripts/horror/morte_scacchi.gd    la Morte alla scacchiera (domande di logica, rivincita)
 scripts/horror/paralisi.gd         la paralisi del sonno
 scripts/horror/quadro.gd           il quadro senza nome (evento globale)
+scripts/horror/bambola.gd          il banco da lavoro che costruisce, la bambola e il bambolotto
 scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
 scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi

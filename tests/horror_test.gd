@@ -810,6 +810,95 @@ func _run() -> void:
 		sim_minutes(150.0)
 	check(d.mal.phase("quadro") == 0, "dipingendoci sopra (Creatività alta) finisce anche al culmine")
 
+	print("== Banco da lavoro e bambole")
+	await fresh()
+	var bm: BambolaModulo = d.module("bambola")
+	var bench: Furniture = main.lot.place_furniture("banco_lavoro", Vector2i(15, 13), 0)
+	var maker: Sim = Game.sims[0]
+	var built := {}
+	for i in 30:
+		var o: Furniture = bm.build(maker, bench)
+		if o:
+			built[o.def_id] = true
+			main.lot.remove_furniture(o)
+	check(built.size() >= 3, "al banco escono oggetti diversi (%s)" % str(built.keys()))
+	var doll: Furniture = bm.build(maker, bench, "bambola", "normale")
+	check(doll != null and BambolaModulo.kind(doll) == "normale", "a volte esce una bambola qualunque")
+	var play: Dictionary = doll.def.actions[0]
+	maker.interrupt()
+	maker.needs.sociale = 30.0
+	maker.enqueue(SimAction.use(doll, play))
+	sim_minutes(40.0)
+	check(maker.needs.sociale > 30.0 and d.mal.level("bambola") == 0.0, "giocarci dà Sociale e Divertimento, e non succede niente")
+	main.lot.remove_furniture(doll)
+	var cd: Furniture = bm.build(maker, bench, "bambola", "maledetta")
+	for i in 30:
+		bm.on_hour(Game.day(), 14)
+	check(d.mal.level("bambola") > 0.0, "una bambola maledetta tenuta in casa sveglia qualcosa")
+	maker.interrupt()
+	maker.enqueue(SimAction.use(cd, play))
+	var lvd := d.mal.level("bambola")
+	sim_minutes(40.0)
+	check(d.mal.level("bambola") > lvd + 1.0, "giocarci la fa salire di più")
+	maker.interrupt()
+	d.mal.set_phase("bambola", 4)
+	var sanb: float = Game.sims[1].sanity
+	for i in 20:
+		bm._prank(bm.cursed_doll(), false)
+	check(Game.sims[1].sanity < sanb and not Game.sims.any(func(x): return x.dead), "in fase 4 fa dispetti che tolgono sanità, ma non uccide")
+	cd = bm.cursed_doll()
+	bm._sell(maker, cd)
+	check(bm.cursed_doll() == null and bm.comes_back, "buttata in fase 4...")
+	bm.on_hour(Game.day(), 7)
+	check(bm.cursed_doll() != null, "...la mattina dopo è di nuovo in casa")
+	cd = bm.cursed_doll()
+	Game.minutes = Game.day() * 1440.0 + 1440.0 + 2.0 * 60.0
+	var esc := 0
+	for i in 10:
+		var before_d: Furniture = bm.cursed_doll()
+		bm._burn(maker, before_d)
+		if not d.module("fuoco").is_burning(bm.cursed_doll()):
+			esc += 1
+	check(esc >= 5, "di notte scappa dalle fiamme (%d su 10)" % esc)
+	for f in d.module("fuoco").burning():
+		d.module("fuoco").extinguish(f)
+	Game.minutes = Game.day() * 1440.0 + 12.0 * 60.0
+	cd = bm.cursed_doll()
+	bm._burn(maker, cd)
+	for i in 120:
+		d.module("fuoco").tick(0.5)
+	check(d.mal.phase("bambola") == 0 and bm.cursed_doll() == null, "bruciata di giorno, è finita")
+	print("== Il bambolotto")
+	var kd: Furniture = bm.build(maker, bench, "bambola", "assassina")
+	check(kd.def_id == "bambolotto", "rarissimamente esce il bambolotto")
+	kd.set_meta("nata", Game.minutes - 2.0 * 1440.0)
+	Game.minutes = Game.day() * 1440.0 + 22.0 * 60.0
+	bm.on_hour(Game.day(), 22)
+	check(bm._walker != null and not kd.visible, "di notte si alza e cammina")
+	var fighter: Sim = Game.sims[0]
+	fighter.skills.fisico = 10.0
+	fighter.sanity = 100.0
+	var fights := [0, 0]
+	for i in 20:
+		bm._walker_done = false
+		var t: String = bm.fight(fighter)
+		if fighter.dead:
+			break
+		fights[0] += 1
+		if t.contains("mille pezzi"):
+			fights[1] += 1
+			break
+		if bm.killer_doll() != null and bm._walker == null:
+			bm._start_walker(bm.killer_doll())
+	check(fights[0] > 0, "la lotta dipende dal Fisico, e si sopravvive quasi sempre")
+	if bm.killer_doll():
+		bm._stop_walker()
+		Game.minutes = Game.day() * 1440.0 + 1440.0 + 12.0 * 60.0
+		bm._burn(Game.sims[0], bm.killer_doll())
+		for i in 120:
+			d.module("fuoco").tick(0.5)
+	check(bm.killer_doll() == null, "si distrugge in lotta o bruciandolo di giorno")
+
 	print("== Fine partita")
 	await fresh()
 	for s in Game.sims.duplicate():

@@ -107,6 +107,12 @@ const CLUES := {
 		"Chi guarda il quadro troppo a lungo sente il rumore delle onde.",
 		"Nel vecchio diario, un'ultima pagina parla di un quadro e di un rito. Andrebbe letta.",
 	],
+	"bambola": [
+		"Il vestito della bambola è stirato, anche se nessuno l'ha toccato.",
+		"Sotto la bambola c'è un biglietto a pastello: «Di giorno dormo».",
+		"La bambola ha un graffio di cenere sulla guancia, come se si fosse avvicinata al fuoco. E poi allontanata.",
+		"Di giorno la bambola è fredda e pesante. Di notte, chi la prende in braccio giura che è tiepida.",
+	],
 	"mezzanotte": [
 		"L'orologio a pendolo ha battuto tredici colpi.",
 		"Le lancette del pendolo sono andate avanti di un'ora. Poi indietro di due.",
@@ -128,6 +134,7 @@ const PHASE_UP := {
 	"pianoforte": ["", "Il pianoforte sembra scordato, anche se nessuno l'ha toccato.", "Di notte, dal pianoforte, qualche nota.", "Il pianoforte suona da solo, sempre più a lungo.", "Il pianoforte non smette più di suonare.", "La musica antica riempie la casa, giorno e notte."],
 	"morte": ["", "Il re nero sulla scacchiera è girato verso la sedia vuota.", "La sedia vuota davanti alla scacchiera è sempre un po' spostata, come se qualcuno si fosse appena alzato.", "Mentre giochi da solo, senti qualcuno respirare dall'altra parte del tavolo.", "", ""],
 	"quadro": ["", "Dal mare arriva un odore di alghe, fin qui.", "La mattina c'è nebbia. Viene dal mare.", "In città tutti hanno fatto lo stesso sogno.", "Il quadro è finito. Sotto il mare, qualcosa ha aperto un occhio.", "Il mare è salito. E con lui, Lui."],
+	"bambola": ["", "La bambola sembra sempre guardare chi entra nella stanza.", "La bambola non sta mai ferma dove la lasciate.", "La bambola si fa trovare dove dormite.", "La bambola ha deciso di giocare. Con voi.", "La casa è il suo giocattolo."],
 	"hacker": ["", "La ventola del computer gira forte anche da spento.", "Il computer è più lento. Qualcun altro lo sta usando.", "Lo schermo del computer è nero. Una riga verde lampeggia: PAGA.", "La casa non risponde più a voi. Risponde a lui.", "Qualcuno ha pagato perché voi smettiate di esistere."],
 }
 
@@ -177,7 +184,7 @@ func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
 	jumpscare.camera = c
 	add_child(jumpscare)
 	hacker = Hacker.new()
-	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new(), MorteScacchi.new(), Paralisi.new(), QuadroSenzaNome.new()]:
+	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new(), MorteScacchi.new(), Paralisi.new(), QuadroSenzaNome.new(), BambolaModulo.new()]:
 		m.director = self
 		add_child(m)
 		modules.append(m)
@@ -780,15 +787,20 @@ func is_blackout() -> bool:
 
 
 func _move_something() -> void:
-	var cands := lot.furniture.filter(func(f): return f.user == null and f.def_id != "lapide")
+	var cands := lot.furniture.filter(func(f): return f.user == null and f.def_id != "lapide" and not f.has_meta("in_fiamme"))
 	cands.shuffle()
 	for f in cands:
 		var r: int = (f.rot + 1 + randi() % 3) % 4
 		var id: String = f.def_id
 		var a: Vector2i = f.anchor
 		if lot.placement_error(id, a, r, f) == "":
+			var st: Dictionary = f.state_data()
+			var pt: Dictionary = f.painting.duplicate()
 			lot.remove_furniture(f)
-			lot.place_furniture(id, a, r)
+			var nf := lot.place_furniture(id, a, r)
+			nf.apply_state(st)      # gli stati (bambola maledetta, guasti...) restano
+			if not pt.is_empty():
+				nf.set_painting(pt)
 			_note("Qualcuno ha girato %s. Nessuno l'ha toccato." % Catalog.DEFS[id].name.to_lower())
 			return
 
