@@ -123,7 +123,94 @@ def main():
         im = new(); d = ImageDraw.Draw(im); bricks(d, 2, 3, 29, 29); door(d, 9 if k != "doppia" else 7, 7, 22 if k != "doppia" else 24, 29, k); save(im, "porta_%d" % i)
     for i, (k, box) in enumerate([("piccola", (11, 10, 20, 19)), ("grande", (6, 8, 25, 21)), ("alta", (12, 5, 19, 25)), ("persiane", (12, 9, 19, 19))]):
         im = new(); d = ImageDraw.Draw(im); bricks(d, 2, 3, 29, 29); window(d, *box, k); save(im, "finestra_%d" % i)
+    ui_icons()
     print("icone:", len(os.listdir(OUT)))
+
+
+WHITE = (236, 242, 255, 255)
+GREEN = (80, 200, 100, 255)
+RED = (220, 80, 70, 255)
+SKIN = (232, 190, 150, 255)
+BLUE = (90, 140, 230, 255)
+
+
+def arc_arrow(d, left):
+    """Freccia curva per ruotare la visuale."""
+    d.arc([5, 6, 27, 28], 200 if left else 220, 340 if left else 360, fill=WHITE, width=3)
+    if left:
+        d.polygon([(3, 12), (11, 12), (6, 19)], fill=WHITE, outline=INK)
+    else:
+        d.polygon([(29, 12), (21, 12), (26, 19)], fill=WHITE, outline=INK)
+
+
+def ui_icons():
+    """Icone del pannello di gioco (modalità, telecamera, schede)."""
+    # modalità
+    im = new(); d = ImageDraw.Draw(im)
+    d.polygon([(4, 15), (16, 4), (28, 15)], fill=(200, 70, 60, 255), outline=INK)
+    d.rectangle([7, 15, 25, 28], fill=WALL, outline=INK)
+    d.rectangle([13, 19, 19, 28], fill=WOOD, outline=INK)
+    save(im, "modo_vivi")
+    im = new(); d = ImageDraw.Draw(im)
+    d.rectangle([6, 11, 26, 28], fill=(90, 170, 90, 255), outline=INK)
+    d.arc([10, 3, 22, 17], 180, 360, fill=INK, width=2)
+    d.text((12, 14), "$", fill=GOLD)
+    save(im, "modo_compra")
+    im = new(); d = ImageDraw.Draw(im)
+    d.line([8, 26, 20, 12], fill=WOOD2, width=4)
+    d.polygon([(14, 6), (26, 6), (28, 12), (22, 16), (14, 11)], fill=(160, 165, 175, 255), outline=INK)
+    save(im, "modo_costruisci")
+    im = new(); d = ImageDraw.Draw(im)
+    for y in (8, 15, 22):
+        d.rectangle([6, y, 26, y + 3], fill=WHITE, outline=INK)
+    save(im, "menu")
+    # telecamera
+    for name, plus in (("zoom_piu", True), ("zoom_meno", False)):
+        im = new(); d = ImageDraw.Draw(im)
+        d.ellipse([4, 4, 22, 22], fill=GLASS, outline=INK, width=2)
+        d.line([20, 20, 28, 28], fill=INK, width=4)
+        d.line([8, 13, 18, 13], fill=INK, width=2)
+        if plus:
+            d.line([13, 8, 13, 18], fill=INK, width=2)
+        save(im, name)
+    for name, left in (("ruota_sx", True), ("ruota_dx", False)):
+        im = new(); d = ImageDraw.Draw(im); arc_arrow(d, left); save(im, name)
+    im = new(); d = ImageDraw.Draw(im)
+    bricks(d, 3, 6, 28, 27)
+    d.rectangle([3, 6, 28, 15], fill=(0, 0, 0, 0))
+    d.line([3, 15, 28, 15], fill=INK)
+    d.line([3, 6, 28, 6], fill=WALL2)
+    save(im, "muri")
+    # schede del Sim
+    im = new(); d = ImageDraw.Draw(im)
+    d.ellipse([4, 4, 28, 28], fill=(250, 210, 80, 255), outline=INK, width=2)
+    d.rectangle([11, 11, 13, 14], fill=INK); d.rectangle([19, 11, 21, 14], fill=INK)
+    d.arc([10, 12, 22, 23], 20, 160, fill=INK, width=2)
+    save(im, "scheda_bisogni")
+    im = new(); d = ImageDraw.Draw(im)
+    pts = [(16, 3), (19, 12), (29, 12), (21, 18), (24, 28), (16, 22), (8, 28), (11, 18), (3, 12), (13, 12)]
+    d.polygon(pts, fill=GOLD, outline=INK)
+    save(im, "scheda_abilita")
+    im = new(); d = ImageDraw.Draw(im)
+    d.polygon([(16, 28), (4, 15), (4, 9), (9, 5), (16, 10), (23, 5), (28, 9), (28, 15)], fill=RED, outline=INK)
+    save(im, "scheda_desideri")
+    im = new(); d = ImageDraw.Draw(im)
+    d.rectangle([5, 5, 26, 27], fill=(120, 80, 160, 255), outline=INK)
+    d.rectangle([8, 7, 24, 25], fill=(240, 232, 210, 255))
+    for y in (11, 15, 19):
+        d.line([10, y, 22, y], fill=WALL2)
+    save(im, "scheda_ricordi")
+    im = new(); d = ImageDraw.Draw(im)
+    for cx, col in ((11, BLUE), (21, (220, 120, 160, 255))):
+        d.ellipse([cx - 5, 5, cx + 5, 15], fill=SKIN, outline=INK)
+        d.rectangle([cx - 6, 17, cx + 6, 28], fill=col, outline=INK)
+    save(im, "scheda_relazioni")
+    im = new(); d = ImageDraw.Draw(im)
+    d.rectangle([4, 11, 28, 27], fill=WOOD, outline=INK)
+    d.rectangle([12, 6, 20, 11], outline=INK, width=2)
+    d.line([4, 18, 28, 18], fill=WOOD2)
+    d.rectangle([14, 16, 18, 20], fill=GOLD, outline=INK)
+    save(im, "scheda_lavoro")
 
 
 if __name__ == "__main__":

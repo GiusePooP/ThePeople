@@ -9,6 +9,7 @@ var failures := 0
 
 func _ready() -> void:
 	Game.set_meta("no_popups", true)
+	Game.dreams_enabled = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	main.dismiss_menus()
@@ -834,6 +835,147 @@ func _run() -> void:
 			break
 	check(Game.bills.is_empty() and l5.furniture.size() < n_furn, "pignoramento: portano via oggetti e la bolletta è saldata")
 	Game.money = 5000
+
+	print("== Interfaccia: le tre vesti")
+	var hudp: Hud = main.hud
+	for sc in [1.0, 0.75, 1.5]:
+		Game.set_ui_scale(sc)
+		for sk in HudSkins.SKINS:
+			hudp.set_style(sk)
+			var out := []
+			var squashed := []
+			for md in ["live", "buy", "build"]:
+				Game.set_mode(md)
+				for tb in (hudp._tab_btns.keys() if md == "live" else [""]):
+					if tb != "":
+						hudp._show_tab(tb)
+					await get_tree().process_frame
+					await get_tree().process_frame
+					hudp.refresh()
+					var vp0: Vector2 = hudp._root.size
+					for c in hudp._dock.find_children("*", "Control", true, false):
+						if not c.is_visible_in_tree() or c.size == Vector2.ZERO:
+							continue
+						# dentro una pagina che scorre conta solo la pagina
+						var in_scroll := false
+						var pa: Node = c.get_parent()
+						while pa and pa != hudp._dock:
+							if pa is ScrollContainer:
+								in_scroll = true
+								break
+							pa = pa.get_parent()
+						if in_scroll:
+							continue
+						var xf: Transform2D = c.get_global_transform()
+						var a: Vector2 = xf * Vector2.ZERO
+						var b: Vector2 = xf * c.size
+						if minf(a.x, b.x) < -2.0 or maxf(a.x, b.x) > vp0.x + 2.0 or minf(a.y, b.y) < -2.0 or maxf(a.y, b.y) > vp0.y + 2.0:
+							out.append("%d%% %s/%s: %s" % [roundi(sc * 100), md, tb, c.name])
+						if c is Label and c.text.strip_edges().length() >= 3 and c.size.x < 20.0:
+							squashed.append("%s/%s: %s" % [md, tb, c.text.left(16)])
+					var vp: Vector2 = hudp._root.size
+					var top: float = (hudp._dock.get_global_transform() * Vector2.ZERO).y
+					if top < vp.y * (0.5 if sc <= 1.0 else 0.38):
+						out.append("%s: la veste copre più di metà schermo" % md)
+			Game.set_mode("live")
+			hudp._show_tab("bisogni")
+			check(out.is_empty(), "veste %s al %d%%: sta tutta nello schermo, in Vivi, Compra e Costruisci %s" % [sk, roundi(sc * 100), str(out.slice(0, 4))])
+			check(squashed.is_empty(), "veste %s al %d%%: nessuna scritta schiacciata %s" % [sk, roundi(sc * 100), str(squashed.slice(0, 4))])
+			if sc < 1.0:
+				check(is_equal_approx(hudp.scale.x, sc), "veste %s: al 75%% l'interfaccia è davvero più piccola" % sk)
+			elif sc > 1.0:
+				check(hudp.scale.x > 1.0, "veste %s: al 150%% l'interfaccia è più grande (%.2f)" % [sk, hudp.scale.x])
+		# il menù di pausa segue la scala, ma la pagina delle opzioni sta sempre nello schermo
+		var pm: PauseMenu = main.pause_menu
+		pm.open_page("options")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var pg: Control = pm._pages.options
+		var pr := Rect2(pm.scale * pg.get_global_rect().position, pm.scale * pg.get_global_rect().size)
+		check(Rect2(Vector2.ZERO, pm.get_viewport().get_visible_rect().size).grow(2).encloses(pr), "al %d%% le opzioni del menù stanno nello schermo" % roundi(sc * 100))
+		pm.close()
+	Game.set_ui_scale(1.0)
+	for sk in HudSkins.SKINS:
+		hudp.set_style(sk)
+		for s in Game.sims:
+			s.sanity = 10.0
+		hudp.refresh()
+		check(hudp._decay > 0.9 and hudp._art.has("scribble") and hudp._art["scribble"].decay > 0.9, "veste %s: con la mente a pezzi l'interfaccia si rovina" % sk)
+		for s in Game.sims:
+			s.sanity = 100.0
+		hudp.refresh()
+		check(hudp._decay < 0.01, "veste %s: e torna a posto quando la mente si riprende" % sk)
+	hudp.set_style("arco")
+	check(hudp._skin == "arco" and HudSkins.valid("scuro") == "arco", "la veste predefinita è la plancia ad arco")
+	check(hudp.is_important("Marta è stata licenziata.") and not hudp.is_important("Si sente un rumore in cucina."), "le notizie importanti si riconoscono")
+	Game.remove_meta("no_popups")
+	Game.user_speed(1)
+	Game.notify("Marta è stata promossa!")
+	check(hudp._dialog.visible and Game.speed == 0, "una notizia importante apre la finestrella e ferma il gioco")
+	hudp._next_dialog()
+	check(not hudp._dialog.visible and Game.speed == 1, "con OK si chiude e il gioco riparte")
+	Game.set_meta("no_popups", true)
+
+	print("== Pagina Relazioni")
+	Game.neighbors[0]["met"] = true
+	Game.neighbors[0]["friend"] = 20.0
+	main.hud._life_sig = ""
+	main.hud._refresh_relations(Game.sims[0])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var rel_ok := true
+	for row in main.hud._rel_box.get_children():
+		if row is HBoxContainer:
+			for c in row.get_children():
+				if c is Label and c.text != "" and c.size.x < 40.0:
+					rel_ok = false
+	check(rel_ok and main.hud._rel_box.get_child_count() > 0, "nelle Relazioni le scritte stanno su una riga (niente «Conoscente» in verticale)")
+
+	print("== Muri tagliati e bassi")
+	check((main.camera.cam.cull_mask & MirrorView.REFLECTION_LAYER) == 0, "la telecamera non vede la copia dei muri per gli specchi, anche senza specchi")
+	main._set_walls("down")
+	var low_pieces := 0
+	for seg in main.lot._walls_root.get_children():
+		for c in seg.find_children("*", "MeshInstance3D", true, false):
+			if c.layers == MirrorView.CUT_LAYER:
+				low_pieces += 1
+	check(low_pieces > 0, "con i muri bassi la telecamera vede i pezzi bassi")
+	main._set_walls("cut")
+
+	print("== Sogno del magazzino")
+	var dreamer: Sim = Game.sims[0]
+	var san0: float = dreamer.sanity
+	check(main.start_dream(dreamer, "normale") and Game.dreaming and main.dream != null, "il Sim entra nel sogno del magazzino")
+	check(Game.speed == 0, "durante il sogno il mondo del Sim è fermo")
+	for _i in 30:
+		await get_tree().physics_frame
+	var dr: Sogno = main.dream
+	check(dr.player != null and dr.player.health == 100.0, "in prima persona, con tutta la vita")
+	dr._spawn_enemy("figura")
+	check(dr._alive() == 1, "arrivano i mostri")
+	var en: NemicoSogno = dr._enemies[0]
+	en.on_shot(500.0, en.global_position, Vector3.FORWARD)
+	check(dr.kills == 1, "i mostri si possono abbattere")
+	main._end_dream(false)
+	check(not Game.dreaming and main.dream == null and Game.speed > 0, "al risveglio il mondo riparte")
+	check(dreamer.sanity < san0, "morire nel sogno costa sanità mentale")
+	check(main.start_dream(dreamer, "normale") and main.dream.boss and main.dream.pool.has("dipendente"), "senza mostri incontrati si sogna il negozio, col dirigente")
+	for _i in 20:
+		await get_tree().physics_frame
+	var drb: Sogno = main.dream
+	drb._spawn_enemy("dirigente")
+	drb._spawn_enemy("poliziotto")
+	var boss_e: NemicoSogno = drb._enemies[0]
+	for _i in 3:
+		await get_tree().physics_frame
+	boss_e.on_shot(100.0, boss_e.global_position, Vector3.FORWARD)
+	check(boss_e._say.visible and boss_e._say.text.contains("belama"), "il dirigente, colpito, dice «non c'è blema» in Popolese")
+	await get_tree().physics_frame
+	check(boss_e._fill.scale.x < 1.0 and boss_e.hp > 0.0, "ha la barra della vita sopra la testa")
+	main._abort_dream()
+	check(main.start_dream(dreamer, "fine"), "si può sognare di nuovo (variante finale)")
+	main._abort_dream()
+	check(not Game.dreaming, "il sogno si interrompe senza conseguenze")
 
 	print("== Lingua")
 	Lang.set_language("en")

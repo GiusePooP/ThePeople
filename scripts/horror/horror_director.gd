@@ -184,7 +184,7 @@ func setup(l: Lot, c: CameraRig, respawn: Callable) -> void:
 	jumpscare.camera = c
 	add_child(jumpscare)
 	hacker = Hacker.new()
-	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new(), MorteScacchi.new(), Paralisi.new(), QuadroSenzaNome.new(), BambolaModulo.new()]:
+	for m in [hacker, Infestazione.new(), Fogna.new(), Acquario.new(), PianoforteInfestato.new(), Fuoco.new(), Propaganda.new(), MorteScacchi.new(), Paralisi.new(), QuadroSenzaNome.new(), BambolaModulo.new(), Incubo.new()]:
 		m.director = self
 		add_child(m)
 		modules.append(m)

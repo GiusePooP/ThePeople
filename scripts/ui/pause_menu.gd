@@ -8,6 +8,7 @@ signal save_requested
 signal load_requested
 signal quit_requested(save_first: bool)
 signal ps1_changed(on: bool)
+signal ui_style_changed(style: String)
 signal update_requested
 signal title_requested(save_first: bool)
 signal back_to_title
@@ -22,7 +23,7 @@ func _ready() -> void:
 	layer = 24
 	visible = false
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.size = get_viewport().get_visible_rect().size
 	_root.theme = RetroUi.theme()
 	add_child(_root)
 	var dim := ColorRect.new()
@@ -36,6 +37,27 @@ func _ready() -> void:
 	_pages.to_title = _page_to_title()
 	for k in _pages:
 		_root.add_child(_pages[k])
+	get_viewport().size_changed.connect(_apply_ui_scale)
+	_apply_ui_scale()
+
+
+## Il menù segue la dimensione dell'interfaccia scelta nelle opzioni; se la
+## pagina aperta non ci starebbe, si rimpicciolisce quanto basta.
+func _apply_ui_scale() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var s := Game.ui_scale
+	for k in _pages:
+		var pg: Control = _pages[k]
+		if pg.visible:
+			var need := pg.get_combined_minimum_size()
+			if need.y > 0.0:
+				s = minf(s, (vp.y - 24.0) / need.y)
+			if need.x > 0.0:
+				s = minf(s, (vp.x - 24.0) / need.x)
+	s = maxf(s, 0.4)
+	scale = Vector2(s, s)
+	_root.position = Vector2.ZERO
+	_root.size = vp / s
 
 
 func open() -> void:
@@ -101,6 +123,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _show(page: String) -> void:
 	for k in _pages:
 		_pages[k].visible = k == page
+	_apply_ui_scale()
 
 
 func _column(title: String, sub: String = "") -> VBoxContainer:
@@ -194,6 +217,40 @@ func _page_options() -> Control:
 				Audio.ui("ui_swatch"))
 		c.add_child(sl)
 	c.add_child(_toggle("grafica PS1", Ps1.enabled, func(on): ps1_changed.emit(on)))
+	# la veste dell'interfaccia: plancia ad arco, salotto anni '70, diario di notte
+	var cur := HudSkins.valid(UiTheme.style)
+	var style_b := RetroUi.button("interfaccia: " + HudSkins.NAMES[cur], func(): pass)
+	style_b.pressed.connect(func():
+		var i := HudSkins.SKINS.find(HudSkins.valid(UiTheme.style))
+		var st: String = HudSkins.SKINS[(i + 1) % HudSkins.SKINS.size()]
+		Game.save_setting("grafica", "interfaccia", st)
+		ui_style_changed.emit(st)
+		style_b.text = "interfaccia: " + HudSkins.NAMES[st])
+	c.add_child(style_b)
+	# dimensione dell'interfaccia: l'HUD cambia subito, il menù quando lasci il cursore
+	var sc_lab := RetroUi.label("", 28, RetroUi.DIM)
+	var sc_text := func(v: float) -> String:
+		return Lang.t("dimensione interfaccia") + ": %d%%" % roundi(v * 100.0)
+	sc_lab.text = sc_text.call(Game.ui_scale)
+	c.add_child(sc_lab)
+	var sc := HSlider.new()
+	sc.min_value = 0.75
+	sc.max_value = 1.5
+	sc.step = 0.05
+	sc.value = Game.ui_scale
+	sc.custom_minimum_size = Vector2(480, 28)
+	var dragging := [false]
+	sc.drag_started.connect(func(): dragging[0] = true)
+	sc.drag_ended.connect(func(_changed):
+		dragging[0] = false
+		_apply_ui_scale())
+	sc.value_changed.connect(func(v):
+		Game.set_ui_scale(v)
+		sc_lab.text = sc_text.call(v)
+		Audio.ui("ui_swatch")
+		if not dragging[0]:
+			_apply_ui_scale())
+	c.add_child(sc)
 	c.add_child(_toggle("schermo intero", Game.fullscreen, func(on): Game.set_fullscreen(on)))
 	c.add_child(_toggle("traduzione nei fumetti", Game.subtitles, func(on):
 		Game.subtitles = on
@@ -212,6 +269,11 @@ func _page_options() -> Control:
 	c.add_child(RetroUi.button("cerca aggiornamenti adesso", func():
 		update_requested.emit()
 		close(), 28))
+	# i tasti, che prima stavano in cima allo schermo
+	var keys := RetroUi.label("WASD sposta · Q/E ruota · rotella zoom · tasto centrale orbita (Maiusc sposta) · Tab muri · F4 PS1 · F5 salva · \\ console", 18, RetroUi.DIM)
+	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	keys.custom_minimum_size.x = 480
+	c.add_child(keys)
 	c.add_child(RetroUi.button("< indietro", _back))
 	return c
 

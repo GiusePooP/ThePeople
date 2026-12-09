@@ -41,6 +41,9 @@ func start(s: Sim) -> void:
 	_victim = s
 	_fig = HorrorFactory.sleep_figure(s.lot) if randf() < 0.65 else HorrorFactory.shadow_figure(s.lot)
 	s.lot.add_child(_fig)
+	var inc = director.module("incubo")
+	if inc:
+		inc.meet(s, "figura")      # nel sogno del magazzino potrà tornare
 	var foot := bed.global_position + bed.global_basis.z * 1.25
 	_fig.global_position = Vector3(foot.x, s.lot.global_position.y, foot.z)
 	_fig.face(s.global_position)

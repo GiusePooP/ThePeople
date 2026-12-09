@@ -436,7 +436,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.05, 0.4, 0.05), Vector3(-0.45, 0.22, 0.4), "#7a7a80"),
 		_p("cyl", Vector3(0.5, 0.03, 0.5), Vector3(-0.45, 0.03, 0.4), "#7a7a80", {"top": 0.3}),
 	], [
-		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}, _pc({"continuous": true})),
+		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}, _pc({"continuous": true, "hook": true, "incubo": true})),
 		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, _pc({"special": "horror:hacker", "deepweb": true, "continuous": true, "skill": "logica", "skill_rate": 0.012})),
 		_a("lavoro", "Cerca lavoro", 30, {}, _pc({"special": "job"})),
 		_a("spesa_online", "Ordina la spesa online (§120)", 8, {}, _pc({"special": "order_food"})),

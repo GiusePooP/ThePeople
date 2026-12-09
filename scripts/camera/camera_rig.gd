@@ -35,6 +35,9 @@ func _ready() -> void:
 	cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_IDLE_STEP
 	cam.near = 0.1
 	cam.far = 300.0
+	# la copia a tutta altezza dei muri tagliati è solo per gli specchi: la telecamera
+	# di gioco non deve vederla mai, anche in una casa senza specchi
+	cam.cull_mask &= ~MirrorView.REFLECTION_LAYER
 	add_child(cam)
 	cam.current = true
 	post = CameraRig.make_post()
@@ -130,6 +133,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_yaw_t -= mm.relative.x * 0.006
 			_elev_t = clampf(_elev_t + mm.relative.y * 0.004, deg_to_rad(18.0), deg_to_rad(80.0))
+
+
+## Dai bottoni del pannello.
+func zoom_step(f: float) -> void:
+	_zoom(f)
+
+
+func rotate_step(d: int) -> void:
+	_yaw_t += PI * 0.25 * d
 
 
 func _zoom(f: float) -> void:

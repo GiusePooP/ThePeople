@@ -85,6 +85,7 @@ func _ready() -> void:
 	pause_menu.title_requested.connect(func(save_first): _leave_game(save_first, show_title))
 	pause_menu.back_to_title.connect(func(): pass)
 	pause_menu.ps1_changed.connect(_set_ps1)
+	pause_menu.ui_style_changed.connect(hud.set_style)
 	pause_menu.quit_requested.connect(func(save_first): _leave_game(save_first, func(): get_tree().quit()))
 	console = GameConsole.new()
 	console.main = self
@@ -117,6 +118,8 @@ func _ready() -> void:
 	Game.sim_died.connect(hud.show_death)
 	hud.walls_cycle.connect(_cycle_walls)
 	hud.floor_step.connect(func(d): piani.step_view(d))
+	hud.cam_zoom.connect(camera.zoom_step)
+	hud.cam_rotate.connect(camera.rotate_step)
 	piani.view_changed.connect(_on_view_changed)
 	hud.save_requested.connect(save_game)
 	hud.load_requested.connect(load_game)
@@ -179,6 +182,7 @@ func open_create_family(cancellable: bool) -> void:
 # --- menù principale e slot ---------------------------------------------------
 
 func show_title() -> void:
+	_abort_dream()
 	_close_create_family()
 	pause_menu.hide_silently()
 	hud.hide_game_over()
@@ -267,6 +271,7 @@ static func default_family() -> Array:
 
 
 func new_game(family: Array = []) -> void:
+	_abort_dream()
 	if family.is_empty():
 		family = default_family()
 	Game.current_slot = 0
@@ -324,6 +329,7 @@ func load_game(slot: int = -1) -> void:
 	if d.is_empty():
 		Game.notify("Nessun salvataggio trovato.")
 		return
+	_abort_dream()
 	_clear_sims()
 	Game.reset()
 	car.reset()
@@ -436,6 +442,61 @@ func _process(delta: float) -> void:
 		_hud_timer = 0.12
 		hud.event_title = director.active.title if director.active and not director.active.over else ""
 		hud.refresh()
+
+
+# --- il sogno del magazzino ----------------------------------------------------
+
+var dream: Sogno
+var _dream_sim: Sim
+var _dream_speed := 1
+
+
+## Il Sim sogna il magazzino: il mondo si ferma e si gioca in prima persona.
+func start_dream(s: Sim, variant: String = "") -> bool:
+	if dream or s == null or not is_instance_valid(s) or s.dead or title or _cas:
+		return false
+	_dream_sim = s
+	_dream_speed = maxi(Game.speed, 1)
+	Game.set_speed(0)
+	Game.dreaming = true
+	hud.visible = false
+	camera.process_mode = Node.PROCESS_MODE_DISABLED
+	camera.post.visible = false
+	get_viewport().disable_3d = true
+	Audio.stop_music(0.5)
+	dream = Sogno.new()
+	dream.setup(self, s, variant)
+	dream.finished.connect(_end_dream)
+	add_child(dream)
+	return true
+
+
+func _restore_after_dream() -> void:
+	Game.dreaming = false
+	hud.visible = true
+	camera.process_mode = Node.PROCESS_MODE_INHERIT
+	camera.post.visible = Ps1.enabled
+	get_viewport().disable_3d = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _end_dream(survived: bool) -> void:
+	var s := _dream_sim
+	var kills := dream.kills
+	dream.queue_free()
+	dream = null
+	_restore_after_dream()
+	Game.set_speed(_dream_speed)
+	var inc = Game.director.module("incubo") if Game.director else null
+	if inc:
+		inc.on_dream_end(s, survived, kills)
+
+
+func _abort_dream() -> void:
+	if dream:
+		dream.abort()
+		dream = null
+		_restore_after_dream()
 
 
 ## Come in The Sims: se tutti dormono o sono fuori casa il tempo corre in ultra.

@@ -15,7 +15,11 @@ const GOLD := Color("#ffe066")
 const OK := Color("#45d35f")
 
 
-static func build() -> Theme:
+## La veste dell'interfaccia di gioco (vedi HudSkins): arco, salotto o diario.
+static var style := "arco"
+
+
+static func build(_st: String = "") -> Theme:
 	var t := Theme.new()
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["Nunito", "Segoe UI", "Ubuntu", "Noto Sans", "Helvetica", "Arial"])

@@ -53,6 +53,8 @@ var deep_thefts: int = 0            # furti subiti navigando nel deep web
 var day_light: bool = false        # Compra/Costruisci: luce di mezzogiorno anche di notte
 var auto_ultra: bool = false
 var ui_hold: int = 0             # finestre che tengono il gioco in pausa (giornale)
+var dreaming: bool = false           # il Sim sta facendo il sogno del magazzino
+var dreams_enabled: bool = true      # i test lo spengono: il sogno casuale fermerebbe il mondo
 ## Il giocatore ha scelto una velocità mentre l'ultra automatica era attiva
 ## (es. il Sim è al lavoro): la si rispetta finché la situazione non cambia.
 var ultra_off: bool = false
@@ -74,6 +76,9 @@ var subtitles: bool = true
 var volumes: Dictionary = {"Musica": 0.8, "Effetti": 0.8, "Voci": 0.9}
 var fullscreen: bool = false
 var jumpscares: bool = true
+## Dimensione dell'interfaccia (HUD e menù di pausa), da 0.75 a 1.5.
+var ui_scale: float = 1.0
+signal ui_scale_changed(s: float)
 
 
 func _ready() -> void:
@@ -84,10 +89,21 @@ func _ready() -> void:
 		subtitles = bool(cfg.get_value("gioco", "sottotitoli", true))
 		fullscreen = bool(cfg.get_value("grafica", "schermo_intero", false))
 		jumpscares = bool(cfg.get_value("gioco", "jumpscare", true))
+		UiTheme.style = str(cfg.get_value("grafica", "interfaccia", "arco"))
+		ui_scale = clampf(float(cfg.get_value("grafica", "scala_interfaccia", 1.0)), 0.75, 1.5)
 		for b in volumes:
 			volumes[b] = float(cfg.get_value("audio", b, volumes[b]))
 	if fullscreen:
 		set_fullscreen.call_deferred(true)
+
+
+func set_ui_scale(s: float) -> void:
+	s = clampf(snappedf(s, 0.05), 0.75, 1.5)
+	if is_equal_approx(s, ui_scale):
+		return
+	ui_scale = s
+	save_setting("grafica", "scala_interfaccia", s)
+	ui_scale_changed.emit(s)
 
 
 func set_fullscreen(on: bool) -> void:
@@ -409,7 +425,7 @@ func _setup_input() -> void:
 	_bind("quick_save", [KEY_F5])
 	_bind("quick_load", [KEY_F9])
 	_bind("menu", [KEY_ESCAPE])
-	_bind("console", [KEY_QUOTELEFT, KEY_BACKSLASH, KEY_F12, KEY_SEMICOLON, KEY_SECTION])   # ; = "ò" sulle tastiere italiane
+	_bind("console", [KEY_QUOTELEFT, KEY_BACKSLASH, KEY_F12])
 	var undo := InputEventKey.new()
 	undo.physical_keycode = KEY_Z
 	undo.ctrl_pressed = true

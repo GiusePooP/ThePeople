@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
-## Interfaccia di gioco costruita da codice: barra superiore, pannello inferiore
-## che cambia con la modalità, menu a torta, notifiche e suggerimenti.
+## Interfaccia di gioco costruita da codice, alla maniera di The Sims: la coda delle
+## azioni in alto a sinistra, un pannello compatto in basso a sinistra che cambia con
+## la modalità, menu a torta, finestrelle per le notizie importanti e suggerimenti.
 
 signal mode_requested(mode: String)
 signal speed_requested(speed: int)
@@ -19,6 +20,8 @@ signal sell_pressed
 signal move_pressed
 signal tool_chosen(tool: String, param: int)
 signal queue_cancel(index: int)
+signal cam_zoom(factor: float)
+signal cam_rotate(step: int)
 
 var _root: Control
 var _layout: VBoxContainer
@@ -43,9 +46,21 @@ var _buy_box: Control
 var _build_box: Control
 
 # Vivi
-var _family: VBoxContainer
-var _sanity_box: HBoxContainer
-var _sanity_bar: ProgressBar
+var _family: BoxContainer
+var _sanity_box: Control
+var _dock: Control
+var _skin := "arco"
+var _skin_theme: Theme
+var _art: Dictionary = {}
+var _need_labels: Dictionary = {}
+var _page_size := Vector2(400, 118)
+var _content_size := Vector2(680, 150)
+var _decay := 0.0
+var _portrait: TextureRect
+var _portraits: SimPortraits
+var _portrait_gen := 0
+var _tab_title: Label
+var _sanity_bar: Control
 var _tab := "bisogni"
 var _tab_btns: Dictionary = {}
 var _pages: Dictionary = {}
@@ -59,13 +74,15 @@ var _death: PanelContainer
 var _death_title: Label
 var _death_sub: Label
 var _name: Label
-var _mood_bar: ProgressBar
+var _mood_bar: Control
 var _need_bars: Dictionary = {}
 var _queue: HBoxContainer
 var _queue_sig: String = ""
 var _job: Label
 var _free: CheckBox
 var _family_sig: String = ""
+var _queue_box: VBoxContainer
+var _queue_lab: Label
 
 # Compra
 var _cat_btns: Dictionary = {}
@@ -95,271 +112,168 @@ var _pie_cb: Callable
 func _ready() -> void:
 	layer = 10
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.size = get_viewport().get_visible_rect().size
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.theme = UiTheme.build()
+	_root.theme = UiTheme.build("scuro")
 	add_child(_root)
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
-	_root.add_child(margin)
-	_layout = VBoxContainer.new()
-	_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layout.add_theme_constant_override("separation", 6)
-	margin.add_child(_layout)
+	_portraits = SimPortraits.new()
+	add_child(_portraits)
+	_portraits.ready_portrait.connect(_on_portrait)
 	_build_top()
 	_build_bottom()
 	_build_overlays()
+	_apply_skin_theme()
 	Game.notified.connect(_on_notify)
 	Game.ghost_note.connect(_on_ghost_note)
 	Game.mode_changed.connect(_on_mode)
+	Game.ui_scale_changed.connect(func(_s): _apply_ui_scale())
+	get_viewport().size_changed.connect(_apply_ui_scale)
 	_on_mode(Game.mode)
+
+
+## Dimensione scelta nelle opzioni: ingrandisce tutto lo strato dell'interfaccia.
+## Se la veste non ci starebbe (in larghezza o oltre il 60% dell'altezza), si
+## rimpicciolisce da sola quanto basta.
+var _ui_scale := 1.0
+
+func _apply_ui_scale() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var s := Game.ui_scale
+	if _dock and _dock.size.x > 0.0:
+		s = minf(s, (vp.x - 16.0) / (_dock.size.x * HudSkins.SCALE + 20.0))
+		s = minf(s, vp.y * 0.6 / (_dock.size.y * HudSkins.SCALE + 8.0))
+	s = maxf(s, 0.5)
+	_ui_scale = s
+	scale = Vector2(s, s)
+	_root.position = Vector2.ZERO
+	_root.size = vp / s
+	if _dock:
+		_place_dock()
+		_place_hint()
+
+
+## Cambia la veste dell'interfaccia (arco, salotto, diario) e la ricostruisce.
+func set_style(s: String) -> void:
+	UiTheme.style = HudSkins.valid(s)
+	if _dock:
+		_root.remove_child(_dock)
+		_dock.queue_free()
+	for c in _queue.get_children():
+		c.queue_free()
+	_mode_btns.clear()
+	_speed_btns.clear()
+	_tab_btns.clear()
+	_need_bars.clear()
+	_need_labels.clear()
+	_pages.clear()
+	_cat_btns.clear()
+	_item_btns.clear()
+	_tool_btns.clear()
+	_art.clear()
+	_lies.clear()
+	_glitch_mats.clear()
+	_family_sig = ""
+	_queue_sig = ""
+	_life_sig = ""
+	_build_skin()
+	_apply_skin_theme()
+	_on_mode(Game.mode)
+	refresh()
+
+
+func _apply_skin_theme() -> void:
+	_queue_box.theme = _skin_theme
+	if _dialog:
+		_dialog.theme = _skin_theme
 
 
 # --- costruzione -------------------------------------------------------------
 
+## In alto resta solo la coda delle azioni, a sinistra, come in The Sims:
+## niente barra, lo schermo è della casa.
+## In alto resta solo la coda delle azioni, a sinistra, come in The Sims:
+## niente barra, lo schermo è della casa.
 func _build_top() -> void:
-	var top := PanelContainer.new()
-	_layout.add_child(top)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	top.add_child(row)
-
-	var title := Label.new()
-	title.text = "The People"
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", UiTheme.OK)
-	row.add_child(title)
-	row.add_child(VSeparator.new())
-
-	var group := ButtonGroup.new()
-	for m in [["live", "Vivi"], ["buy", "Compra"], ["build", "Costruisci"]]:
-		var b := _button(m[1], func(): mode_requested.emit(m[0]))
-		b.toggle_mode = true
-		b.button_group = group
-		b.custom_minimum_size.x = 110
-		b.tooltip_text = {"live": "F1", "buy": "F2", "build": "F3"}[m[0]]
-		row.add_child(b)
-		_mode_btns[m[0]] = b
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-
-	var clock_box := VBoxContainer.new()
-	clock_box.add_theme_constant_override("separation", -5)
-	clock_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_clock = Label.new()
-	_clock.add_theme_font_size_override("font_size", 19)
-	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_day = Label.new()
-	_day.add_theme_color_override("font_color", UiTheme.DIM)
-	_day.add_theme_font_size_override("font_size", 11)
-	_day.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_event_l = Label.new()
-	_event_l.add_theme_font_size_override("font_size", 11)
-	_event_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_event_l.material = _glitch_mat(0.0)
-	clock_box.add_child(_clock)
-	clock_box.add_child(_day)
-	clock_box.add_child(_event_l)
-	row.add_child(clock_box)
-
-	var sgroup := ButtonGroup.new()
-	for i in 4:
-		var b := _button(Game.SPEED_LABELS[i], func(): speed_requested.emit(i))
-		b.toggle_mode = true
-		b.button_group = sgroup
-		b.tooltip_text = Game.SPEED_TIPS[i]
-		row.add_child(b)
-		_speed_btns.append(b)
-
-	_money = Label.new()
-	_money.add_theme_font_size_override("font_size", 22)
-	_money.add_theme_color_override("font_color", UiTheme.GOLD)
-	_money.custom_minimum_size.x = 130
-	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(_money)
-	row.add_child(VSeparator.new())
-
-	_light_btn = _button("Luce: reale", func():
-		Game.day_light = not Game.day_light
-		_light_btn.text = Lang.t("Luce: giorno" if Game.day_light else "Luce: reale"))
-	_light_btn.tooltip_text = Lang.t("In Compra e Costruisci: vedi la casa come a mezzogiorno anche di notte")
-	_light_btn.custom_minimum_size.x = 130
-	_light_btn.visible = false
-	row.add_child(_light_btn)
-	_walls_btn = _button("Muri: tagliati", func(): walls_cycle.emit())
-	_walls_btn.tooltip_text = "Tab: tagliati / alti / bassi"
-	_walls_btn.custom_minimum_size.x = 150
-	row.add_child(_walls_btn)
-	# piani: giù / nome del piano / su (anche PagSu e PagGiù)
-	var down := _icon_button("piano_giu", "Piano di sotto (PagGiù)", func(): floor_step.emit(-1), 38)
-	row.add_child(down)
-	_floor_lbl = Label.new()
-	_floor_lbl.text = Lang.t("Piano terra")
-	_floor_lbl.custom_minimum_size.x = 96
-	_floor_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_floor_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_floor_lbl.add_theme_font_size_override("font_size", 13)
-	row.add_child(_floor_lbl)
-	var up := _icon_button("piano_su", "Piano di sopra (PagSu)", func(): floor_step.emit(1), 38)
-	row.add_child(up)
-	var menu := _button("Menù", func(): menu_requested.emit())
-	menu.tooltip_text = "Esc"
-	menu.custom_minimum_size.x = 100
-	row.add_child(menu)
+	_queue_box = VBoxContainer.new()
+	_queue_box.position = Vector2(14, 14)
+	_queue_box.scale = Vector2.ONE * HudSkins.SCALE
+	_queue_box.add_theme_constant_override("separation", 4)
+	_queue_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_queue_box)
+	_queue = HBoxContainer.new()
+	_queue.add_theme_constant_override("separation", 10)
+	_queue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_queue_box.add_child(_queue)
+	_queue_lab = Label.new()
+	_queue_lab.add_theme_font_size_override("font_size", 15)
+	_queue_lab.add_theme_color_override("font_color", Color.WHITE)
+	_queue_lab.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_queue_lab.add_theme_constant_override("outline_size", 5)
+	_queue_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_queue_box.add_child(_queue_lab)
 
 
+## Bottoni-icona con poco bordo interno, così l'icona riempie il bottone.
+## Il pannello in basso a sinistra: modalità, orologio e telecamera, poi il
+## contenuto della modalità (il Sim in Vivi, il catalogo in Compra, gli attrezzi in Costruisci).
+## In basso a sinistra, la veste scelta: modalità, orologio, telecamera, il Sim
+## in Vivi, il catalogo in Compra, gli attrezzi in Costruisci.
 func _build_bottom() -> void:
-	var help := Label.new()
-	help.text = "WASD sposta · Q/E ruota · rotella zoom · tasto centrale orbita (Maiusc sposta) · Tab muri · F4 PS1 · F5 salva · ò console"
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	help.add_theme_font_size_override("font_size", 13)
-	help.add_theme_color_override("font_outline_color", Color("#0c2358"))
-	help.add_theme_constant_override("outline_size", 6)
-	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layout.add_child(help)
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layout.add_child(spacer)
 	_hint = Label.new()
+	_root.add_child(_hint)
+	_hint.anchor_left = 0.0
+	_hint.anchor_right = 1.0
+	_hint.anchor_top = 1.0
+	_hint.anchor_bottom = 1.0
+	_hint.offset_left = 0
+	_hint.offset_right = 0
+	_hint.offset_top = -250
+	_hint.offset_bottom = -222
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override("font_size", 17)
 	_hint.add_theme_color_override("font_outline_color", Color("#0c2358"))
 	_hint.add_theme_constant_override("outline_size", 8)
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layout.add_child(_hint)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layout.add_child(row)
-	_bottom = PanelContainer.new()
-	row.add_child(_bottom)
-	var stack := VBoxContainer.new()
-	_bottom.add_child(stack)
-	_live_box = _build_live()
-	_buy_box = _build_buy()
-	_build_box = _build_build()
-	for b in [_live_box, _buy_box, _build_box]:
-		stack.add_child(b)
+	_build_skin()
 
 
-func _build_live() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-
-	_family = VBoxContainer.new()
-	_family.custom_minimum_size.x = 120
-	row.add_child(_family)
-	row.add_child(VSeparator.new())
-
-	var mid := VBoxContainer.new()
-	mid.add_theme_constant_override("separation", 8)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	_name = Label.new()
-	_name.add_theme_font_size_override("font_size", 24)
-	_name.custom_minimum_size.x = 120
-	head.add_child(_name)
-	_trait = Label.new()
-	_trait.add_theme_font_size_override("font_size", 13)
-	_trait.add_theme_color_override("font_color", UiTheme.GOLD)
-	head.add_child(_trait)
-	var ml := Label.new()
-	ml.text = "Umore"
-	ml.add_theme_color_override("font_color", UiTheme.DIM)
-	head.add_child(ml)
-	_mood_bar = _bar(180)
-	_mood_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(_mood_bar)
-	# sanità mentale: sempre visibile (durante gli eventi è la "vita" del Sim)
-	_sanity_box = HBoxContainer.new()
-	_sanity_box.add_theme_constant_override("separation", 8)
-	var sl := Label.new()
-	sl.text = "Sanità mentale"
-	sl.add_theme_color_override("font_color", Color("#d48cff"))
-	_sanity_box.add_child(sl)
-	_sanity_bar = _bar(160)
-	_sanity_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_sanity_bar.tooltip_text = "Durante gli eventi è la vita del Sim: se arriva a zero, muore.\nScende con gli spaventi e stando vicino alle presenze; sale stando insieme agli altri."
-	_sanity_box.add_child(_sanity_bar)
-	_sanity_box.visible = false
-	head.add_child(_sanity_box)
-	mid.add_child(head)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 6)
-	var tg := ButtonGroup.new()
-	for t in [["bisogni", "Bisogni"], ["abilita", "Abilità"], ["desideri", "Desideri e paure"], ["ricordi", "Ricordi"], ["relazioni", "Relazioni"], ["lavoro", "Lavoro"]]:
-		var tb := _button(t[1], func(): _show_tab(t[0]))
-		tb.toggle_mode = true
-		tb.button_group = tg
-		tb.add_theme_font_size_override("font_size", 12)
-		tb.button_pressed = t[0] == _tab
-		tabs.add_child(tb)
-		_tab_btns[t[0]] = tb
-	mid.add_child(tabs)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 6)
-	for n in Catalog.NEEDS:
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 2)
-		var l := Label.new()
-		l.text = n.label
-		l.add_theme_font_size_override("font_size", 14)
-		l.add_theme_color_override("font_color", UiTheme.DIM)
-		cell.add_child(l)
-		var b := _bar(130)
-		cell.add_child(b)
-		grid.add_child(cell)
-		_need_bars[n.id] = b
-	mid.add_child(grid)
-	_pages["bisogni"] = grid
-	_pages["abilita"] = _build_skills_page()
-	mid.add_child(_pages["abilita"])
-	_pages["desideri"] = _build_scroll_page(true)
-	mid.add_child(_pages["desideri"])
-	_pages["ricordi"] = _build_scroll_page(false)
-	mid.add_child(_pages["ricordi"])
-	_pages["relazioni"] = _build_list_page("rel")
-	mid.add_child(_pages["relazioni"])
-	_pages["lavoro"] = _build_list_page("job")
-	mid.add_child(_pages["lavoro"])
+func _build_skin() -> void:
+	_skin = HudSkins.valid(UiTheme.style)
+	_skin_theme = HudSkins.theme_for(_skin)
+	match _skin:
+		"salotto":
+			_dock = HudSkins.build_salotto(self)
+		"diario":
+			_dock = HudSkins.build_diario(self)
+		_:
+			_dock = HudSkins.build_arco(self)
+	_dock.theme = _skin_theme
+	_dock.scale = Vector2.ONE * HudSkins.SCALE
+	_root.add_child(_dock)
+	_root.move_child(_dock, _hint.get_index())
+	_place_dock()
 	_show_tab(_tab)
-	row.add_child(mid)
-	row.add_child(VSeparator.new())
 
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 8)
-	right.custom_minimum_size.x = 330
-	var ql := Label.new()
-	ql.text = "Azioni in coda (clic per annullare)"
-	ql.add_theme_font_size_override("font_size", 14)
-	ql.add_theme_color_override("font_color", UiTheme.DIM)
-	right.add_child(ql)
-	_queue = HBoxContainer.new()
-	_queue.custom_minimum_size.y = 44
-	right.add_child(_queue)
-	_job = Label.new()
-	_job.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_job.custom_minimum_size = Vector2(330, 0)
-	_job.add_theme_font_size_override("font_size", 14)
-	right.add_child(_job)
-	_free = CheckBox.new()
-	_free.text = "Libero arbitrio"
-	_free.button_pressed = Game.free_will
-	_free.toggled.connect(func(on): Game.free_will = on)
-	right.add_child(_free)
-	row.add_child(right)
-	return row
+
+## La veste sta in basso a sinistra; è disegnata in punti di progetto e ingrandita.
+func _place_dock() -> void:
+	var vp := _root.size if _root.size.y > 0.0 else Vector2(1600, 900)
+	_dock.position = Vector2(10, vp.y - _dock.size.y * HudSkins.SCALE - 8)
+
+
+## Orologio, velocità, soldi e i bottoni rotondi della telecamera.
+func _tiny(text: String, col: Color = _dim()) -> Label:
+	var l := Label.new()
+	l.text = Lang.t(text)
+	l.add_theme_font_size_override("font_size", 10)
+	l.add_theme_color_override("font_color", col)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
 
 
 func _build_skills_page() -> Control:
-	var box := HBoxContainer.new()
+	# nelle vesti strette le statistiche vanno sotto le abilità
+	var box: BoxContainer = VBoxContainer.new() if _page_size.x < 320.0 else HBoxContainer.new()
 	box.add_theme_constant_override("separation", 18)
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -368,30 +282,37 @@ func _build_skills_page() -> Control:
 	for sk in SimLife.SKILLS:
 		var l := Label.new()
 		l.text = sk.label
-		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", UiTheme.DIM)
+		l.add_theme_font_size_override("font_size", 12)
+		l.add_theme_color_override("font_color", _dim())
 		grid.add_child(l)
-		var b := _bar(150)
+		var b := _bar(maxf(60.0, _page_size.x - 270.0))
 		b.max_value = 10.0
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		grid.add_child(b)
 		_skill_bars[sk.id] = b
 		var n := Label.new()
 		n.add_theme_font_size_override("font_size", 13)
-		n.add_theme_color_override("font_color", UiTheme.GOLD)
+		n.add_theme_color_override("font_color", _gold())
 		grid.add_child(n)
 		_skill_vals[sk.id] = n
 	box.add_child(grid)
 	_stats_label = Label.new()
-	_stats_label.add_theme_font_size_override("font_size", 13)
-	_stats_label.custom_minimum_size.x = 210
+	_stats_label.add_theme_font_size_override("font_size", 11)
+	_stats_label.custom_minimum_size.x = 150
+	_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_stats_label)
-	return box
+	# otto abilità non entrano sempre nel posto della veste: si scorre
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = _page_size
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(box)
+	return sc
 
 
 func _build_scroll_page(wishes: bool) -> Control:
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(560, 92)
+	sc.custom_minimum_size = _page_size
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
@@ -410,7 +331,7 @@ var _jobp_box: VBoxContainer
 
 func _build_list_page(kind: String) -> Control:
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(560, 92)
+	sc.custom_minimum_size = Vector2(_page_size.x, _page_size.y - (24.0 if kind == "job" else 0.0))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
@@ -455,7 +376,7 @@ func _refresh_relations(sim: Sim) -> void:
 		var likes: Array = it.like.filter(func(k): return known.has(k)).map(func(k): return Lang.t(Socialita.TOPICS[k]))
 		_rel_row(e.name, lab, f, dead, e.get("phone", false), (Lang.t("Gli piace: ") + ", ".join(likes)) if not likes.is_empty() else "")
 	if not any:
-		_rel_box.add_child(_small("Non conosci ancora nessun vicino: quando passano, vai a salutarli.", UiTheme.DIM))
+		_rel_box.add_child(_small("Non conosci ancora nessun vicino: quando passano, vai a salutarli.", _dim()))
 
 
 func _rel_row(n: String, label: String, f: float, dead: bool, phone: bool, extra: String) -> void:
@@ -471,9 +392,16 @@ func _rel_row(n: String, label: String, f: float, dead: bool, phone: bool, extra
 	if dead:
 		b.modulate = Color(0.5, 0.5, 0.5, 0.6)
 	row.add_child(b)
-	row.add_child(_small(label, Color("#8a8a8a") if dead else (Color("#ff8a7a") if f < 10.0 else UiTheme.GOLD)))
+	# in una riga orizzontale un'etichetta che va a capo resta larga zero e si scrive
+	# una lettera per riga: il tipo di rapporto sta su una riga sola
+	var lab_l := _small(label, Color("#8a8a8a") if dead else (_bad() if f < 10.0 else _gold()))
+	lab_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	lab_l.custom_minimum_size.x = 110
+	row.add_child(lab_l)
 	if extra != "":
-		row.add_child(_small(extra, UiTheme.DIM))
+		var ex := _small(extra, _dim())
+		ex.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # i gusti prendono lo spazio che resta
+		row.add_child(ex)
 	_rel_box.add_child(row)
 
 
@@ -486,28 +414,54 @@ func _refresh_job_page(sim: Sim) -> void:
 	for c in _jobp_box.get_children():
 		c.queue_free()
 	if sim.job.is_empty():
-		_jobp_box.add_child(_small("Disoccupato. Cerca lavoro col computer o sul giornale.", UiTheme.DIM))
+		_jobp_box.add_child(_small("Disoccupato. Cerca lavoro col computer o sul giornale.", _dim()))
 		return
 	var car: Dictionary = Catalog.JOBS[sim.job.career]
-	_jobp_box.add_child(_small("Carriera: %s" % car.career, UiTheme.GOLD))
+	_jobp_box.add_child(_small("Carriera: %s" % car.career, _gold()))
 	var levels: Array = car.levels
 	for i in levels.size():
 		var mark := "▶ " if i == int(sim.job.level) else ("✓ " if i < int(sim.job.level) else "   ")
-		_jobp_box.add_child(_small("%s%s · %s al giorno" % [mark, levels[i], Game.format_money(int(car.pay[i]))], Color.WHITE if i == int(sim.job.level) else UiTheme.DIM))
+		_jobp_box.add_child(_small("%s%s · %s al giorno" % [mark, levels[i], Game.format_money(int(car.pay[i]))], Color.WHITE if i == int(sim.job.level) else _dim()))
 	if int(sim.job.level) < levels.size() - 1:
 		var sk: String = car.skill
-		_jobp_box.add_child(_small("Promozione: 4 giornate buone (%d/4) e %s %d (ora %d)" % [int(sim.job.good), SimLife.skill_label(sk), sim.promotion_skill_needed(), int(sim.skills.get(sk, 0.0))], Color("#9be27a")))
+		_jobp_box.add_child(_small("Promozione: 4 giornate buone (%d/4) e %s %d (ora %d)" % [int(sim.job.good), SimLife.skill_label(sk), sim.promotion_skill_needed(), int(sim.skills.get(sk, 0.0))], _good()))
 	else:
-		_jobp_box.add_child(_small("Sei al massimo della carriera.", Color("#9be27a")))
-	_jobp_box.add_child(_small("Orario: 9-17 · Giorni: lunedì-venerdì · La macchina passa alle 8 circa", UiTheme.DIM))
-	_jobp_box.add_child(_small("Note negative: %d/3 (alla terza si viene licenziati)" % int(sim.job.bad), Color("#ff8a7a") if int(sim.job.bad) > 0 else UiTheme.DIM))
+		_jobp_box.add_child(_small("Sei al massimo della carriera.", _good()))
+	_jobp_box.add_child(_small("Orario: 9-17 · Giorni: lunedì-venerdì · La macchina passa alle 8 circa", _dim()))
+	_jobp_box.add_child(_small("Note negative: %d/3 (alla terza si viene licenziati)" % int(sim.job.bad), _bad() if int(sim.job.bad) > 0 else _dim()))
+
+
+const TAB_TITLES := {"bisogni": "Bisogni", "abilita": "Abilità", "desideri": "Desideri e paure", "ricordi": "Ricordi", "relazioni": "Relazioni", "lavoro": "Lavoro"}
 
 
 func _show_tab(t: String) -> void:
 	_tab = t
+	if _tab_title:
+		_tab_title.text = Lang.t(TAB_TITLES.get(t, ""))
+	for k in _tab_btns:
+		_tab_btns[k].set_pressed_no_signal(k == t)
+	if _job:
+		_job.visible = t == "lavoro"
 	for k in _pages:
 		_pages[k].visible = k == t
 	_life_sig = ""
+
+
+## Colori del testo secondo la veste: sul blu toni chiari, su crema e carta inchiostro.
+func _dim() -> Color:
+	return {"salotto": Color("#7a5a2a"), "diario": Color("#6a5a3a")}.get(_skin, UiTheme.DIM)
+
+
+func _gold() -> Color:
+	return {"salotto": Color("#8a5a10"), "diario": Color("#7a1a10")}.get(_skin, UiTheme.GOLD)
+
+
+func _good() -> Color:
+	return {"salotto": Color("#2e6a1e"), "diario": Color("#2e6a2e")}.get(_skin, Color("#9be27a"))
+
+
+func _bad() -> Color:
+	return {"salotto": Color("#a02a10"), "diario": Color("#a02020")}.get(_skin, Color("#ff8a7a"))
 
 
 func _small(text: String, color: Color) -> Label:
@@ -544,12 +498,12 @@ func _refresh_life(sim: Sim) -> void:
 			_life_sig = sig
 			for c in _wish_box.get_children():
 				c.queue_free()
-			_wish_box.add_child(_small("Desideri (realizzarli rende felici e calmi)", UiTheme.DIM))
+			_wish_box.add_child(_small("Desideri (realizzarli rende felici e calmi)", _dim()))
 			for w in sim.wishes:
-				_wish_box.add_child(_small("  + " + w.t, Color("#9be27a")))
-			_wish_box.add_child(_small("Paure (se si avverano: umore a terra)", UiTheme.DIM))
+				_wish_box.add_child(_small("  + " + w.t, _good()))
+			_wish_box.add_child(_small("Paure (se si avverano: umore a terra)", _dim()))
 			for f in sim.fears:
-				_wish_box.add_child(_small("  - " + f.t, Color("#ff8a7a")))
+				_wish_box.add_child(_small("  - " + f.t, _bad()))
 		"ricordi":
 			var sig: String = str(sim.get_instance_id()) + str(sim.memories.size()) + (sim.memories[0].t if not sim.memories.is_empty() else "")
 			if sig == _life_sig:
@@ -558,9 +512,9 @@ func _refresh_life(sim: Sim) -> void:
 			for c in _mem_box.get_children():
 				c.queue_free()
 			if sim.memories.is_empty():
-				_mem_box.add_child(_small("Ancora nessun ricordo importante.", UiTheme.DIM))
+				_mem_box.add_child(_small("Ancora nessun ricordo importante.", _dim()))
 			for m in sim.memories:
-				_mem_box.add_child(_small("Giorno %d · %s" % [int(m.d), m.t], Color("#cfe8c0") if m.g else Color("#f0b0a8")))
+				_mem_box.add_child(_small("Giorno %d · %s" % [int(m.d), m.t], _good() if m.g else _bad()))
 
 
 ## Riquadro grande quando muore un Sim: chi, e perché.
@@ -577,25 +531,28 @@ func show_death(sim_name: String, cause: String) -> void:
 
 func _build_buy() -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	var cats := GridContainer.new()
+	cats.add_theme_constant_override("v_separation", 3)
 	cats.columns = 2
 	var group := ButtonGroup.new()
 	for c in Catalog.CATEGORIES:
 		var b := _button(c, func(): _show_category(c))
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size.x = 120
+		b.custom_minimum_size = Vector2(92, 26)
+		b.add_theme_font_size_override("font_size", 12)
 		cats.add_child(b)
 		_cat_btns[c] = b
 	row.add_child(cats)
 	row.add_child(VSeparator.new())
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(560, 200)
+	var sw := maxf(220.0, _content_size.x - 190.0 - 150.0 - 70.0)
+	scroll.custom_minimum_size = Vector2(sw, _content_size.y)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_items = GridContainer.new()
-	_items.columns = 4
+	_items.columns = maxi(2, int(sw / 104.0))
 	_items.add_theme_constant_override("h_separation", 8)
 	_items.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(_items)
@@ -603,11 +560,12 @@ func _build_buy() -> Control:
 	row.add_child(VSeparator.new())
 
 	var sel := VBoxContainer.new()
-	sel.custom_minimum_size.x = 230
-	sel.add_theme_constant_override("separation", 8)
+	sel.custom_minimum_size.x = 150
+	sel.add_theme_constant_override("separation", 6)
 	_sel_label = Label.new()
 	_sel_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sel_label.custom_minimum_size = Vector2(230, 60)
+	_sel_label.custom_minimum_size = Vector2(150, 60)
+	_sel_label.add_theme_font_size_override("font_size", 12)
 	sel.add_child(_sel_label)
 	_sell_btn = _button("Vendi", func(): sell_pressed.emit())
 	_move_btn = _button("Sposta", func(): move_pressed.emit())
@@ -621,7 +579,7 @@ func _build_buy() -> Control:
 func _build_build() -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
-	col.custom_minimum_size.x = 820
+	col.custom_minimum_size.x = _content_size.x
 	var tools := HBoxContainer.new()
 	var group := ButtonGroup.new()
 	for t in [["wall", "Muro", "muro"], ["door", "Porta", "porta"], ["window", "Finestra", "finestra"], ["floor", "Pavimento", "pavimento"],
@@ -634,7 +592,7 @@ func _build_build() -> Control:
 	var tip := Label.new()
 	tip.text = Lang.t("Ctrl + strumento: demolisci")
 	tip.add_theme_font_size_override("font_size", 13)
-	tip.add_theme_color_override("font_color", Color(0.8, 0.85, 1.0, 0.75))
+	tip.add_theme_color_override("font_color", _dim())
 	tip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tools.add_child(tip)
 	col.add_child(tools)
@@ -648,7 +606,7 @@ func _build_build() -> Control:
 func _build_overlays() -> void:
 	_notes = VBoxContainer.new()
 	_notes.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_notes.offset_top = 90
+	_notes.offset_top = 16
 	_notes.offset_left = -330
 	_notes.offset_right = 330
 	_notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -707,6 +665,8 @@ func _build_overlays() -> void:
 	dv.add_child(_death_sub)
 	_root.add_child(_death)
 
+	_build_dialog()
+
 	_pie = Control.new()
 	_pie.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pie.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -736,7 +696,7 @@ func show_pantry() -> void:
 	var t := Label.new()
 	t.text = Lang.t("Provviste nel frigo")
 	t.add_theme_font_size_override("font_size", 24)
-	t.add_theme_color_override("font_color", UiTheme.GOLD)
+	t.add_theme_color_override("font_color", _gold())
 	v.add_child(t)
 	var tot := Label.new()
 	tot.text = Lang.t("Porzioni buone: %d (circa %d pasti a testa per la famiglia)" % [Cucina.fresh_units(), int(Cucina.fresh_units() / maxf(1.0, Game.sims.filter(func(x): return not x.npc and not x.dead).size()) / 2.5)])
@@ -764,7 +724,8 @@ func show_pantry() -> void:
 func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 	close_pie()
 	_pie_cb = cb
-	var vp := _root.get_viewport_rect().size
+	pos /= _ui_scale                     # il punto cliccato, nelle misure dell'interfaccia
+	var vp := _root.size
 	var bottom_limit := vp.y - 260.0      # pannello in basso
 	var n := labels.size()
 	var empty := n == 0
@@ -917,6 +878,14 @@ func close_pie() -> void:
 
 func set_hint(text: String) -> void:
 	_hint.text = Lang.t(text)
+	_place_hint()
+
+
+## Il suggerimento sta sempre appena sopra il pannello, qualunque sia la sua altezza.
+func _place_hint() -> void:
+	if _dock and _dock.size.y > 0.0:
+		_hint.offset_bottom = -(_dock.size.y * HudSkins.SCALE + 18.0)
+		_hint.offset_top = _hint.offset_bottom - 28.0
 
 
 func set_icon(id: String, tex: Texture2D) -> void:
@@ -948,12 +917,14 @@ func set_floor_label(text: String, _level: int) -> void:
 
 
 func set_walls_button(mode: String) -> void:
-	_walls_btn.text = Lang.t("Muri: " + {"cut": "tagliati", "up": "alti", "down": "bassi"}.get(mode, mode))
+	_walls_btn.tooltip_text = Lang.t("Muri: " + {"cut": "tagliati", "up": "alti", "down": "bassi"}.get(mode, mode)) + " (Tab)"
 
 
 # --- aggiornamento -----------------------------------------------------------
 
 func refresh() -> void:
+	_place_hint()
+	_place_dock()
 	_clock.text = Lang.t(Game.clock_text())
 	_day.text = Lang.t("Giorno %d · %s" % [Game.day() + 1, Game.DAY_NAMES[Game.day() % 7]])
 	var now := Time.get_ticks_msec()
@@ -973,12 +944,12 @@ func refresh() -> void:
 		(_event_l.material as ShaderMaterial).set_shader_parameter("strength", 0.9 if now % 3000 < 160 else 0.05)
 	elif Game.auto_ultra and Game.speed > 0:
 		_event_l.text = Lang.t("Ultra automatica sospesa (>>> per riattivarla)") if Game.ultra_off else Lang.t("Ultra automatica >>>>")
-		_event_l.add_theme_color_override("font_color", UiTheme.DIM)
+		_event_l.add_theme_color_override("font_color", _dim())
 		(_event_l.material as ShaderMaterial).set_shader_parameter("strength", 0.0)
 	else:
 		_event_l.text = ""
 	_money.text = Game.format_money(Game.money)
-	_money.add_theme_color_override("font_color", UiTheme.GOLD if Game.money >= 0 else Color("#ff8a7a"))
+	_money.add_theme_color_override("font_color", _gold() if Game.money >= 0 else _bad())
 	for i in _speed_btns.size():
 		_speed_btns[i].set_pressed_no_signal(i == Game.speed)
 	for m in _mode_btns:
@@ -996,27 +967,27 @@ func refresh() -> void:
 func _refresh_live() -> void:
 	var fsig := ""
 	for s in Game.sims:
-		fsig += s.sim_name + str(s == Game.selected_sim) + str(s.at_work) + str(s.away_until >= 0.0)
-	fsig += str(Game.departed)
+		fsig += s.sim_name + str(s == Game.selected_sim) + str(s.at_work) + str(s.away_until >= 0.0) + SimPortraits.key_of(s.look)
+	fsig += str(Game.departed) + str(_portrait_gen)
 	if fsig != _family_sig:
 		_family_sig = fsig
 		for c in _family.get_children():
 			c.queue_free()
-		var l := Label.new()
-		l.text = "Famiglia"
-		l.add_theme_color_override("font_color", UiTheme.DIM)
-		l.add_theme_font_size_override("font_size", 14)
-		_family.add_child(l)
 		for s in Game.sims:
+			if s == Game.selected_sim and Game.sims.size() > 1:
+				continue
 			var away := " (spesa)" if s.away_until >= 0.0 else (" (lavoro)" if s.at_work else "")
 			var why: String = Game.director.away_label(s) if s.at_work and Game.director else ""
 			if why != "":
 				away = " (%s)" % Lang.t(why)
-			var b := _button(s.sim_name + away, func(): Game.select_sim(s))
-			b.toggle_mode = true
-			b.button_pressed = s == Game.selected_sim
+			var b := HudSkins.family_button(self, _skin, s, _portraits.portrait(s.look))
+			b.tooltip_text = s.sim_name + away
+			if s.at_work or s.away_until >= 0.0:
+				b.modulate = Color(1, 1, 1, 0.45)
+			Audio.hook(b)
+			b.pressed.connect(func(): Game.select_sim(s))
 			_family.add_child(b)
-		# chi non c'è più resta nella lista, ma il nome si sfalda
+		# chi non c'è più resta tra i ritratti, ma il nome si sfalda
 		_dead_labels.clear()
 		for n in Game.departed:
 			if not Game.family.any(func(m): return m.name == n):
@@ -1024,6 +995,7 @@ func _refresh_live() -> void:
 			var dl := Label.new()
 			dl.text = n
 			dl.set_meta("name", n)
+			dl.add_theme_font_size_override("font_size", 10)
 			dl.add_theme_color_override("font_color", Color("#8a3030"))
 			dl.material = _glitch_mat(0.85)
 			_family.add_child(dl)
@@ -1036,18 +1008,25 @@ func _refresh_live() -> void:
 	if sim == null:
 		return
 	_name.text = sim.sim_name
+	_name.tooltip_text = sim.sim_name
+	_portrait.texture = _portraits.portrait(sim.look)
 	_trait.text = Lang.t(SimLook.TRAITS.get(sim.look.get("trait", "normale"), ""))
 	_set_bar(_mood_bar, (sim.mood() + 100.0) * 0.5)
-	# durante gli eventi, o quando la mente del Sim è già scossa (specchio, medicine...)
 	_sanity_box.visible = Game.get("dreaming") != true   # sempre visibile, tranne nei sogni
 	if _sanity_box.visible:
-		_set_bar(_sanity_bar, sim.sanity)
+		_set_bar(_sanity_bar, sim.sanity, false)
+	# la mente che cede si vede anche sull'interfaccia
+	var dk := 0.0 if Game.get("dreaming") == true else clampf((40.0 - sim.sanity) / 25.0, 0.0, 1.0)
+	if absf(dk - _decay) > 0.01 or dk > 0.5:
+		_decay = dk
+		HudSkins.apply_decay(self, _skin, dk)
 	if _tab == "bisogni":
 		for id in _need_bars:
 			_set_bar(_need_bars[id], _bar_value(sim, id))
 	else:
 		_refresh_life(sim)
 
+	# la coda delle azioni, in alto a sinistra: quella in corso è più grande
 	var acts := sim.all_actions()
 	var qsig := str(sim.get_instance_id())
 	for a in acts:
@@ -1056,19 +1035,13 @@ func _refresh_live() -> void:
 		_queue_sig = qsig
 		for c in _queue.get_children():
 			c.queue_free()
-		if acts.is_empty():
-			var e := Label.new()
-			e.text = "Nessuna azione. Clicca un oggetto in casa."
-			e.add_theme_color_override("font_color", UiTheme.DIM)
-			_queue.add_child(e)
+		_queue_lab.text = ""
 		for i in acts.size():
 			var a := acts[i]
-			var b := _button(a.label, func(): queue_cancel.emit(i))
-			b.tooltip_text = "Annulla"
-			b.add_theme_font_size_override("font_size", 13)
-			if i == 0 and a == sim.current:
-				b.add_theme_stylebox_override("normal", UiTheme.box(UiTheme.BUTTON, UiTheme.OK, 10, 2, 7))
-			_queue.add_child(b)
+			var first := i == 0 and a == sim.current
+			_queue.add_child(HudSkins.queue_item(self, _skin, a, first, i))
+			if i == 0 and _skin == "arco":
+				_queue_lab.text = Lang.t(a.label)
 
 	var why: String = Game.director.away_label(sim) if sim.at_work and Game.director else ""
 	if why == "rapito":
@@ -1082,6 +1055,12 @@ func _refresh_live() -> void:
 	else:
 		_job.text = Lang.t("%s · %s al giorno · 9-17, lun-ven\nGiornate buone %d/4 per la promozione · Note negative %d/3" % [
 			sim.job_title(), Game.format_money(sim.job_pay()), sim.job.good, sim.job.bad])
+	# al lavoro, rapito o sparito: si vede anche senza aprire la scheda Lavoro
+	_job.visible = _tab == "lavoro" or why != "" or sim.at_work
+
+
+func _on_portrait(_key: String, _tex: Texture2D) -> void:
+	_portrait_gen += 1
 
 
 ## Con la mente a pezzi le barre dei bisogni mentono: per qualche secondo
@@ -1092,7 +1071,7 @@ var _glitch_mats: Dictionary = {}
 
 
 func _bar_value(sim: Sim, id: String) -> float:
-	var b: ProgressBar = _need_bars[id]
+	var b: Control = _need_bars[id]
 	var now := Time.get_ticks_msec()
 	if _lies.has(id) and now < int(_lies[id].until) and sim.sanity < 30.0:
 		_glitch(b, 1.0)
@@ -1158,7 +1137,12 @@ func _on_ghost_note(text: String) -> void:
 	tw.tween_callback(p.queue_free)     # sparisce di colpo, senza dissolvenza
 
 
-func _set_bar(b: ProgressBar, v: float) -> void:
+func _set_bar(b: Control, v: float, recolor: bool = true) -> void:
+	if b is HudArt.Meter:
+		b.value = v
+		if recolor:
+			b.set_color(Color.from_hsv(clampf(v / 100.0, 0.0, 1.0) * 0.33, 0.78, 0.85 if _skin == "arco" else 0.7))
+		return
 	b.value = v
 	var fill: StyleBoxFlat = b.get_theme_stylebox("fill")
 	var c := Color.from_hsv(clampf(v / 100.0, 0.0, 1.0) * 0.33, 0.78, 0.85)
@@ -1179,6 +1163,8 @@ func _on_mode(m: String) -> void:
 	_live_box.visible = m == "live"
 	_buy_box.visible = m == "buy"
 	_build_box.visible = m == "build"
+	HudSkins.on_mode(self, _skin, m)
+	_apply_ui_scale()
 	close_pie()
 	set_hint("")
 
@@ -1197,7 +1183,7 @@ func _show_category(c: String) -> void:
 		# già nello stato giusto: niente lampo di oggetti "comprabili" al cambio categoria
 		b.disabled = d.get("unbuyable", false) or Game.money < int(d.price)
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(130, 92)
+		b.custom_minimum_size = Vector2(96, 80)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.expand_icon = true
@@ -1300,7 +1286,7 @@ func _swatch(c: Color, text: String, cb: Callable) -> Button:
 	b.custom_minimum_size = Vector2(46 if text == "" else 150, 40)
 	var sb := UiTheme.box(c, Color.WHITE, 10, 2, 6)
 	b.add_theme_stylebox_override("normal", sb)
-	var hb := UiTheme.box(c.lightened(0.15), UiTheme.GOLD, 10, 3, 6)
+	var hb := UiTheme.box(c.lightened(0.15), _gold(), 10, 3, 6)
 	b.add_theme_stylebox_override("hover", hb)
 	b.add_theme_stylebox_override("pressed", hb)
 	if text != "":
@@ -1310,7 +1296,75 @@ func _swatch(c: Color, text: String, cb: Callable) -> Button:
 	return b
 
 
+## Come in The Sims: le notizie importanti arrivano in una finestrella al centro
+## e il gioco si ferma finché non si preme OK; le altre sono una riga che sparisce.
+const IMPORTANT := ["mort", "muore", "licenzia", "promoss", "promozione", "bollett", "pignor", "rapit", "riscatto",
+	"sicari", "pompier", "polizia", "incendio", "prende fuoco", "fiamme", "è nat", "arrestat", "furto", "ladr",
+	"debit", "multa", "assunt", "lavoro nuovo", "risolt", "per sempre", "se n'è andato", "è tornat", "è scappat",
+	"malat", "guarit", "disinfestazion", "idraulico", "nessuno sa dove"]
+
+var _dialog: PanelContainer
+var _dialog_text: Label
+var _dialog_queue: Array = []
+var _dialog_speed := -1
+
+
+func is_important(text: String) -> bool:
+	var t := text.to_lower()
+	for k in IMPORTANT:
+		if t.contains(k):
+			return true
+	return false
+
+
 func _on_notify(text: String) -> void:
+	if is_important(text) and not Game.has_meta("no_popups") and not Game.get("dreaming"):
+		_dialog_queue.append(text)
+		if not _dialog.visible:
+			_next_dialog()
+		return
+	_note_line(text)
+
+
+func _next_dialog() -> void:
+	if _dialog_queue.is_empty():
+		_dialog.visible = false
+		if _dialog_speed >= 0 and Game.speed == 0:
+			speed_requested.emit(_dialog_speed)
+		_dialog_speed = -1
+		return
+	_dialog_text.text = _dialog_queue.pop_front()
+	if not _dialog.visible:
+		_dialog_speed = Game.speed
+		if Game.speed != 0:
+			speed_requested.emit(0)
+	_dialog.visible = true
+	Audio.ui("ui_click")
+
+
+func _build_dialog() -> void:
+	_dialog = PanelContainer.new()
+	_dialog.set_anchors_preset(Control.PRESET_CENTER)
+	_dialog.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_dialog.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_dialog.custom_minimum_size = Vector2(460, 0)
+	_dialog.visible = false
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	_dialog.add_child(v)
+	_dialog_text = Label.new()
+	_dialog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialog_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dialog_text.custom_minimum_size.x = 420
+	v.add_child(_dialog_text)
+	var ok := _button("OK", _next_dialog)
+	ok.custom_minimum_size = Vector2(120, 40)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ok)
+	_root.add_child(_dialog)
+
+
+func _note_line(text: String) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UiTheme.box(Color(0.05, 0.14, 0.35, 0.92), UiTheme.EDGE, 10, 1, 8))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1318,15 +1372,16 @@ func _on_notify(text: String) -> void:
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 14)
 	p.add_child(l)
 	_notes.add_child(p)
 	_notes.move_child(p, 0)
-	while _notes.get_child_count() > 4:
+	while _notes.get_child_count() > 3:
 		var last := _notes.get_child(_notes.get_child_count() - 1)
 		_notes.remove_child(last)
 		last.queue_free()
 	var tw := p.create_tween()
-	tw.tween_interval(5.5)
+	tw.tween_interval(4.5)
 	tw.tween_property(p, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(p.queue_free)
 

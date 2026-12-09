@@ -21,6 +21,36 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.7: il sogno del magazzino e l'interfaccia nuova
+
+**Il sogno del magazzino**
+- Giocare troppe ore a **Gioca al computer** rovina il sonno. Il contatore è per ogni Sim.
+  - Fasi 1-3: il Sim dorme meno bene e si dimena nel letto. Smettendo di giocare per qualche giorno si torna indietro.
+  - Fase 4: il sonno disturbato è più frequente e ogni tanto si sveglia di soprassalto.
+  - Fase 5: dormendo può partire il sogno. Non si salta.
+- **Il sogno:** un supermercato-magazzino in prima persona, sei ondate fino all'alba. Pistola, fucile a pompa, mitra, scaffali da spingere e, dopo 12 abbattuti di fila senza farsi colpire, il bombardamento a chiamata (Q).
+- **Chi c'è:** solo i mostri che il Sim ha già incontrato (ombre, alieni, fantasma, l'altro). Chi non ne ha mai visti sogna il negozio: clienti, dipendenti, poliziotti che sparano e, nell'ultima ondata, **il Direttore**, più alto degli altri, con la barra della vita sopra la testa. Ogni volta che lo colpisci te lo dice, in Popolese: non c'è blema.
+- **Il magazzino cambia** con le maledizioni in corso: allagato con la fogna, al buio con le ombre, nella nebbia col quadro, vuoto e pieno di facce conosciute alla fine del mondo.
+- **Sopravvivere fino all'alba** chiude la maledizione per sempre: quel Sim non sognerà più il magazzino.
+- **Morire nel sogno** costa sanità e il sogno può tornare nelle notti successive. Nella fase 5, a volte, non ci si sveglia più.
+- Console: `sogno [variante] [nome]` fa partire il sogno subito.
+
+**Interfaccia nuova: tre vesti a scelta**
+- Niente più barra in alto: lo schermo è della casa. La coda delle azioni sta in alto a sinistra, il resto in basso.
+- Si sceglie la veste nelle opzioni del Menù («interfaccia»); cambia subito. Stesse informazioni e stessi comandi, aspetto diverso:
+  - **Plancia ad arco** (predefinita): una plancia blu che sale in curva verso il medaglione col ritratto del Sim. Umore e sanità mentale riempiono due solchi attorno al ritratto; sotto ci sono ora, giorno, soldi e velocità. Le modalità sono bottoni rotondi sull'arco, la telecamera una rosa di bottoni. La coda delle azioni è una fila di bolle con l'oggetto da usare.
+  - **Salotto anni '70**: un mobile radio di legno e ottone. L'ora su un quadrante, le velocità su tasti di pianoforte, i soldi su un display arancione. Il Sim è un cammeo ovale; umore, mente e bisogni sono termometri di vetro.
+  - **Diario di notte**: niente pannello, solo cose appoggiate sullo schermo. Il Sim è una polaroid col nastro adesivo, l'umore una candela che si consuma, la mente un battito cardiaco. I bisogni sono scritti a penna su un foglio a righe, l'ora su un biglietto, le modalità sono timbri, la coda sono post-it.
+- Il **ritratto** del Sim è una foto del volto fatta dal gioco; quelli della famiglia stanno accanto, un clic e passi a lui.
+- **Quando la sanità mentale crolla l'interfaccia si rovina**, ogni veste a modo suo (sotto il 40% i primi segni, sotto il 15% tutto): la plancia perde colore, il vetro del medaglione si crepa, il ritratto ha gli occhi neri e i nomi dei bisogni si sfaldano; nel salotto il frontale ingiallisce e si macchia, l'orologio sbaglia i numeri e il cammeo si spacca; nel diario colano macchie d'inchiostro, i bisogni vengono cancellati a penna, la polaroid si spegne e qualcuno scrive a margine.
+- Le **notizie importanti** (lavoro, morti, incendi, rapimenti, bollette…) arrivano in una finestrella al centro e il gioco si ferma finché non premi OK. Le altre sono una riga che sparisce da sola.
+- L'elenco dei tasti ora sta nelle opzioni del Menù.
+- Nelle opzioni c'è anche la **dimensione dell'interfaccia**, da 75% a 150%: rimpicciolisce o ingrandisce l'HUD e il menù di pausa. Se a una certa grandezza il pannello non sta più nello schermo, si ferma da solo alla misura più grande che ci sta.
+
+**Correzioni**
+- I muri tagliati e bassi tornano a funzionare: nelle case senza specchi restavano sempre alti.
+- Nella pagina Relazioni «Conoscente», «Amico» e simili non si scrivono più in verticale.
+
 ## Novità della versione 0.9.6: il banco da lavoro e la bambola
 
 **Il banco da lavoro costruisce**
@@ -524,6 +554,11 @@ scripts/horror/morte_scacchi.gd    la Morte alla scacchiera (domande di logica, 
 scripts/horror/paralisi.gd         la paralisi del sonno
 scripts/horror/quadro.gd           il quadro senza nome (evento globale)
 scripts/horror/bambola.gd          il banco da lavoro che costruisce, la bambola e il bambolotto
+scripts/horror/incubo.gd           il sogno del magazzino: sonno disturbato dai videogiochi, mostri incontrati
+scripts/ui/sim_portraits.gd        i ritratti dei Sim, fotografati dal gioco
+scripts/ui/hud_skins.gd            le tre vesti dell'interfaccia (plancia ad arco, salotto, diario)
+scripts/ui/hud_art.gd              i pezzi disegnati delle vesti: plancia, archi, termometri, candela, battito
+scripts/sogno/                     il sogno in prima persona (magazzino, armi, nemici, il Direttore)
 scripts/horror/inquietudini.gd     dettagli inquietanti: lampi di un fotogramma, telefono, radio, lampioni
 scripts/sim/cucina.gd              frigo come dispensa, catena di cucina, spesa, rifiuti
 scripts/world/giardino.gd          orto e giardino: crescita, acqua, raccolto, vasi

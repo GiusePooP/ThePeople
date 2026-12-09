@@ -330,6 +330,14 @@
     "a"
    ],
    "significato": "(urlo)"
+  },
+  "belama": {
+   "sillabe": [
+    "be",
+    "la",
+    "ma"
+   ],
+   "significato": "problema"
   }
  },
  "frasi": {
@@ -801,6 +809,12 @@
    {
     "pop": "nub! nosh... tema.",
     "ita": "Non spegnere. Fa buio."
+   }
+  ],
+  "dirigente": [
+   {
+    "pop": "nub belama!",
+    "ita": "Non c'è blema!"
    }
   ]
  }

@@ -8,6 +8,7 @@ var failures := 0
 
 func _ready() -> void:
 	Game.set_meta("no_popups", true)
+	Game.dreams_enabled = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	main.dismiss_menus()
@@ -899,6 +900,74 @@ func _run() -> void:
 		for i in 120:
 			d.module("fuoco").tick(0.5)
 	check(bm.killer_doll() == null, "si distrugge in lotta o bruciandolo di giorno")
+
+	print("== Il sogno del magazzino (maledizione)")
+	await fresh()
+	var inc: Incubo = d.module("incubo")
+	var gamer: Sim = Game.sims[0]
+	var ga := SimAction.new()
+	ga.adef = {"incubo": true}
+	inc.on_action_tick(gamer, ga, 60.0)
+	check(inc.phase_of(gamer) == 0 and inc.level_of(gamer) > 0.0, "giocare al computer fa salire il contatore")
+	inc.on_action_tick(gamer, ga, 120.0)
+	check(inc.phase_of(gamer) == 1, "qualche ora di videogiochi: fase 1")
+	inc.set_level(gamer, 30.0)
+	inc.fed_at[gamer.sim_name] = Game.minutes - 3.0 * 1440.0
+	inc.on_hour(Game.day(), 0)
+	check(inc.level_of(gamer) < 30.0, "smettendo di giocare cala (fasi 1-3)")
+	inc.set_level(gamer, 70.0)
+	inc.on_hour(Game.day(), 0)
+	check(inc.level_of(gamer) > 70.0, "dalla fase 4 cresce da solo")
+	# il sonno rende meno
+	gamer.needs.energia = 5.0
+	gamer.enqueue(SimAction.use(by_def("letto"), by_def("letto").def.actions[0]))
+	sim_minutes(30.0)
+	check(gamer.is_sleeping(), "il giocatore dorme")
+	inc.set_level(gamer, 0.0)
+	var en0: float = gamer.needs.energia
+	sim_minutes(60.0)
+	var calm_gain: float = gamer.needs.energia - en0
+	inc.set_level(gamer, 50.0)
+	en0 = gamer.needs.energia
+	sim_minutes(60.0)
+	var bad_gain: float = gamer.needs.energia - en0
+	check(bad_gain < calm_gain * 0.8, "con la maledizione si dorme meno bene (%.1f contro %.1f)" % [bad_gain, calm_gain])
+	# i mostri incontrati
+	check(Sogno.pick_pool(gamer).is_empty(), "senza mostri incontrati: il negozio")
+	d.event_started.emit("haunting")
+	check(Sogno.pick_pool(gamer) == ["fantasma"], "il fantasma incontrato torna nel sogno")
+	d.mal.set_phase("fogna", 2)
+	check(Sogno.pick_variant() == "allagato", "con la fogna il magazzino è allagato")
+	d.mal.set_phase("fogna", 0)
+	# fase 5: di notte parte il sogno
+	inc.set_level(gamer, 90.0)
+	Game.dreams_enabled = true
+	var dreamt := false
+	for i in 60:
+		if gamer.has_meta("dream_at"):
+			gamer.remove_meta("dream_at")
+		inc.on_hour(Game.day(), 3)
+		if Game.dreaming:
+			dreamt = true
+			break
+		if not gamer.is_sleeping():
+			gamer.needs.energia = 5.0
+			gamer.enqueue(SimAction.use(by_def("letto"), by_def("letto").def.actions[0]))
+			sim_minutes(30.0)
+	Game.dreams_enabled = false
+	check(dreamt, "nella fase 5, dormendo, parte il sogno")
+	if main.dream:
+		check(not main.dream.boss and main.dream.pool == ["fantasma"], "nel sogno ci sono solo i mostri incontrati, niente dirigente")
+		main._abort_dream()
+	var sang: float = gamer.sanity
+	inc.on_dream_end(gamer, false, 3)
+	check(gamer.dead or (gamer.sanity < sang and inc.level_of(gamer) > 0.0), "perdere costa sanità e la maledizione resta")
+	if not gamer.dead:
+		inc.on_dream_end(gamer, true, 40)
+		check(not inc.levels.has(gamer.sim_name) and inc.immune.has(gamer.sim_name), "sopravvivere fino all'alba la chiude")
+		inc.on_action_tick(gamer, ga, 600.0)
+		check(inc.level_of(gamer) == 0.0, "e quel Sim non potrà più averla")
+	check(Incubo.DEATH > 0.0 and Incubo.DEATH <= 0.15, "nella fase 5 morire nel sogno, a volte, è per sempre")
 
 	print("== Fine partita")
 	await fresh()
