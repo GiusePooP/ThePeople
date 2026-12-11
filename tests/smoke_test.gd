@@ -74,8 +74,12 @@ func _run() -> void:
 	print("== Interazione sociale")
 	gino.needs.sociale = 20.0
 	lucia.needs.sociale = 20.0
-	gino.enqueue(SimAction.social(lucia, Catalog.SOCIAL_ACTIONS[0]))
-	sim_minutes(45.0)
+	# l'altro può rifiutare (a caso): si riprova fino a tre volte
+	for attempt in 3:
+		gino.enqueue(SimAction.social(lucia, Catalog.SOCIAL_ACTIONS[0]))
+		sim_minutes(45.0)
+		if gino.needs.sociale > 50.0 and lucia.needs.sociale > 50.0:
+			break
 	check(gino.needs.sociale > 50.0 and lucia.needs.sociale > 50.0, "chiacchierata reciproca (%.0f / %.0f)" % [gino.needs.sociale, lucia.needs.sociale])
 
 	print("== Libero arbitrio")
