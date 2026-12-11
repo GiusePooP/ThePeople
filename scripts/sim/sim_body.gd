@@ -9,6 +9,7 @@ extends Node3D
 
 const HIP_Y := SimPoses.HIP_Y
 const ONE_SHOT := ["proud", "wave", "highfive", "slap"]
+const RIGHT_PROPS := ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere", "telecomando"]
 const BALL := ["root_rot", "pelvis_rot", "spine", "head", "arm0", "arm1", "wrist0", "wrist1", "leg0", "leg1"]
 
 var pose: String = "stand"
@@ -18,6 +19,9 @@ var look: Dictionary = {}
 var gait: String = "walk"           # walk, run, slow, sleep
 var walk_phase: float = 0.0
 var smooth_follow := true           # il corpo insegue il Sim con morbidezza
+## Posa "reach": la mano va verso un punto del mondo. side 0/1, 2 = entrambe;
+## base = la posa di partenza ("stand", "sit", "bed_sit").
+var reach := {"side": 1, "at": Vector3.ZERO, "base": "stand"}
 var rseed: float = 0.0
 var shoulder_w: float = 0.2
 var hip_w: float = 0.095
@@ -264,7 +268,7 @@ func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInsta
 
 ## Cambia posa. Il corpo ci arriva fondendo la posa di adesso con quella nuova
 ## (con instant salta subito, per esempio nell'anteprima di Crea famiglia).
-func set_pose(p: String, seat: float = 0.45, lie: float = 0.0, instant: bool = false) -> void:
+func set_pose(p: String, seat: float = 0.45, lie: float = 0.0, instant: bool = false, dur: float = -1.0) -> void:
 	if p == pose and is_equal_approx(seat, seat_h) and is_equal_approx(lie, lie_h) and not instant:
 		if p in ONE_SHOT:
 			_t = 0.0
@@ -284,7 +288,7 @@ func set_pose(p: String, seat: float = 0.45, lie: float = 0.0, instant: bool = f
 	_blend = 0.0
 	# i movimenti grandi durano un po' di più: mai più di ~5 radianti al secondo
 	var far := BodyPose.distance(_from, SimPoses.eval(self, p, 0.0))
-	_blend_dur = maxf(SimPoses.transition(old, p), far / 5.0)
+	_blend_dur = maxf(SimPoses.transition(old, p), far / 5.0) if dur <= 0.0 else dur
 	_qt.clear()
 	_qt2.clear()
 
@@ -293,11 +297,18 @@ func height_scale() -> float:
 	return _height
 
 
+## Un punto del mondo nelle misure del manichino (per la posa "reach").
+func rig_local(world: Vector3) -> Vector3:
+	if _rig == null or not _rig.is_inside_tree():
+		return Vector3(0, 1.0, 0.4)
+	return _rig.global_transform.affine_inverse() * world
+
+
 ## Il lato della mano che tiene l'oggetto (-1 se non tiene niente).
 func prop_side() -> int:
 	if prop_name == "":
 		return -1
-	return 1 if prop_name in ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere"] else 0
+	return 1 if prop_name in RIGHT_PROPS else 0
 
 
 ## Parametri dell'andatura, che passano con dolcezza da una all'altra.
@@ -323,7 +334,7 @@ func animate(dt: float) -> void:
 	if _from != null and _blend < _blend_dur:
 		_blend = minf(_blend + dt, _blend_dur)
 		var u := smoothstep(0.0, 1.0, _blend / _blend_dur)
-		if (_from_pose in SimPoses.LYING) != (pose in SimPoses.LYING):
+		if (_from_pose in SimPoses.LYING) != (pose in SimPoses.LYING) and not "bed_sit" in [_from_pose, pose]:
 			# a letto ci si siede prima a gambe distese, poi ci si corica (e al contrario)
 			var mid := SimPoses.bed_sit(self, _t)
 			var k := _blend / _blend_dur
@@ -454,7 +465,7 @@ func set_prop(name: String) -> void:
 	if name == "" or _hands.size() < 2:
 		return
 	_prop = Node3D.new()
-	var right := name in ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere"]
+	var right := name in RIGHT_PROPS
 	var hand: Node3D = _hands[1] if right else _hands[0]
 	hand.add_child(_prop)
 	_prop.position = Vector3(0, -0.06, 0.02)
@@ -546,6 +557,9 @@ func set_prop(name: String) -> void:
 			wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			drops.material_override = wm
 			_prop.add_child(drops)
+		"telecomando":
+			_part(_prop, MeshUtil.box(Vector3(0.045, 0.16, 0.025)), Vector3(0, -0.05, 0.03), Ps1.mat(Color("#232326")))
+			_part(_prop, MeshUtil.box(Vector3(0.012, 0.012, 0.006)), Vector3(0, -0.11, 0.045), Ps1.mat(Color("#d63b2a")))
 		"patatine":
 			_part(_prop, MeshUtil.box(Vector3(0.13, 0.2, 0.05)), Vector3(0, -0.06, 0.05), Ps1.mat(Color("#e8c22a")))
 			_part(_prop, MeshUtil.box(Vector3(0.135, 0.05, 0.052)), Vector3(0, -0.04, 0.05), Ps1.mat(Color("#c9302c")))

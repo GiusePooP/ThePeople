@@ -21,6 +21,24 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.9: transizioni, prima parte
+
+**Transizioni, prima parte: i Sim fanno davvero le cose**
+
+Prima l'azione partiva di colpo: il Sim compariva dentro la doccia o sul letto. Adesso ogni azione ha un'entrata e un'uscita, e i mobili hanno parti che si muovono.
+- **Doccia:** il Sim apre la porta a vetri, entra, si gira e la richiude. Finito, la riapre, esce, si gira e la chiude prima di andarsene.
+- **Frigo:** il Sim apre lo sportello. Per lo spuntino prende il sacchetto dal ripiano e richiude, poi mangia. Per le altre azioni del frigo lo sportello resta aperto finché serve, poi lo chiude.
+- **TV dal divano o dalla poltrona:** il Sim si siede e tira fuori il telecomando. Lo punta verso la TV e preme: la TV si accende e il telecomando sparisce. Alla fine la spegne allo stesso modo, se nessun altro la sta guardando.
+- **TV in piedi:** il Sim preme il tasto sul televisore per accenderla e per spegnerla.
+- **A letto:**
+  - il Sim arriva accanto al letto, scosta la coperta, si gira e si siede sul bordo;
+  - alza le gambe girandosi nel letto, afferra la coperta e si corica tirandosela addosso.
+- **Al risveglio:**
+  - il Sim si scopre, si tira su a sedere, si gira e mette i piedi a terra;
+  - si alza, si stiracchia, si volta e rimette a posto la coperta.
+  - Nel letto matrimoniale non tocca la coperta se l'altro sta ancora dormendo.
+- Se l'azione viene annullata a metà, porte e sportelli tornano chiusi e la coperta torna stesa. Nelle emergenze (fuoco, fuga, spaventi) il Sim molla tutto subito, senza scenette.
+
 ## Novità della versione 0.9.8: animazioni nuove
 
 **Animazioni nuove (prima parte: camminata e azioni di base)**
@@ -546,6 +564,8 @@ scripts/sim/sim.gd          Sim: bisogni, coda azioni, movimento, lavoro
 scripts/sim/sim_body.gd     corpo low-poly articolato: fonde le pose e segue il Sim senza scatti
 scripts/sim/sim_poses.gd    il catalogo delle pose (camminata, azioni) con mani e piedi messi a punto
 scripts/sim/body_pose.gd    una posa del corpo come dato, e come si fondono due pose
+scripts/sim/sequenza.gd     le scenette: passi con posa, spostamento, mano verso un punto, parti dei mobili
+scripts/sim/transizioni.gd  le scenette di entrata e uscita di ogni azione
 scripts/sim/sim_look.gd     opzioni di aspetto e carattere, valori casuali
 scripts/sim/sim_textures.gd texture pixel-art di volto, vestiti e capelli
 scripts/sim/mesh_util.gd    mesh a tornio low-poly

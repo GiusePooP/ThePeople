@@ -304,6 +304,8 @@ func has_screen() -> bool:
 # --- stato visivo ------------------------------------------------------------
 
 var _door_pivot: Node3D
+var _hinges: Dictionary = {}       # nome -> {node, axis, angle, open}: sportelli e porte che si aprono
+var _blanket_fold := 0.0          # 0 = coperta stesa, 1 = rimboccata verso i piedi
 var _idle_parts: Array = []        # visibili solo quando nessuno usa l'oggetto (il bilanciere sul supporto)
 
 
@@ -319,6 +321,64 @@ func set_active(on: bool) -> void:
 		_screen_mat.emission_enabled = on
 		if not on:
 			_screen_mat.albedo_color = Color("#2f3a48")
+
+
+## Apre (1) o chiude (0) una parte mobile; i valori in mezzo sono a metà.
+func set_part(name: String, amount: float) -> void:
+	if not _hinges.has(name):
+		return
+	var h: Dictionary = _hinges[name]
+	h.open = clampf(amount, 0.0, 1.0)
+	var n: Node3D = h.node
+	n.transform.basis = Basis((h.axis as Vector3).normalized(), float(h.angle) * smoothstep(0.0, 1.0, h.open))
+
+
+## Chiude di colpo tutto quello che è rimasto aperto (azione finita male).
+func close_parts() -> void:
+	for n in _hinges:
+		if float(_hinges[n].open) > 0.0:
+			set_part(n, 0.0)
+	if _blanket_fold > 0.0:
+		set_blanket_fold(0.0)
+
+
+func part_open(name: String) -> float:
+	return float(_hinges[name].open) if _hinges.has(name) else 0.0
+
+
+func has_part(name: String) -> bool:
+	return _hinges.has(name)
+
+
+## Un punto attaccato alla parte mobile (per esempio la maniglia), nel mondo.
+## local è rispetto al perno della parte.
+func part_point(name: String, local: Vector3) -> Vector3:
+	if not _hinges.has(name):
+		return global_position
+	return (_hinges[name].node as Node3D).global_transform * local
+
+
+## Coperta rimboccata: 0 stesa, 1 piegata verso i piedi (per entrare nel letto).
+func set_blanket_fold(k: float) -> void:
+	if _blanket == null:
+		return
+	_blanket_fold = clampf(k, 0.0, 1.0)
+	var e := smoothstep(0.0, 1.0, _blanket_fold)
+	var half := _blanket_size.y * 0.5
+	# si accorcia verso il fondo del letto (il perno è ai piedi) e si alza un po', perché è piegata in due
+	var fold := Transform3D(Basis.from_scale(Vector3(1.0, 1.0 + e * 0.6, 1.0 - 0.62 * e)), Vector3(0, 0.035 * e, half * 0.62 * e))
+	_blanket.transform = _blanket_rest * fold
+
+
+func blanket_fold() -> float:
+	return _blanket_fold
+
+
+## Un punto del letto in coordinate del mobile → nel mondo (per afferrare la coperta).
+func blanket_point(local: Vector3) -> Vector3:
+	if _blanket == null:
+		return global_position
+	return _blanket.global_transform * local
 
 
 ## La coperta del letto copre il Sim che dorme: una forma vera che segue il
@@ -340,8 +400,8 @@ func set_covered(on: bool, sim_x: float = 0.0) -> void:
 			if absf(x - sim_x) < absf(best - sim_x):
 				best = x
 		_sleepers.erase(best)
-	_blanket.transform = _blanket_rest
 	_blanket.mesh = _blanket_mesh(_sleepers)
+	set_blanket_fold(_blanket_fold)
 
 
 func _blanket_mesh(sleepers: Array) -> ArrayMesh:
@@ -653,6 +713,19 @@ func _build() -> void:
 		if p.get("active_only", false) and not ghost:
 			mi.visible = false
 			_active_parts.append(mi)
+		if p.has("hinge") and not ghost:
+			# parte mobile (sportello, porta, anta): ruota attorno a un perno
+			var hn: String = p.hinge
+			if not _hinges.has(hn):
+				var hp := Node3D.new()
+				hp.name = "Cerniera_" + hn
+				hp.position = p.pivot
+				add_child(hp)
+				_hinges[hn] = {"node": hp, "axis": p.get("axis", Vector3.UP), "angle": float(p.get("angle", -1.6)), "open": 0.0}
+			var hnode: Node3D = _hinges[hn].node
+			remove_child(mi)
+			hnode.add_child(mi)
+			mi.position = p.pos - p.pivot
 		if p.get("door_swing", false) and not ghost:
 			_door_pivot = Node3D.new()
 			_door_pivot.position = p.pos - Vector3(p.size.x * 0.5, 0, 0)

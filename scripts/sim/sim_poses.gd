@@ -24,7 +24,7 @@ const GAITS := {
 	"sleep": {"step": 0.4, "duty": 0.55, "low": 0.0, "lift": 0.035, "bob": 0.015, "drop": 0.01, "arm": 0.0, "elbow": -0.04, "lean": -0.05, "head": 0.12, "yaw": 0.02, "sway": 0.02, "width": 0.1},
 }
 
-const SEATED := ["sit", "doze", "sit_eat", "sit_type", "sit_game", "sit_tv", "sit_piano", "sit_read"]
+const SEATED := ["sit", "doze", "sit_eat", "sit_type", "sit_game", "sit_tv", "sit_piano", "sit_read", "bed_sit", "remote"]
 const LYING := ["lie", "bench"]
 
 
@@ -115,6 +115,15 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 			_sit_game(b, p, t)
 		"lie":
 			_lie(b, p, t)
+		"bed_sit":
+			_assign(p, bed_sit(b, t))
+		"reach":
+			_reach(b, p, t)
+		"remote":
+			_remote(b, p, t)
+		"stretch":
+			_stand_base(b, p, t)
+			_gesture(b, p, "stiracchia", clampf(t * 1.6, 0.0, 2.8))
 		_:
 			_legacy(b, p, name, t)
 	return p
@@ -415,6 +424,53 @@ static func _shower_move(b: SimBody, p: BodyPose, m: int, t: float) -> void:
 				var sg := -1.0 if s == 0 else 1.0
 				var a := t * 8.0 + float(s) * PI
 				arm_ik(b, p, s, Vector3(sg * 0.07 + 0.05 * cos(a), 0.02 + 0.05 * sin(a), 0.2), Vector3(sg, -1.0, -0.3))
+
+
+## Allunga la mano (o le mani) verso un punto del mondo: maniglie, coperte,
+## l'interno del frigo. Se il punto è lontano si sporge col busto.
+static func _reach(b: SimBody, p: BodyPose, t: float) -> void:
+	var base: String = b.reach.get("base", "stand")
+	match base:
+		"sit":
+			_sit(b, p, t, false)
+		"bed_sit":
+			_assign(p, bed_sit(b, t))
+		_:
+			_stand_base(b, p, t)
+	var tgt := b.rig_local(b.reach.at)
+	var side: int = b.reach.get("side", 1)
+	# quanto si deve sporgere: la mano arriva a ~0,6 dalla spalla
+	var cx := chest_xf(p)
+	var sh := cx * Vector3(0.0, SHOULDER_Y, 0.0)
+	var far := Vector2(tgt.z - sh.z, tgt.y - sh.y).length()
+	if base == "stand":
+		p.spine.x += clampf((far - 0.5) * 1.3, 0.0, 0.55) * (1.0 if tgt.y < sh.y + 0.1 else 0.4)
+		if tgt.y < 0.7:
+			p.pelvis.y -= clampf((0.7 - tgt.y) * 0.3, 0.0, 0.15)    # per arrivare in basso piega le ginocchia
+			plant_feet(b, p, Vector3(-0.1, SOLE, 0.02), Vector3(0.1, SOLE, 0.03))
+	var loc := chest_point(p, tgt)
+	p.head.y += clampf(atan2(loc.x, maxf(loc.z, 0.05)), -0.9, 0.9) * 0.7
+	p.head.x += clampf(-atan2(loc.y - HEAD_Y - 0.1, maxf(loc.z, 0.1)), -0.4, 0.7) * 0.6
+	var sides: Array = [0, 1] if side == 2 else [side]
+	for s in sides:
+		var sg := -1.0 if s == 0 else 1.0
+		var off := Vector3(sg * 0.1, 0.0, 0.0) if side == 2 else Vector3.ZERO
+		arm_ik_rig(b, p, s, tgt + off, Vector3(sg * 0.7, -1.0, -0.3))
+		var dir := (loc - Vector3(sg * b.shoulder_w, SHOULDER_Y, 0.0)).normalized()
+		orient_hand(b, p, s, dir, Vector3(-sg * 0.6, 0.2, 0.0) if absf(dir.y) < 0.8 else Vector3(0, 0, 1))
+
+
+## Seduto, punta il telecomando verso la TV e preme il tasto.
+static func _remote(b: SimBody, p: BodyPose, t: float) -> void:
+	_sit(b, p, t, false)
+	p.spine.x -= 0.08
+	var tgt := chest_point(p, b.rig_local(b.reach.at))
+	var sh := Vector3(b.shoulder_w, SHOULDER_Y, 0.0)
+	var dir := (tgt - sh).normalized()
+	var press := 0.02 * maxf(0.0, sin(t * 9.0))
+	arm_ik(b, p, 1, sh + dir * (0.5 - press), Vector3(1.0, -1.0, -0.3))
+	orient_hand(b, p, 1, dir, Vector3(0, 1, 0))
+	p.head.y += clampf(atan2(tgt.x, maxf(tgt.z, 0.05)), -0.8, 0.8) * 0.6
 
 
 # --- seduti -------------------------------------------------------------------------

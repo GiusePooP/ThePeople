@@ -1119,6 +1119,7 @@ func _run() -> void:
 	check(not Game.game_over, "nuova partita: si riparte")
 
 	_test_animations()
+	_test_transitions()
 
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true
@@ -1220,3 +1221,78 @@ func _test_animations() -> void:
 		last = b.global_position
 	check(max_step < 0.08 and b.global_position.distance_to(holder.global_position) < 0.02, "sedersi: il corpo scivola sulla sedia invece di comparirci (passo max %.2f m)" % max_step)
 	holder.queue_free()
+
+
+## Scenette d'entrata e d'uscita: la doccia si apre e si richiude, dal frigo
+## si prende il sacchetto, il letto si rimbocca, la TV si accende col telecomando.
+func _test_transitions() -> void:
+	print("== Scenette d'entrata e d'uscita")
+	Game.free_will = false
+	var s: Sim = Game.sims[0]
+	s.interrupt()
+	var fz := func(id: String) -> Furniture:
+		for f in main.lot.furniture:
+			if f.def.id == id:
+				return f
+		return null
+	var act := func(f: Furniture, id: String) -> Dictionary:
+		for a in f.def.actions:
+			if a.id == id:
+				return a
+		return {}
+	var jobs := [["doccia", "doccia", "porta"], ["frigorifero", "spuntino", "sportello"], ["letto", "dormi", ""], ["tv", "guarda", ""]]
+	for job in jobs:
+		var f: Furniture = fz.call(job[0])
+		if f == null:
+			main.lot.place_furniture(job[0], Vector2i(3, 3), 0)
+			f = fz.call(job[0])
+		if f == null:
+			check(false, "scenette: manca %s nel lotto di prova" % job[0])
+			continue
+		s.enqueue(SimAction.use(f, act.call(f, job[1])))
+		var seen := []
+		var opened := 0.0
+		for i in 600:
+			sim_minutes(0.05)
+			if s.current and not seen.has(s.current.state):
+				seen.append(s.current.state)
+			if job[2] != "":
+				opened = maxf(opened, f.part_open(job[2]))
+			if s.current and s.current.state == "do":
+				break
+		var prop := s.body.prop_name
+		s.cancel(0)
+		var exited := false
+		for i in 600:
+			sim_minutes(0.05)
+			if s.current and s.current.state == "exit":
+				exited = true
+			if s.current == null:
+				break
+		var closed: bool = job[2] == "" or f.part_open(job[2]) == 0.0
+		check(seen.has("enter") and seen.has("do") and s.current == null and closed and (job[2] == "" or opened > 0.95),
+			"scenette %s: entra, fa, esce (stati %s, uscita %s, aperto %.0f%%, poi chiuso %s)" % [job[1], seen, exited, opened * 100.0, closed])
+		if job[1] == "spuntino":
+			check(prop == "patatine", "frigo: il sacchetto preso dal frigo è in mano mentre mangia")
+		if job[1] == "dormi":
+			check(f.blanket_fold() == 0.0, "letto: la coperta torna stesa dopo che si è alzato")
+	# annullata a metà dell'entrata: la porta torna chiusa
+	var sh: Furniture = fz.call("doccia")
+	if sh:
+		s.enqueue(SimAction.use(sh, act.call(sh, "doccia")))
+		for i in 600:
+			sim_minutes(0.05)
+			if s.current and s.current.state == "enter" and sh.part_open("porta") > 0.3:
+				break
+		s.cancel(0)
+		check(sh.part_open("porta") == 0.0 and s.current == null, "scenette: annullata a metà, la porta della doccia torna chiusa")
+	# in emergenza niente scenette
+	var fr: Furniture = fz.call("frigorifero")
+	if fr:
+		s.enqueue(SimAction.use(fr, act.call(fr, "provviste")))
+		for i in 600:
+			sim_minutes(0.05)
+			if s.current and s.current.state == "do":
+				break
+		s.interrupt()
+		check(s.current == null and fr.part_open("sportello") == 0.0, "scenette: nelle emergenze si molla tutto subito (frigo chiuso)")

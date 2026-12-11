@@ -143,10 +143,10 @@ func _build_defs() -> void:
 		# corpo, freezer sopra e frigo sotto con fessura, maniglie, piedini, calamite
 		_p("box", Vector3(0.8, 1.9, 0.66), Vector3(0, 0.97, -0.12), "#eef3f6"),
 		_p("box", Vector3(0.78, 0.52, 0.05), Vector3(0, 1.64, 0.22), "#f6f9fb"),
-		_p("box", Vector3(0.78, 1.22, 0.05), Vector3(0, 0.72, 0.22), "#f6f9fb"),
+		_p("box", Vector3(0.78, 1.22, 0.05), Vector3(0, 0.72, 0.22), "#f6f9fb", {"hinge": "sportello", "pivot": Vector3(-0.39, 0.72, 0.22), "angle": -1.95}),
 		_p("box", Vector3(0.8, 0.02, 0.06), Vector3(0, 1.36, 0.22), "#9aa5b1"),
 		_p("box", Vector3(0.04, 0.3, 0.05), Vector3(0.32, 1.6, 0.27), "#8d98a3"),
-		_p("box", Vector3(0.04, 0.5, 0.05), Vector3(0.32, 1.0, 0.27), "#8d98a3"),
+		_p("box", Vector3(0.04, 0.5, 0.05), Vector3(0.32, 1.0, 0.27), "#8d98a3", {"hinge": "sportello", "pivot": Vector3(-0.39, 0.72, 0.22), "angle": -1.95}),
 		_p("box", Vector3(0.8, 0.06, 0.66), Vector3(0, 0.03, -0.12), "#4a4f55"),
 		_p("box", Vector3(0.6, 0.06, 0.02), Vector3(0, 0.12, 0.25), "#3a3f44"),
 		_p("box", Vector3(0.12, 0.16, 0.012), Vector3(-0.15, 1.05, 0.25), "#f2e08a"),
@@ -341,7 +341,8 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.96, 2.1, 0.05), Vector3(0, 1.15, -0.455), "#dfe9f2"),
 		_p("box", Vector3(0.04, 2.0, 0.92), Vector3(-0.46, 1.1, 0.02), "#a9dcff", {"glass": true}),
 		_p("box", Vector3(0.04, 2.0, 0.92), Vector3(0.46, 1.1, 0.02), "#a9dcff", {"glass": true}),
-		_p("box", Vector3(0.88, 2.0, 0.03), Vector3(0, 1.1, 0.465), "#a9dcff", {"glass": true}),
+		_p("box", Vector3(0.88, 2.0, 0.03), Vector3(0, 1.1, 0.465), "#a9dcff", {"glass": true, "hinge": "porta", "pivot": Vector3(-0.44, 1.1, 0.465), "angle": -1.75}),
+		_p("box", Vector3(0.03, 0.22, 0.04), Vector3(0.38, 1.05, 0.5), "#c9c9cf", {"hinge": "porta", "pivot": Vector3(-0.44, 1.1, 0.465), "angle": -1.75}),
 		_p("cyl", Vector3(0.15, 0.04, 0.15), Vector3(0, 2.0, -0.33), "#9aa5b1"),
 	], [
 		_a("doccia", "Fai la doccia", 30, {"igiene": 3.5}, {"use": "on", "pose": "shower", "use_pos": Vector3(0, 0.1, 0), "undress": "nudo"}),

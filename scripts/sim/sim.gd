@@ -4,6 +4,9 @@ extends Node3D
 
 signal queue_changed
 
+var _seq: Sequenza = null       # scenetta in corso (entrare nella doccia, mettersi a letto...)
+var _quick_end := false
+
 const WALK_SPEED := 1.25      # metri per minuto di gioco (a x1 circa 1,9 m/s)
 const MAX_QUEUE := 6
 const LAYER_SIMS := 8
@@ -246,7 +249,9 @@ func interrupt() -> void:
 		_drop_groceries(q)
 	queue.clear()
 	if current:
+		_quick_end = true      # emergenza: niente scenette, si molla tutto
 		_end()
+		_quick_end = false
 	queue_changed.emit()
 
 
@@ -399,6 +404,9 @@ func _update_action(dm: float) -> void:
 		_begin(current)
 		return
 	_idle = 0.0
+	if _seq != null:
+		_seq.tick(dm * scene_scale())
+		return
 	match current.state:
 		"walk":
 			_walk(dm)
@@ -653,24 +661,18 @@ func _arrive() -> void:
 				_fail("%s è già occupato." % (f.def.name if is_instance_valid(f) else "L'oggetto"), a)
 				return
 			_stand_cell = cell
-			if a.adef.get("use", "near") == "on":
-				a.on_object = true
-				var up: Vector3 = a.adef.get("use_pos", Vector3.ZERO)
-				if f.seat_count() > 0 and not a.adef.get("whole", false):
-					up = f.seat_pos(seat)
-				position = f.world_point(up)
-				rotation.y = f.rotation.y + float(a.adef.get("use_yaw", 0.0))
-			elif f.is_wall_item():
-				# davanti all'oggetto appeso, rivolto verso il muro
-				position = f.world_point(Vector3(0, 0, 0.12))
-				rotation.y = f.rotation.y + PI
-			else:
-				_face(Vector3(f.center().x, 0, f.center().y))
-				var lean := float(a.adef.get("lean", 0.0))
-				if lean > 0.0:
-					# si avvicina al mobile (fornello, piano di lavoro): non lavora a un braccio di distanza
-					position += Vector3(sin(rotation.y), 0, cos(rotation.y)) * lean
-			_enter_do(a)
+			# prima la scenetta d'entrata (aprire la porta, sedersi, accendere...), poi l'azione
+			var steps: Array = Transizioni.enter(self, a, seat) if visible and not dead else []
+			if not steps.is_empty():
+				a.state = "enter"
+				a.owner = self
+				_seq = Sequenza.new(self, steps, func():
+					_seq = null
+					if current == a:
+						_place_and_do(a, seat))
+				_seq.start()
+				return
+			_place_and_do(a, seat)
 		"clean":
 			_face(Lot.cell_center(a.target_cell))
 			_enter_do(a)
@@ -724,6 +726,39 @@ func _arrive() -> void:
 				a.pose = anims[0]
 			t.receive_social(self, a)
 			_enter_do(a)
+
+
+## Mette il Sim al suo posto per l'azione e la comincia.
+func _place_and_do(a: SimAction, seat: int) -> void:
+	var f := a.furniture
+	if not is_instance_valid(f):
+		_end()
+		return
+	if a.adef.get("use", "near") == "on":
+		a.on_object = true
+		var up: Vector3 = a.adef.get("use_pos", Vector3.ZERO)
+		if f.seat_count() > 0 and not a.adef.get("whole", false):
+			up = f.seat_pos(seat)
+		position = f.world_point(up)
+		rotation.y = f.rotation.y + float(a.adef.get("use_yaw", 0.0))
+	elif f.is_wall_item():
+		# davanti all'oggetto appeso, rivolto verso il muro
+		position = f.world_point(Vector3(0, 0, 0.12))
+		rotation.y = f.rotation.y + PI
+	else:
+		_face(Vector3(f.center().x, 0, f.center().y))
+		var lean := float(a.adef.get("lean", 0.0))
+		if lean > 0.0:
+			# si avvicina al mobile (fornello, piano di lavoro): non lavora a un braccio di distanza
+			position += Vector3(sin(rotation.y), 0, cos(rotation.y)) * lean
+	_enter_do(a)
+
+
+## Quanti secondi di scenetta per minuto di gioco: come le animazioni del corpo
+## (a velocità alte le scenette non vanno oltre 2,5×).
+static func scene_scale() -> float:
+	var sp: float = Game.SPEEDS[Game.speed]
+	return 1.0 if sp <= 0.0 else minf(1.0, 2.5 / sp)
 
 
 func _enter_do(a: SimAction) -> void:
@@ -1241,7 +1276,35 @@ func _finish() -> void:
 	_end()
 
 
+## Fine di un'azione. Se ha una scenetta d'uscita (aprire la porta della
+## doccia, scostare la coperta, spegnere la TV) la recita prima; nelle
+## emergenze (interrupt) no.
 func _end() -> void:
+	var a := current
+	if a == null:
+		return
+	if _seq != null:
+		# scena in corso interrotta: porte chiuse, e se stava entrando torna dov'era
+		_seq.abort()
+		_seq = null
+		if a.state == "enter":
+			teleport(_stand_cell)
+		_end_now()
+		return
+	if a.state == "do" and not _quick_end and visible and not dead:
+		var steps: Array = Transizioni.exit(self, a)
+		if not steps.is_empty():
+			a.state = "exit"
+			_seq = Sequenza.new(self, steps, func():
+				_seq = null
+				if current == a:
+					_end_now())
+			_seq.start()
+			return
+	_end_now()
+
+
+func _end_now() -> void:
 	var a := current
 	if a == null:
 		return
@@ -1265,10 +1328,11 @@ func _end() -> void:
 		lot.add_plate(lot.plate_spot(global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.5))
 	if a.furniture and is_instance_valid(a.furniture) and a.furniture.occupants().has(self):
 		a.furniture.release(self)
-		if a.pose == "lie":
+		if a.pose == "lie" and not a.has_meta("uncovered"):
 			a.furniture.set_covered(false, a.furniture.to_local(global_position).x)
 		if a.furniture.occupants().is_empty():
 			a.furniture.set_active(false)
+			a.furniture.close_parts()
 	if a.extra and is_instance_valid(a.extra):
 		var others := Game.sims.filter(func(s): return s != self and s.current and s.current.extra == a.extra)
 		if others.is_empty() and a.extra.user == null:
