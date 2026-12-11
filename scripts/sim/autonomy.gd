@@ -66,6 +66,24 @@ static func choose(sim: Sim) -> void:
 				best_score = s
 				best = SimAction.social(other, ad, true)
 
+	# buste della spesa davanti alla porta: qualcuno le porta in frigo
+	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
+		if f.def_id == "pacco_spesa" and f.is_free_for(sim) and not Game.sims.any(func(o): return o != sim and is_instance_valid(o) and o.current and o.current.furniture == f):
+			for ad in f.def.actions:
+				if ad.get("special", "") == "carry_groceries" and (best == null or Cucina.fresh_units() < 10 or randf() < 0.5):
+					sim.enqueue(SimAction.use(f, ad, true))
+					return
+
+	# frigo vuoto e fame: ordina la spesa (telefono o computer), se nessuno l'ha già fatto
+	if float(sim.needs.get("fame", 100.0)) < 55.0 and Cucina.fresh_units() < 8 and Game.deliveries.is_empty() and not _groceries_waiting(sim) \
+			and Game.society() >= 0.3 and Game.money >= Cucina.ORDER_PRICE + 20 \
+			and not Game.sims.any(func(o): return o != sim and is_instance_valid(o) and (o.current and o.current.adef.get("special", "") == "order_food" \
+				or o.queue.any(func(q): return q.adef.get("special", "") == "order_food"))):
+		var order := _order_action(sim)
+		if order:
+			sim.enqueue(order)
+			return
+
 	# se va tutto bene, pulisce le pozzanghere e lava i piatti
 	if best == null and not sim.lot.puddles.is_empty():
 		var c: Vector2i = sim.lot.puddles.keys()[0]
@@ -90,6 +108,31 @@ static func choose(sim: Sim) -> void:
 
 	if best:
 		sim.enqueue(best)
+
+
+static func _groceries_waiting(sim: Sim) -> bool:
+	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
+		if f.def_id == "pacco_spesa":
+			return true
+	return false
+
+
+## L'azione per ordinare la spesa sul telefono o sul computer più vicino, libero.
+static func _order_action(sim: Sim) -> SimAction:
+	var best: SimAction = null
+	var bd := INF
+	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
+		if not f.is_free_for(sim) or f.has_meta("guasto"):
+			continue
+		if f.def_id == "computer" and Game.director and Game.director.hacker and Game.director.hacker.pc_blocked:
+			continue
+		for ad in f.def.actions:
+			if ad.get("special", "") == "order_food":
+				var d := Vector2(sim.cell).distance_to(f.center())
+				if d < bd:
+					bd = d
+					best = SimAction.use(f, ad, true)
+	return best
 
 
 static func _score(sim: Sim, fx: Dictionary) -> float:

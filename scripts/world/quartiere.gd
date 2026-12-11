@@ -615,12 +615,12 @@ func _spawn_convoy() -> void:
 	for i in n + 1:
 		var night := Game.hour_f() >= 19.0 or Game.hour_f() < 6.5
 		var v: Node3D = Veicoli.build("jeep" if i == 0 else "camion", olive, night)
+		add_child(v)     # prima nel mondo, poi il motore: fuori dall'albero non suonerebbe
 		if i == 1:
 			var eng := Audio.player_3d("convoglio", 6.0, 20.0)
 			eng.position.y = 1.0
 			v.add_child(eng)
 			eng.play()
-		add_child(v)
 		var gap := 9.5 * i
 		v.position = Vector3((-40.0 - gap) if left else (Lot.SIZE.x + 40.0 + gap), 0, LANES[1] if left else LANES[0])
 		v.rotation.y = 0.0 if left else PI

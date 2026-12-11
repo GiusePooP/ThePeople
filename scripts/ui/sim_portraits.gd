@@ -53,6 +53,7 @@ func portrait(look: Dictionary) -> Texture2D:
 	if not _queue.any(func(q): return q[0] == k):
 		_queue.append([k, look.duplicate(true)])
 		if not _busy:
+			_busy = true          # subito: due richieste nello stesso fotogramma non devono partire insieme
 			_shoot.call_deferred()
 	return null
 
@@ -61,6 +62,9 @@ func _shoot() -> void:
 	_busy = true
 	while not _queue.is_empty():
 		var job: Array = _queue.pop_front()
+		for old in _holder.get_children():
+			_holder.remove_child(old)
+			old.queue_free()
 		var body := SimBody.new()
 		_holder.add_child(body)
 		body.build(job[1])
@@ -73,6 +77,7 @@ func _shoot() -> void:
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var img := get_texture().get_image()
+		_holder.remove_child(body)   # via subito dal set, non a fine fotogramma
 		body.queue_free()
 		if img:
 			var tex := ImageTexture.create_from_image(img)

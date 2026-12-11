@@ -27,6 +27,10 @@ var partner: SimBody = null
 ## Le scale su cui sta salendo o scendendo (posa "stairs").
 var stair: Node3D = null
 var stair_up: bool = true
+## Sdraiato rannicchiato (pisolino sul divano).
+var lie_curl: bool = false
+## Il bilanciere sta tra le due mani (lo mette la posa della panca).
+var bar_hands: bool = false
 var rseed: float = 0.0
 var shoulder_w: float = 0.2
 var hip_w: float = 0.095
@@ -89,7 +93,9 @@ func build(appearance: Dictionary) -> void:
 	var tex_face := Ps1.textured(SimTextures.face(look))
 	var tex_torso := Ps1.textured(SimTextures.torso(look))
 	var hair_mat := Ps1.textured(SimTextures.hair(look.hair, look))
-	var shoe_mat := Ps1.textured(SimTextures.shoe(look.shoes, look))
+	var shoe_mat: Material = Ps1.textured(SimTextures.shoe(look.shoes, look))
+	if look.get("barefoot", false):
+		shoe_mat = skin_mat       # scalzo (doccia, bagno): il piede è pelle
 
 	var root := Node3D.new()
 	root.name = "Scheletro"
@@ -341,6 +347,7 @@ func animate(dt: float) -> void:
 	_update_gait(dt)
 	if pose == "walk":
 		walk_phase += clampf(_moved / maxf(float(_gp.step), 0.1) * PI, 0.0, 2.4)
+	bar_hands = false
 	var target := SimPoses.eval(self, pose, _t)
 	var out := target
 	if _from != null and _blend < _blend_dur:
@@ -360,6 +367,27 @@ func animate(dt: float) -> void:
 			SimPoses.add_via(out, _from_pose, pose, sin(u * PI))
 	_cur = out
 	_apply(out)
+	_place_bar()
+
+
+## Il bilanciere si tiene con due mani: sta a metà tra i polsi, lungo la linea che li unisce.
+func _place_bar() -> void:
+	if prop_name != "bilanciere" or _prop == null or _hands.size() < 2:
+		return
+	var a: Vector3 = _hands[0].global_position
+	var c: Vector3 = _hands[1].global_position
+	var hand: Node3D = _prop.get_parent()
+	if hand == null:
+		return
+	var mid := (a + c) * 0.5 + Vector3(0, -0.04, 0)
+	var x := (c - a)
+	if x.length() < 0.05:
+		return
+	x = x.normalized()
+	var up := Vector3.UP if absf(x.dot(Vector3.UP)) < 0.9 else Vector3.FORWARD
+	var z := x.cross(up).normalized()
+	var y := z.cross(x)
+	_prop.global_transform = Transform3D(Basis(x, y, z), mid)
 
 
 ## Fonde a verso b. Le articolazioni a sfera ruotano per la strada scelta al
@@ -520,10 +548,10 @@ func set_prop(name: String) -> void:
 				_part(bk, MeshUtil.box(Vector3(0.12, 0.008, 0.002)), Vector3(-0.085, 0.06 - i * 0.04, 0.02), Ps1.mat(Color("#55524a")))
 				_part(bk, MeshUtil.box(Vector3(0.12, 0.008, 0.002)), Vector3(0.085, 0.06 - i * 0.04, 0.02), Ps1.mat(Color("#55524a")))
 		"bilanciere":
-			# tenuto con entrambe le mani: lungo l'asse delle spalle
-			_part(_prop, HorrorEntity.cyl(0.025, 0.025, 1.2, 6), Vector3(-0.22, -0.34, 0.03), Ps1.mat(Color("#c9c9cf"))).rotation.z = PI * 0.5
-			_part(_prop, HorrorEntity.cyl(0.15, 0.15, 0.07, 10), Vector3(-0.76, -0.34, 0.03), Ps1.mat(Color("#1e1e22"))).rotation.z = PI * 0.5
-			_part(_prop, HorrorEntity.cyl(0.15, 0.15, 0.07, 10), Vector3(0.32, -0.34, 0.03), Ps1.mat(Color("#1e1e22"))).rotation.z = PI * 0.5
+			# tenuto con entrambe le mani: _place_bar lo mette ogni volta tra i polsi
+			_part(_prop, HorrorEntity.cyl(0.025, 0.025, 1.2, 6), Vector3.ZERO, Ps1.mat(Color("#c9c9cf"))).rotation.z = PI * 0.5
+			_part(_prop, HorrorEntity.cyl(0.15, 0.15, 0.07, 10), Vector3(-0.5, 0, 0), Ps1.mat(Color("#1e1e22"))).rotation.z = PI * 0.5
+			_part(_prop, HorrorEntity.cyl(0.15, 0.15, 0.07, 10), Vector3(0.5, 0, 0), Ps1.mat(Color("#1e1e22"))).rotation.z = PI * 0.5
 		"coltello":
 			_prop.rotation.x = 1.2
 			_part(_prop, MeshUtil.box(Vector3(0.025, 0.09, 0.03)), Vector3(0, -0.02, 0.04), Ps1.mat(Color("#2b2b2b")))

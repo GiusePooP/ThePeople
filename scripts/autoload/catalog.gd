@@ -228,7 +228,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.55, 0.12, 0.55), Vector3(0, 0.46, 0.08), "#7a9a56"),
 	], [
 		_a("siedi", "Siediti", 60, {"comfort": 1.5}, {"use": "on", "pose": "sit", "seat": 0.52, "use_pos": Vector3(0, 0, 0.08)}),
-		_a("pisolino", "Fai un pisolino", 90, {"energia": 0.2, "comfort": 0.6}, {"use": "on", "pose": "doze", "seat": 0.52, "use_pos": Vector3(0, 0, 0.08), "stop_when": "energia", "continuous": true}),
+		_a("pisolino", "Fai un pisolino", 90, {"energia": 0.2, "comfort": 0.6}, {"score_fx": {"energia": 0.6, "comfort": 0.35}, "use": "on", "pose": "doze", "seat": 0.52, "use_pos": Vector3(0, 0, 0.08), "stop_when": "energia", "continuous": true}),
 	], front)
 
 	_def("divano", "Divano a due posti", 450, "Sedute", Vector2i(2, 1), [
@@ -240,7 +240,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.76, 0.12, 0.6), Vector3(0.4, 0.48, 0.08), "#c9473f"),
 	], [
 		_a("siedi", "Siediti", 60, {"comfort": 1.4}, {"use": "on", "pose": "sit", "seat": 0.5, "use_pos": Vector3(-0.4, 0, 0.1)}),
-		_a("pisolino", "Sdraiati per un pisolino", 120, {"energia": 0.2, "comfort": 0.7}, {"use": "on", "pose": "lie", "lie_h": 0.42, "use_pos": Vector3(-0.05, 0, 0.12), "use_yaw": PI * 0.5, "whole": true, "stop_when": "energia", "continuous": true}),
+		_a("pisolino", "Sdraiati per un pisolino", 120, {"energia": 0.2, "comfort": 0.7}, {"score_fx": {"energia": 0.7, "comfort": 0.4}, "use": "on", "pose": "lie", "lie_h": 0.5, "curl": true, "use_pos": Vector3(0.05, 0, 0.1), "use_yaw": PI * 0.5, "whole": true, "stop_when": "energia", "continuous": true}),
 	], [Vector2(-0.5, 1), Vector2(0.5, 1)], {"seats": [Vector3(-0.42, 0, 0.1), Vector3(0.42, 0, 0.1)]})
 
 	# --- Camera ---
@@ -251,7 +251,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0, 0.58, -0.74), "#ffffff"),
 		_p("box", Vector3(0.96, 0.08, 1.48), Vector3(0, 0.56, 0.22), "#3d6fd6", {"blanket": true}),
 	], [
-		_a("dormi", "Dormi", 600, {"energia": 0.263, "comfort": 0.1}, {"use": "on", "pose": "lie", "lie_h": 0.53, "stop_when": "energia", "continuous": true}),
+		_a("dormi", "Dormi", 600, {"energia": 0.263, "comfort": 0.1}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.53, "stop_when": "energia", "continuous": true}),
 	], [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(1, -0.5), Vector2(-1, -0.5)])
 
 	_def("letto_doppio", "Letto matrimoniale", 900, "Camera", Vector2i(2, 2), [
@@ -262,7 +262,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0.45, 0.6, -0.74), "#ffffff"),
 		_p("box", Vector3(1.96, 0.08, 1.48), Vector3(0, 0.58, 0.22), "#7a3fa0", {"blanket": true}),
 	], [
-		_a("dormi", "Dormi", 600, {"energia": 0.293, "comfort": 0.15}, {"use": "on", "pose": "lie", "lie_h": 0.56, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
+		_a("dormi", "Dormi", 600, {"energia": 0.293, "comfort": 0.15}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.56, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
 	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)])
 
 	_def("letto_lusso", "Letto a baldacchino", 2600, "Camera", Vector2i(2, 2), [
@@ -280,7 +280,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.04, 1.2, 2.0), Vector3(-0.98, 1.6, 0), "#7a1c2a"),
 		_p("box", Vector3(0.04, 1.2, 2.0), Vector3(0.98, 1.6, 0), "#7a1c2a"),
 	], [
-		_a("dormi", "Dormi", 600, {"energia": 0.333, "comfort": 0.25}, {"use": "on", "pose": "lie", "lie_h": 0.62, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
+		_a("dormi", "Dormi", 600, {"energia": 0.333, "comfort": 0.25}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.62, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
 	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)], {"decor": 3.0})
 
 	var books := []
@@ -307,7 +307,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.42, 0.14, 0.52), Vector3(0, 0.34, 0.06), "#f6f6f2", {"top": 0.92}),
 		_p("cyl", Vector3(0.44, 0.03, 0.54), Vector3(0, 0.425, 0.07), "#e3e8ee", {"top": 1.0}),
 		_p("cyl", Vector3(0.3, 0.012, 0.38), Vector3(0, 0.43, 0.08), "#9fc8de", {"top": 1.0}),
-		_p("box", Vector3(0.42, 0.46, 0.03), Vector3(0, 0.66, -0.2), "#e3e8ee", {"rot": Vector3(-0.15, 0, 0), "hinge": "coperchio", "pivot": Vector3(0, 0.44, -0.17), "axis": Vector3.RIGHT, "angle": 1.42, "rest": 1.0}),
+		_p("box", Vector3(0.42, 0.46, 0.03), Vector3(0, 0.66, -0.2), "#e3e8ee", {"rot": Vector3(-0.15, 0, 0), "hinge": "coperchio", "pivot": Vector3(0, 0.44, -0.17), "axis": Vector3.RIGHT, "angle": 1.705, "rest": 1.0}),
 		_p("box", Vector3(0.46, 0.42, 0.18), Vector3(0, 0.66, -0.36), "#f6f6f6"),
 		_p("box", Vector3(0.48, 0.04, 0.2), Vector3(0, 0.88, -0.36), "#ffffff"),
 		_p("cyl", Vector3(0.07, 0.015, 0.07), Vector3(0, 0.905, -0.36), "#c8ccd4"),
@@ -487,9 +487,9 @@ func _build_defs() -> void:
 	_def("telescopio", "Telescopio", 650, "Elettronica", Vector2i(1, 1), [
 		# treppiede (tre gambe aperte), testa con la manopola, tubo con anelli e paraluce,
 		# cercatore, oculare, contrappeso
-		_p("cyl", Vector3(0.035, 1.15, 0.035), Vector3(0, 0.55, 0.16), "#3b3b44", {"rot": Vector3(0.28, 0, 0)}),
-		_p("cyl", Vector3(0.035, 1.15, 0.035), Vector3(-0.14, 0.55, -0.08), "#3b3b44", {"rot": Vector3(-0.14, 0, 0.24)}),
-		_p("cyl", Vector3(0.035, 1.15, 0.035), Vector3(0.14, 0.55, -0.08), "#3b3b44", {"rot": Vector3(-0.14, 0, -0.24)}),
+		_p("cyl", Vector3(0.035, 1.15, 0.035), Vector3(0, 0.55, 0.16), "#3b3b44", {"rot": Vector3(-0.28, 0, 0)}),
+		_p("cyl", Vector3(0.035, 1.15, 0.035), Vector3(-0.14, 0.55, -0.08), "#3b3b44", {"rot": Vector3(0.14, 0, -0.24)}),
+		_p("cyl", Vector3(0.035, 1.15, 0.035), Vector3(0.14, 0.55, -0.08), "#3b3b44", {"rot": Vector3(0.14, 0, 0.24)}),
 		_p("cyl", Vector3(0.22, 0.02, 0.22), Vector3(0, 0.6, 0), "#2b2b30", {"top": 1.0}),
 		_p("cyl", Vector3(0.1, 0.1, 0.1), Vector3(0, 1.13, 0), "#2b2b30"),
 		_p("box", Vector3(0.08, 0.12, 0.1), Vector3(0, 1.22, 0), "#4a4a52"),

@@ -98,7 +98,15 @@ func _next() -> void:
 		sim.body.set_pose(st.pose, float(st.get("seat", sim.body.seat_h)), float(st.get("lie", sim.body.lie_h)), false, float(st.get("blend", -1.0)))
 	if st.has("reach"):
 		var r: Dictionary = st.reach
-		sim.body.reach = {"side": int(r.get("side", 1)), "at": (r.at as Callable).call(), "base": str(r.get("base", "stand"))}
+		var at: Vector3 = (r.at as Callable).call()
+		var side := int(r.get("side", 1))
+		if side < 0:
+			# "la mano più comoda": quella dal lato del punto, mai il braccio che attraversa il petto
+			var prop_side := sim.body.prop_side()
+			side = 1 if sim.body.rig_local(at).x >= 0.0 else 0
+			if prop_side == side and r.get("free_hand", true):
+				side = 1 - side
+		sim.body.reach = {"side": side, "at": at, "base": str(r.get("base", "stand"))}
 	if st.has("foot"):
 		sim.body.set_pose("step", sim.body.seat_h, sim.body.lie_h, false, float(st.get("blend", 0.3)))
 		sim.body.reach = {"side": int(st.foot.get("side", 1)), "at": st.foot.from, "base": "stand"}

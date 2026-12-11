@@ -393,6 +393,14 @@ func _update_action(dm: float) -> void:
 				_arrive()
 				return
 		_release_seat_hold()
+		if queue.is_empty() and visible and not dead and _idle > 1.0 and _crowded():
+			# fermo addosso a un altro Sim: fa un passo di lato
+			var free := lot.free_neighbors(cell).filter(func(c): return not Game.sims.any(func(o): return o != self and is_instance_valid(o) and o.visible and o.cell == c))
+			if not free.is_empty():
+				var step := SimAction.goto(free[randi() % free.size()])
+				step.autonomous = true
+				enqueue(step)
+				return
 		if queue.is_empty():
 			_idle += dm
 			if (Game.free_will or wild) and _idle > 12.0 and (not npc or wild):
@@ -527,6 +535,15 @@ func _begin(a: SimAction) -> void:
 	body.set_pose("walk")
 	if a.adef.has("carry"):
 		body.set_prop(str(a.adef.carry))   # porta qualcosa in mano mentre cammina
+
+
+## C'è un altro Sim fermo praticamente nello stesso punto?
+func _crowded() -> bool:
+	for o in Game.sims:
+		if o != self and is_instance_valid(o) and o.visible and not o.dead and o.lot == lot and (o.current == null or o.current.state != "walk"):
+			if Vector2(o.position.x - position.x, o.position.z - position.z).length() < 0.3 and get_instance_id() > o.get_instance_id():
+				return true
+	return false
 
 
 ## Preferisce celle dove non c'è già un altro Sim (se possibile).
@@ -814,6 +831,8 @@ static func scene_scale() -> float:
 
 func _enter_do(a: SimAction) -> void:
 	_release_seat_hold()
+	if a.kind == "use":
+		body.lie_curl = a.pose == "lie" and bool(a.adef.get("curl", false))
 	if a.kind == "use" and a.adef.get("book", false) and not a.has_meta("book_from"):
 		# preso il libro dallo scaffale: ci si siede a leggerlo (se c'è dove)
 		a.set_meta("book_from", a.furniture)
@@ -1368,6 +1387,7 @@ func _end_now() -> void:
 		return
 	current = null
 	body.partner = null
+	body.lie_curl = false
 	body.stair = null
 	_drop_groceries(a)
 	if a.has_meta("book_from") and not a.has_meta("handoff"):
@@ -1572,6 +1592,8 @@ func come_home(car: CarPool = null, idx: int = 0) -> void:
 		_seq.start()
 		queue_changed.emit()
 	speak("home", 8.0)
+	if job.is_empty():
+		return    # tornato senza un lavoro (licenziato nel frattempo): niente stipendio
 	var pay := job_pay()
 	var title := job_title()
 	SimLife.bump(self, "lavoro")
@@ -1925,6 +1947,7 @@ func set_outfit(mode: String) -> void:
 			lk.bottom = "pantaloni"
 			lk.bottom_color = skin
 			lk.no_belt = true
+			lk.barefoot = true
 		"gambe":
 			lk.bottom = "pantaloni"
 			lk.bottom_color = skin

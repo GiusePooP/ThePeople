@@ -121,6 +121,8 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 			_reach(b, p, t)
 		"stairs":
 			_stairs(b, p, t)
+		"bench":
+			_bench(b, p, t)
 		"undress", "undress2":
 			_undress(b, p, t, name == "undress2")
 		"pants":
@@ -621,6 +623,29 @@ static func _stairs(b: SimBody, p: BodyPose, t: float) -> void:
 		arm_ik_rig(b, p, side, rl, Vector3((1.0 if side == 1 else -1.0), -1.0, -0.3))
 
 
+## Panca pesi: sdraiato sulla schiena, piedi piantati a terra ai lati della
+## panca, il bilanciere sopra il petto tenuto con tutte e due le mani.
+static func _bench(b: SimBody, p: BodyPose, t: float) -> void:
+	var hs := b.height_scale()
+	var py := (b.lie_h + 0.16) / hs
+	p.pelvis = Vector3(0.0, py - HIP_Y, 0.0)
+	p.pelvis_rot.x = -PI * 0.5
+	p.head.x = -0.12
+	p.spine.x = 0.0
+	var cyc := fposmod(t, 22.0)
+	# 18 secondi di spinte, poi riprende fiato a braccia tese: il passaggio è morbido
+	var k := (0.5 - 0.5 * cos(cyc * 2.4)) * (1.0 - smoothstep(17.0, 18.0, cyc)) + smoothstep(17.0, 18.0, cyc) * (1.0 - smoothstep(21.0, 22.0, cyc))
+	var arms_up := 1.0 - k            # k = 1: bilanciere giù sul petto
+	var by := py + 0.2 + 0.42 * arms_up
+	for s in 2:
+		var sg := -1.0 if s == 0 else 1.0
+		leg_ik(b, p, s, Vector3(sg * 0.3, SOLE, 0.45), Vector3(sg * 0.5, 1.0, 0.2))
+		_flat_ankle(p, s, 0.0)
+		arm_ik_rig(b, p, s, Vector3(sg * 0.3, by, -0.27), Vector3(sg * 1.0, -1.0, 0.0))
+	p.head.x = -0.12 - 0.08 * k
+	b.bar_hands = true
+
+
 ## Maglia sopra la testa: le mani incrociate prendono l'orlo e salgono (undress),
 ## poi dalla testa tornano giù lungo i fianchi (undress2).
 static func _undress(b: SimBody, p: BodyPose, t: float, down: bool) -> void:
@@ -841,6 +866,21 @@ static func _lie(b: SimBody, p: BodyPose, t: float) -> void:
 	p.knee0 = 0.06 + 0.1 * turn
 	p.ankle0 = 0.5
 	p.ankle1 = 0.5
+	if b.lie_curl:
+		# sul divano: testa appoggiata al bracciolo, gambe piegate per starci dentro
+		p.head.x = -0.55
+		p.spine.x = -0.12
+		p.leg0 = Vector3(-0.95, 0.0, -0.05)
+		p.leg1 = Vector3(-0.85, 0.0, 0.06)
+		p.knee0 = 1.75
+		p.knee1 = 1.6
+		p.ankle0 = 0.2
+		p.ankle1 = 0.2
+		# una mano sulla pancia, l'altra lungo il fianco
+		p.arm0 = Vector3(-0.35, 0.0, -0.12)
+		p.arm1 = Vector3(0.05, 0.0, 0.1)
+		p.elbow0 = -1.75
+		p.elbow1 = -0.25
 
 
 ## Seduto sul letto a gambe distese: la tappa in mezzo tra in piedi e sdraiato.
@@ -857,6 +897,11 @@ static func bed_sit(b: SimBody, t: float) -> BodyPose:
 	p.knee1 = 0.12
 	p.ankle0 = 0.4
 	p.ankle1 = 0.4
+	if b.lie_curl:
+		p.leg0 = Vector3(-PI * 0.5 + 0.75, 0.0, -0.05)
+		p.leg1 = Vector3(-PI * 0.5 + 0.7, 0.0, 0.05)
+		p.knee0 = 1.4
+		p.knee1 = 1.3
 	# mani appoggiate sul materasso, ai lati
 	for s in 2:
 		var sg := -1.0 if s == 0 else 1.0

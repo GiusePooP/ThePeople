@@ -21,6 +21,27 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.10.3: correzioni dal test generale
+
+**Correzioni dal test generale**
+- **Telescopio:** i tre piedi ora si uniscono in alto, sotto il cannocchiale.
+- **Mano giusta:** quando tocca un oggetto (manopola del fornello, tasto dello stereo...) il Sim prima si gira verso l'oggetto e usa la mano dal lato giusto, senza incrociare il braccio davanti al petto.
+- **Doccia:** il Sim si spoglia davanti alla doccia, poi entra. Quando esce si asciuga e si riveste fuori. Nudo è anche scalzo.
+- **WC:** la tavoletta chiusa poggia sulla tazza.
+- **Pisolino sul divano:** il Sim si rannicchia con la testa sul bracciolo e le gambe piegate, senza attraversare il divano.
+- **Panca pesi:** posa rifatta. Il Sim è sdraiato con i piedi a terra ai lati della panca e il bilanciere sopra il petto, sempre tenuto tra le due mani.
+- **Ritratti:** i Sim della famiglia non compaiono più tutti insieme nello stesso ritratto.
+- **Spesa col libero arbitrio:** i Sim ordinano la spesa da soli quando il frigo è quasi vuoto e hanno fame, e portano in frigo le buste lasciate davanti alla porta. Prima morivano di fame.
+- **Sonno col libero arbitrio:** i Sim vanno a dormire nel letto invece di fare pisolini sul divano e crollare la sera.
+- **Pulmino:** se il rientro dal lavoro viene interrotto, il Sim torna alla fermata invece di restare a mezz'aria dentro il pulmino. Lo stesso vale quando si sale e durante la spesa a piedi.
+- **Sim sovrapposti:** due Sim fermi nello stesso punto si spostano.
+- **Interfaccia:**
+  - nella scheda Lavoro "Disoccupato" non compare più due volte;
+  - in Compra le schede degli oggetti stanno in due file intere e i nomi lunghi vanno a capo;
+  - nell'interfaccia diario il biglietto con ora e soldi non galleggia più sopra la casa, e i tasti Vendi/Sposta non finiscono sotto la telecamera.
+- **Convoglio militare:** ora si sente il motore.
+- **Prestazioni:** i muri si disegnano con molte meno chiamate, circa il 40% in meno nella casa base.
+
 ## Novità della versione 0.10.2: transizioni, quarta parte
 
 **Transizioni, quarta parte**

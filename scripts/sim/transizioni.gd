@@ -119,13 +119,14 @@ static func _shower_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 	var y_out := _yaw_of(f, float(a.adef.get("use_yaw", 0.0)))
 	var handle := func(): return f.part_point("porta", Vector3(0.82, -0.05, 0.05))
 	var mid := func(): return f.part_point("porta", Vector3(0.5, -0.05, 0.0))
-	return [
-		_walk(s.position, front, y_in),
+	# si spoglia fuori, davanti alla doccia, poi entra
+	return [_walk(s.position, front, y_in)] + change_clothes(s, str(a.adef.get("undress", "nudo"))) + [
 		{"pose": "reach", "reach": {"side": 1, "at": handle}, "part": [f, "porta", 0.0, 1.0], "dur": 1.0, "blend": 0.35},
 		_walk(front, inside, y_in).merged({"dur": 0.9}, true),
 		{"pose": "stand", "yaw": y_out, "dur": 0.55},
 		{"pose": "reach", "reach": {"side": 1, "at": mid}, "part": [f, "porta", 1.0, 0.0], "dur": 0.95, "blend": 0.3},
-	] + change_clothes(s, str(a.adef.get("undress", "nudo")))
+		{"pose": "stand", "dur": 0.2},
+	]
 
 
 static func _shower_out(s: Sim, f: Furniture) -> Array:
@@ -136,11 +137,11 @@ static func _shower_out(s: Sim, f: Furniture) -> Array:
 	var mid := func(): return f.part_point("porta", Vector3(0.5, -0.05, 0.0))
 	var back := _cell_center(s)
 	return [
-		{"pose": "dry", "dur": 0.9, "blend": 0.3}] + change_clothes(s, s.base_outfit) + [
 		{"pose": "reach", "reach": {"side": 1, "at": mid}, "part": [f, "porta", 0.0, 1.0], "dur": 1.0, "blend": 0.35},
 		_walk(s.position, front, y_out).merged({"dur": 0.9}, true),
 		{"pose": "stand", "yaw": y_in, "dur": 0.55},
 		{"pose": "reach", "reach": {"side": 1, "at": handle}, "part": [f, "porta", 1.0, 0.0], "dur": 0.95, "blend": 0.3},
+		{"pose": "dry", "dur": 0.9, "blend": 0.3}] + change_clothes(s, s.base_outfit) + [
 		_walk(front, back, _yaw_to(front, back) if front.distance_to(back) > 0.05 else y_in),
 	]
 
@@ -540,7 +541,8 @@ static func _nap_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 		_walk(s.position, front, yaw + PI),
 		{"pose": "stand", "yaw": yaw, "dur": 0.5},
 		{"pose": "sit", "seat": 0.5, "pos": sit_pos, "dur": 0.85, "blend": 0.85},
-		{"pose": "bed_sit", "lie": lie_h, "pos": placement(f, a, -1), "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 1.1, "blend": 1.1},
+		{"pose": "bed_sit", "lie": lie_h, "pos": placement(f, a, -1), "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 1.1, "blend": 1.1,
+			"call": func(): s.body.lie_curl = bool(a.adef.get("curl", false))},
 		{"pose": "lie", "lie": lie_h, "dur": 1.0, "blend": 1.0},
 	]
 
@@ -551,7 +553,7 @@ static func _nap_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 	var cell := _cell_center(s)
 	return [
 		{"pose": "bed_sit", "lie": g.lie_h, "dur": 1.0, "blend": 1.0},
-		{"pose": "sit", "seat": 0.5, "pos": g.sit, "yaw": g.yaw, "dur": 1.1, "blend": 1.1},
+		{"pose": "sit", "seat": 0.5, "pos": g.sit, "yaw": g.yaw, "dur": 1.1, "blend": 1.1, "call": func(): s.body.lie_curl = false},
 		{"pose": "stand", "pos": g.front, "dur": 0.85, "blend": 0.85},
 		_walk(g.front, cell, _yaw_to(g.front, cell) if g.front.distance_to(cell) > 0.05 else g.yaw),
 	]
@@ -611,11 +613,13 @@ static func _misc_in(s: Sim, f: Furniture, a: SimAction, seat: int) -> Array:
 	if d.has("bench"):
 		return _bench_in(s, f, a)
 	var at := func(): return f.global_transform * (d.at as Vector3)
-	var st: Array = [{"pose": "reach", "reach": {"side": 0 if d.has("prop") and not d.prop in SimBody.RIGHT_PROPS else 1, "at": at}, "dur": 0.75, "blend": 0.3}]
+	var c := f.center()
+	var face := _yaw_to(s.position, Vector3(c.x, s.position.y, c.y))
+	var st: Array = [{"pose": "stand", "yaw": face, "dur": 0.3}, {"pose": "reach", "reach": {"side": (0 if not d.prop in SimBody.RIGHT_PROPS else 1) if d.has("prop") else -1, "at": at}, "dur": 0.75, "blend": 0.3}]
 	if d.get("power", false):
 		st.append({"dur": 0.2, "call": func(): f.set_active(true)})
 	if d.has("prop"):
-		st[0]["prop_end"] = d.prop
+		st[1]["prop_end"] = d.prop
 		a.set_meta("scene_prop", d.prop)
 	st.append({"pose": "stand", "dur": 0.3, "blend": 0.3})
 	return st
@@ -634,7 +638,7 @@ static func _misc_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 	var at := func(): return f.global_transform * (d.at as Vector3)
 	var st: Array = []
 	if d.get("power", false):
-		st.append({"pose": "reach", "reach": {"side": 1, "at": at}, "dur": 0.7, "blend": 0.3})
+		st.append({"pose": "reach", "reach": {"side": -1, "at": at, "free_hand": true}, "dur": 0.7, "blend": 0.3})
 		st.append({"dur": 0.2, "call": func():
 			if f.occupants().filter(func(o): return o != s).is_empty():
 				f.set_active(false)})

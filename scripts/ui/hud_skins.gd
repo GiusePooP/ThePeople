@@ -582,7 +582,7 @@ static func build_diario(h) -> Control:
 	pages(h, pv, need_bars(h, 2, 70, 84, 8, 15, ink, 6), 340, 108)
 	place(live, free_will(h, 13), Vector2(40, 116))
 	h._live_box = live
-	_mode_boxes(h, paper, Vector2(40, 12), Vector2(610, 150))
+	_mode_boxes(h, paper, Vector2(36, 12), Vector2(590, 150))
 	# il biglietto con l'ora, il giorno e i soldi
 	var ticket := HudArt.Paper.new("ticket", Color("#e9e2cc"))
 	place(root, ticket, Vector2(680, 154), Vector2(250, 122))
@@ -670,11 +670,14 @@ static func on_mode(h, skin: String, m: String) -> void:
 			h._dock.size.x = w + 80
 		"diario":
 			var paper: Control = h._art["paper"]
-			paper.size = Vector2(672, 176) if wide else Vector2(392, 146)
+			paper.size = Vector2(652, 176) if wide else Vector2(392, 146)
 			paper.position = Vector2(268, 96) if wide else Vector2(268, 136)
 			paper.queue_redraw()
+			# in Compra e Costruisci il biglietto si fa piccolo sopra i bottoni della
+			# telecamera, invece di restare a mezz'aria sopra la casa
 			var t: Control = h._art["ticket"]
-			t.position = Vector2(680, -40) if wide else Vector2(680, 154)
+			t.scale = Vector2.ONE * (0.7 if wide else 1.0)
+			t.position = Vector2(928, 50) if wide else Vector2(680, 154)
 
 
 # --- la coda delle azioni ---------------------------------------------------------

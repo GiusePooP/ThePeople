@@ -414,8 +414,7 @@ func _refresh_job_page(sim: Sim) -> void:
 	for c in _jobp_box.get_children():
 		c.queue_free()
 	if sim.job.is_empty():
-		_jobp_box.add_child(_small("Disoccupato. Cerca lavoro col computer o sul giornale.", _dim()))
-		return
+		return    # lo dice già la riga di stato sopra
 	var car: Dictionary = Catalog.JOBS[sim.job.career]
 	_jobp_box.add_child(_small("Carriera: %s" % car.career, _gold()))
 	var levels: Array = car.levels
@@ -1051,7 +1050,7 @@ func _refresh_live() -> void:
 	elif sim.at_work:
 		_job.text = Lang.t("%s è al lavoro come %s. Torna alle 17:00." % [sim.sim_name, sim.job_title()])
 	elif sim.job.is_empty():
-		_job.text = Lang.t("Disoccupato. Usa il computer (si compra in modalità Compra) per cercare lavoro.")
+		_job.text = Lang.t("Disoccupato. Cerca lavoro col computer (si compra in modalità Compra) o sul giornale.")
 	else:
 		_job.text = Lang.t("%s · %s al giorno · 9-17, lun-ven\nGiornate buone %d/4 per la promozione · Note negative %d/3" % [
 			sim.job_title(), Game.format_money(sim.job_pay()), sim.job.good, sim.job.bad])
@@ -1183,12 +1182,16 @@ func _show_category(c: String) -> void:
 		# già nello stato giusto: niente lampo di oggetti "comprabili" al cambio categoria
 		b.disabled = d.get("unbuyable", false) or Game.money < int(d.price)
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(96, 80)
+		# due file intere nel pannello: icona e scritte un po' più compatte
+		var rows_h := clampf((_content_size.y - 8.0) * 0.5, 62.0, 80.0)
+		b.custom_minimum_size = Vector2(96, rows_h)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # i nomi lunghi vanno a capo, la griglia non si allarga
+		b.clip_text = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.expand_icon = true
-		b.add_theme_font_size_override("font_size", 13)
-		b.add_theme_constant_override("icon_max_width", 52)
+		b.add_theme_font_size_override("font_size", 12 if rows_h < 74.0 else 13)
+		b.add_theme_constant_override("icon_max_width", int(rows_h - 30.0))
 		if _icons.has(id):
 			b.icon = _icons[id]
 		_items.add_child(b)

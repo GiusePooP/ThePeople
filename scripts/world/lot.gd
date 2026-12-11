@@ -1246,6 +1246,43 @@ func _build_wall(e: Vector3i, w: Dictionary) -> void:
 	cs.position.y = h * 0.5
 	body.add_child(cs)
 	seg.add_child(body)
+	_merge_static(seg)
+	for ch in seg.get_children():
+		if ch is Node3D and not ch is MeshInstance3D and not ch is StaticBody3D and not (ch as Node3D).has_meta("hinge"):
+			_merge_static(ch)
+
+
+## Unisce i pezzi fermi di un muro (stesso materiale, stessi strati, stessa ombra)
+## in un'unica mesh: un muro con la finestra passa da una dozzina di disegni a tre.
+## Le ante delle porte stanno sotto i loro cardini e restano separate (si muovono).
+static func _merge_static(n: Node) -> void:
+	var groups := {}
+	for ch in n.get_children():
+		if not ch is MeshInstance3D or ch.mesh == null:
+			continue
+		var mi := ch as MeshInstance3D
+		var k := "%d|%d|%d" % [mi.material_override.get_instance_id() if mi.material_override else 0, mi.layers, mi.cast_shadow]
+		if not groups.has(k):
+			groups[k] = []
+		groups[k].append(mi)
+	for k in groups:
+		var list: Array = groups[k]
+		if list.size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mi in list:
+			st.append_from(mi.mesh, 0, mi.transform)
+		var merged := MeshInstance3D.new()
+		merged.mesh = st.commit()
+		var first: MeshInstance3D = list[0]
+		merged.material_override = first.material_override
+		merged.layers = first.layers
+		merged.cast_shadow = first.cast_shadow
+		n.add_child(merged)
+		for mi in list:
+			n.remove_child(mi)
+			mi.queue_free()
 
 
 ## Lunghezza di un pezzo di muro: si ferma prima dei vertici, dove c'è il pilastrino
@@ -1421,6 +1458,7 @@ func _build_posts() -> void:
 			for c in post.get_children():
 				if c is MeshInstance3D and c.layers != MirrorView.REFLECTION_LAYER:
 					c.layers = MirrorView.CUT_LAYER
+		_merge_static(post)
 
 
 ## Colore del quadrante (sx, sz) di un vertice: il lato del muro che ci affaccia.
