@@ -8,7 +8,7 @@ extends Node3D
 ## (quando si siede, si sdraia o si gira di colpo).
 
 const HIP_Y := SimPoses.HIP_Y
-const ONE_SHOT := ["proud", "wave", "highfive", "slap"]
+const ONE_SHOT := ["proud", "wave", "highfive", "slap", "handshake"]
 const RIGHT_PROPS := ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere", "telecomando", "pennello", "martello", "mangime"]
 const BALL := ["root_rot", "pelvis_rot", "spine", "head", "arm0", "arm1", "wrist0", "wrist1", "leg0", "leg1"]
 
@@ -22,6 +22,11 @@ var smooth_follow := true           # il corpo insegue il Sim con morbidezza
 ## Posa "reach": la mano va verso un punto del mondo. side 0/1, 2 = entrambe;
 ## base = la posa di partenza ("stand", "sit", "bed_sit").
 var reach := {"side": 1, "at": Vector3.ZERO, "base": "stand"}
+## L'altro Sim nelle pose a coppia (abbraccio, stretta di mano...).
+var partner: SimBody = null
+## Le scale su cui sta salendo o scendendo (posa "stairs").
+var stair: Node3D = null
+var stair_up: bool = true
 var rseed: float = 0.0
 var shoulder_w: float = 0.2
 var hip_w: float = 0.095
@@ -302,6 +307,13 @@ func rig_local(world: Vector3) -> Vector3:
 	if _rig == null or not _rig.is_inside_tree():
 		return Vector3(0, 1.0, 0.4)
 	return _rig.global_transform.affine_inverse() * world
+
+
+## Un punto del manichino nel mondo (l'inverso di rig_local).
+func rig_world(local: Vector3) -> Vector3:
+	if _rig == null or not _rig.is_inside_tree():
+		return global_position + local
+	return _rig.global_transform * local
 
 
 ## Il lato della mano che tiene l'oggetto (-1 se non tiene niente).

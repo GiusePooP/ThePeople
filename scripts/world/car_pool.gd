@@ -17,6 +17,11 @@ var _wheels: Array[MeshInstance3D] = []
 
 var _engine: AudioStreamPlayer3D
 var _honked := 0.0
+var _door: Node3D
+var _door_t := 0.0
+var _door_want := 0.0
+var _boarding: Array = []
+var _unload_until := 0.0
 var _honk2 := false
 
 
@@ -60,6 +65,7 @@ func evening() -> void:
 
 
 func tick(dm: float) -> void:
+	_door_tick(dm)
 	match state:
 		"arriving", "returning":
 			position.x = move_toward(position.x, _target_x, SPEED * dm)
@@ -72,23 +78,38 @@ func tick(dm: float) -> void:
 					state = "waiting"
 					Game.notify("La macchina per il lavoro è qui fuori.")
 				else:
+					open_door(true)
+					var i := 0
 					for s in _passengers:
-						s.come_home()
+						s.come_home(self, i)
+						i += 1
+					_unload_until = Game.minutes + 8.0 + 2.0 * i
 					_passengers.clear()
-					state = "leaving"
+					state = "dropping"
 		"waiting":
 			if not _honk2 and Game.minutes - _honked > 15.0 and Game.sims.any(func(s): return s.is_busy_with_work()):
 				_honk2 = true
 				honk()
 			for s in Game.sims:
 				if s.is_waiting_for_car():
-					s.board_car()
-			var pending: Array = Game.sims.filter(func(s): return s.is_busy_with_work())
-			if pending.is_empty() or Game.minutes >= _wait_until:
+					if _boarding.is_empty():
+						open_door(true)
+					s.board_car_scene(self, _boarding.size())
+			_boarding = _boarding.filter(func(s): return is_instance_valid(s) and s.visible and s.current != null and s.current.kind == "work")
+			var pending: Array = Game.sims.filter(func(s): return s.is_busy_with_work() and not _boarding.has(s))
+			if _boarding.is_empty() and (pending.is_empty() or Game.minutes >= _wait_until):
 				for s in pending:
 					s.interrupt()
 					s.register_missed_work()
-				state = "leaving"
+				open_door(false)
+				state = "closing"
+		"closing", "dropping":
+			if state == "dropping" and Game.minutes < _unload_until:
+				pass
+			else:
+				open_door(false)
+				if _door_t <= 0.0:
+					state = "leaving"
 		"leaving":
 			position.x = move_toward(position.x, END_X, SPEED * dm)
 			_spin(dm)
@@ -100,10 +121,48 @@ func tick(dm: float) -> void:
 
 func reset() -> void:
 	state = "idle"
+	_boarding.clear()
+	_door_want = 0.0
+	_door_t = 0.0
 	visible = false
 	if _engine:
 		_engine.stop()
 	_passengers.clear()
+
+
+## Portellone: si apre per salire e scendere.
+func open_door(on: bool) -> void:
+	_door_want = 1.0 if on else 0.0
+
+
+func _door_tick(dm: float) -> void:
+	_door_t = move_toward(_door_t, _door_want, dm * Sim.scene_scale() * 1.6)
+	if _door:
+		var out := smoothstep(0.0, 0.25, _door_t)
+		var slide := smoothstep(0.2, 1.0, _door_t)
+		_door.position.z = 1.85 * 0.5 + out * 0.07
+		_door.position.x = -0.35 + 0.55 - slide * 0.95
+
+
+## Dove si sta per salire (fuori dal portellone) e dove si finisce (dentro), nel mondo.
+func door_out() -> Vector3:
+	return global_transform * Vector3(0.2, 0.0, 0.925 + 0.45)
+
+
+func door_in() -> Vector3:
+	return global_transform * Vector3(0.2, 0.36, 0.2)
+
+
+func door_sill() -> Vector3:
+	return global_transform * Vector3(0.2, 0.34, 0.85)
+
+
+## Un Sim ha cominciato a salire / ha finito.
+func boarding(s, on: bool) -> void:
+	if on and not _boarding.has(s):
+		_boarding.append(s)
+	elif not on:
+		_boarding.erase(s)
 
 
 func _workers() -> Array:
@@ -122,6 +181,7 @@ var _body: Node3D
 func _build() -> void:
 	_body = Veicoli.build("pulmino", Color("#f2c230"), false)
 	add_child(_body)
+	_door = _body.get_meta("door")
 	_engine = Veicoli.engine(_body, 0.9, 0.0)
 	_engine.stop()
 

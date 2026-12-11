@@ -110,6 +110,9 @@ func _run() -> void:
 	Game.minutes = Game.day() * 1440.0 + 16.0 * 60.0 + 59.0
 	sim_minutes(30.0)
 	check(not gino.at_work, "Gino è tornato alle 17")
+	sim_minutes(10.0)
+	check(gino.visible and absf(gino.position.y) < 0.01 and gino.current == null, "sceso dal pulmino, coi piedi per terra (y %.2f)" % gino.position.y)
+	check(main.car.state in ["leaving", "idle"], "il pulmino riparte dopo che è sceso (%s)" % main.car.state)
 	check(Game.money > before, "stipendio incassato (%s)" % Game.format_money(Game.money - before))
 
 	print("== Costruisci")
@@ -1018,6 +1021,24 @@ func _run() -> void:
 		climber84.enqueue(go184)
 		sim_minutes(40.0)
 		check(climber84.lot == up184 and climber84.get_parent() == up184, "il Sim sale le scale e arriva al primo piano")
+		# i piedi sui gradini: a metà rampa le caviglie stanno all'altezza dei gradini
+		var down84 := SimAction.stairs(stf, -1)
+		climber84.enqueue(down84)
+		var foot_ok := true
+		var mids := 0
+		for i in 2000:
+			sim_minutes(0.05)
+			climber84.body.animate(0.05)
+			if climber84.current == down84 and climber84.body.pose == "stairs":
+				var lz := (stf.global_transform.affine_inverse() * climber84.global_position).z
+				if lz > -1.2 and lz < 1.2:
+					mids += 1
+					var root_h := SimPoses.stair_root_h(lz)
+					if absf(climber84.position.y - root_h) > 0.03:
+						foot_ok = false
+			if climber84.current == null and climber84.queue.is_empty():
+				break
+		check(foot_ok and mids > 3 and climber84.lot == gl84 and climber84.body.stair == null, "scendendo segue i gradini (%d controlli) e arriva giù" % mids)
 		var go084 := SimAction.goto(Lot.STOP_CELL)
 		go084.dest_lot = gl84
 		climber84.enqueue(go084)
@@ -1298,6 +1319,61 @@ func _test_transitions() -> void:
 				break
 		s.cancel(0)
 		check(sh.part_open("porta") == 0.0 and s.current == null, "scenette: annullata a metà, la porta della doccia torna chiusa")
+	# abbraccio e stretta di mano: si avvicina e le mani vanno sull'altro
+	var hg: Sim = Game.sims[1]
+	s.interrupt()
+	hg.interrupt()
+	hg.teleport(s.cell + Vector2i(2, 0))
+	var done_pairs: Array = []
+	for sid in ["abbraccia", "stringi_mano", "abbraccia", "stringi_mano"]:
+		if sid in done_pairs:
+			continue   # un rifiuto (a caso) non conta: si riprova una volta
+		s.enqueue(SimAction.social(hg, Socialita.action(sid)))
+		var paired := false
+		var gap := 9.0
+		var refused := false
+		var trace := ""
+		for i in 1200:
+			sim_minutes(0.05)
+			var tk := "%s/%s" % [s.current.kind if s.current else "-", s.current.state if s.current else "-"]
+			if not trace.ends_with(tk):
+				trace += " " + tk
+			if s.current and s.current.state == "do" and s.current.adef.get("rejected", false):
+				refused = true
+			if s.current and s.current.state == "do" and s.body.partner == hg.body:
+				paired = true
+				gap = Vector2(s.position.x - hg.position.x, s.position.z - hg.position.z).length()
+				break
+		for i in 600:
+			sim_minutes(0.05)
+			if s.current == null and s.queue.is_empty():
+				break
+		if refused and not paired:
+			continue
+		done_pairs.append(sid)
+		check(paired and gap < 0.8 and s.body.partner == null and hg.body.partner == null, "%s: si avvicinano (%.2f m), mani sull'altro, poi si staccano%s" % [sid, gap, "" if paired else " [%s]" % trace])
+	# vestiti: alla doccia si spoglia dentro e si riveste prima di uscire
+	var dz: Furniture = null
+	for f in main.lot.furniture:
+		if f.def_id == "doccia":
+			dz = f
+	if dz:
+		s.interrupt()
+		var saw_undress := false
+		s.enqueue(SimAction.use(dz, dz.def.actions.filter(func(x): return x.id == "doccia")[0]))
+		for i in 900:
+			sim_minutes(0.05)
+			if s.body.pose == "undress":
+				saw_undress = true
+			if s.current and s.current.state == "do":
+				break
+		var naked: bool = s.outfit == "nudo"
+		s.cancel(0)
+		for i in 900:
+			sim_minutes(0.05)
+			if s.current == null and s.queue.is_empty():
+				break
+		check(saw_undress and naked and s.outfit == s.base_outfit, "doccia: si sfila i vestiti, poi si riveste")
 	# porte di casa: chiuse, si aprono quando passa qualcuno
 	if not main.lot._doors.is_empty():
 		var d: Dictionary = main.lot._doors[0]

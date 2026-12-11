@@ -125,8 +125,7 @@ static func _shower_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 		_walk(front, inside, y_in).merged({"dur": 0.9}, true),
 		{"pose": "stand", "yaw": y_out, "dur": 0.55},
 		{"pose": "reach", "reach": {"side": 1, "at": mid}, "part": [f, "porta", 1.0, 0.0], "dur": 0.95, "blend": 0.3},
-		{"pose": "stand", "dur": 0.25},
-	]
+	] + change_clothes(s, str(a.adef.get("undress", "nudo")))
 
 
 static func _shower_out(s: Sim, f: Furniture) -> Array:
@@ -137,8 +136,8 @@ static func _shower_out(s: Sim, f: Furniture) -> Array:
 	var mid := func(): return f.part_point("porta", Vector3(0.5, -0.05, 0.0))
 	var back := _cell_center(s)
 	return [
-		{"pose": "reach", "reach": {"side": 1, "at": mid}, "part": [f, "porta", 0.0, 1.0], "dur": 1.0, "blend": 0.35,
-			"call": func(): s.set_outfit(s.base_outfit)},
+		{"pose": "dry", "dur": 0.9, "blend": 0.3}] + change_clothes(s, s.base_outfit) + [
+		{"pose": "reach", "reach": {"side": 1, "at": mid}, "part": [f, "porta", 0.0, 1.0], "dur": 1.0, "blend": 0.35},
 		_walk(s.position, front, y_out).merged({"dur": 0.9}, true),
 		{"pose": "stand", "yaw": y_in, "dur": 0.55},
 		{"pose": "reach", "reach": {"side": 1, "at": handle}, "part": [f, "porta", 1.0, 0.0], "dur": 0.95, "blend": 0.3},
@@ -402,6 +401,7 @@ static func _wc_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 		_walk(s.position, front, y_in),
 		{"pose": "reach", "reach": {"side": 1, "at": lid}, "part": [f, "coperchio", 1.0, 0.0], "dur": 0.8, "blend": 0.3},
 		{"pose": "stand", "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 0.5},
+		{"pose": "pants", "dur": 0.7, "blend": 0.3, "call_end": func(): s.set_outfit(str(a.adef.get("undress", "gambe")))},
 		{"pose": "sit", "seat": float(a.adef.get("seat", 0.44)), "pos": pos, "dur": 0.8, "blend": 0.8},
 	]
 
@@ -414,7 +414,8 @@ static func _wc_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 	var cell := _cell_center(s)
 	a.set_meta("exited", true)
 	return [
-		{"pose": "stand", "pos": front, "dur": 0.8, "blend": 0.8, "call": func(): s.set_outfit(s.base_outfit)},
+		{"pose": "pants", "pos": front, "dur": 0.9, "blend": 0.8, "call": func(): s.set_outfit(s.base_outfit)},
+		{"pose": "stand", "dur": 0.3, "blend": 0.3},
 		{"pose": "stand", "yaw": y_in, "dur": 0.5},
 		{"pose": "reach", "reach": {"side": 1, "at": btn}, "dur": 0.6, "blend": 0.3},
 		{"pose": "reach", "reach": {"side": 1, "at": lid}, "part": [f, "coperchio", 0.0, 1.0], "dur": 0.8, "blend": 0.3},
@@ -455,7 +456,7 @@ static func _tub_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 	var lift := 0.62
 	return [
 		_walk(s.position, g.out, g.y_in),
-		{"dur": 0.3, "call": func(): s.set_outfit(str(a.adef.get("undress", "nudo")))},
+	] + change_clothes(s, str(a.adef.get("undress", "nudo"))) + [
 		{"foot": {"side": lead, "from": g.foot_out, "to": g.foot_in, "lift": lift}, "pos": g.rim, "dur": 1.0},
 		{"foot": {"side": 1 - lead, "from": g.foot_out, "to": g.foot_in, "lift": lift}, "pos": g.inside, "dur": 1.0},
 		{"pose": "stand", "dur": 0.35, "blend": 0.3},
@@ -472,7 +473,7 @@ static func _tub_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 		{"pose": "stand", "pos": g.inside, "yaw": g.y_out, "dur": 1.1, "blend": 1.1},
 		{"foot": {"side": lead, "from": g.foot_in, "to": g.foot_out, "lift": 0.35}, "pos": g.rim, "dur": 1.0},
 		{"foot": {"side": 1 - lead, "from": g.foot_in, "to": g.foot_out, "lift": 0.35}, "pos": g.out, "dur": 1.0},
-		{"pose": "dry", "dur": 1.0, "blend": 0.3, "call_end": func(): s.set_outfit(s.base_outfit)},
+		{"pose": "dry", "dur": 1.0, "blend": 0.3}] + change_clothes(s, s.base_outfit) + [
 		_walk(g.out, cell, _yaw_to(g.out, cell) if g.out.distance_to(cell) > 0.05 else g.y_out),
 	]
 
@@ -511,6 +512,20 @@ static func _shelf(s: Sim, f: Furniture, prop: String, take: bool) -> Array:
 	st["prop_end"] = prop if take else ""
 	return [st, {"pose": "stand", "dur": 0.3, "blend": 0.3}]
 
+
+
+# --- vestirsi e svestirsi -----------------------------------------------------------
+
+## Si sfila (o s'infila) la maglia dalla testa: i vestiti cambiano quando le
+## braccia sono in alto, poi tornano giù.
+static func change_clothes(s: Sim, mode: String) -> Array:
+	if s.outfit == mode:
+		return []
+	return [
+		{"pose": "undress", "dur": 0.8, "blend": 0.3, "call_end": func(): s.set_outfit(mode)},
+		{"pose": "undress2", "dur": 0.65, "blend": 0.05},
+		{"pose": "stand", "dur": 0.25, "blend": 0.25},
+	]
 
 
 # --- divano: pisolino sdraiati ---------------------------------------------------

@@ -119,6 +119,12 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 			_assign(p, bed_sit(b, t))
 		"reach":
 			_reach(b, p, t)
+		"stairs":
+			_stairs(b, p, t)
+		"undress", "undress2":
+			_undress(b, p, t, name == "undress2")
+		"pants":
+			_pants(b, p, t)
 		"remote":
 			_remote(b, p, t)
 		"step":
@@ -143,7 +149,78 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 			_gesture(b, p, "stiracchia", clampf(t * 1.6, 0.0, 2.8))
 		_:
 			_legacy(b, p, name, t)
+	if name in PAIR_POSES and b.partner != null and is_instance_valid(b.partner):
+		_pair(b, p, name, t)
 	return p
+
+
+## Pose a coppia: le mani vanno davvero sull'altro Sim (schiena, mano, guancia,
+## spalla), seguendolo anche se è più basso o più alto.
+const PAIR_POSES := ["hug", "highfive", "handshake", "slap", "console", "tickle"]
+
+
+static func _pair(b: SimBody, p: BodyPose, name: String, t: float) -> void:
+	var o: SimBody = b.partner
+	var my := b.rig_world(Vector3(0, HIP_Y + SPINE_Y, 0))
+	var his := o.rig_world(Vector3(0, HIP_Y + SPINE_Y, 0))
+	if Vector2(my.x - his.x, my.z - his.z).length() > 1.1:
+		return
+	var hs := minf(b.height_scale(), o.height_scale())
+	var mid := (my + his) * 0.5
+	# guarda l'altro in faccia
+	var face := b.rig_local(o.rig_world(Vector3(0, HIP_Y + SPINE_Y + HEAD_Y + 0.1, 0)))
+	var loc := chest_point(p, face)
+	p.head.y = clampf(atan2(loc.x, maxf(loc.z, 0.05)), -0.8, 0.8)
+	p.head.x = clampf(-atan2(loc.y - HEAD_Y - 0.1, maxf(loc.z, 0.1)), -0.5, 0.5)
+	match name:
+		"hug":
+			var k := smoothstep(0.0, 0.7, t)
+			p.spine.x = 0.12 * k
+			p.head.y = 0.45 * k
+			p.head.x = 0.05
+			p.pelvis_rot.y = sin(t * 1.5) * 0.06 * k
+			# una mano sopra la spalla, l'altra in vita, tutte e due sulla schiena
+			var hi := b.rig_local(o.rig_world(Vector3(0.09, 1.3, -0.13)))
+			var lo := b.rig_local(o.rig_world(Vector3(-0.09, 1.08, -0.13)))
+			for s in 2:
+				var sg := -1.0 if s == 0 else 1.0
+				var tg: Vector3 = hi if (hi.x < 0.0) == (s == 0) else lo
+				var rest := Vector3(sg * 0.25, 1.05, 0.15)
+				arm_ik_rig(b, p, s, rest.lerp(tg, k), Vector3(sg * 1.0, -0.3, 0.2))
+		"highfive":
+			var m := mid + Vector3(0, 1.85 * hs - mid.y, 0)
+			var tg := b.rig_local(m)
+			var k := smoothstep(0.0, 0.5, t) - 0.25 * smoothstep(0.5, 0.6, t) * (1.0 - smoothstep(0.6, 0.9, t))
+			var up := Vector3(0.28, 1.7, 0.12)
+			arm_ik_rig(b, p, 1, up.lerp(tg + Vector3(0, 0, -0.04), clampf(k, 0.0, 1.0)), Vector3(1.0, -0.4, -0.2))
+			orient_hand(b, p, 1, Vector3(0, 0.3, 1).normalized(), Vector3(0, 1, 0))
+		"handshake":
+			var pump := sin(t * 11.0) * 0.035 * (1.0 - smoothstep(1.6, 2.2, t))
+			var m := mid + Vector3(0, 1.0 * hs - mid.y + pump, 0)
+			var k := smoothstep(0.0, 0.45, t)
+			var tg := b.rig_local(m)
+			arm_ik_rig(b, p, 1, Vector3(0.22, 0.9, 0.2).lerp(tg, k), Vector3(1.0, -1.0, -0.2))
+			orient_hand(b, p, 1, Vector3(-0.3, 0, 1).normalized(), Vector3(-1, 0, 0))
+		"slap":
+			var cheek := b.rig_local(o.rig_world(Vector3(-0.1, HIP_Y + SPINE_Y + HEAD_Y + 0.08, 0.04)))
+			var wind := Vector3(0.55, 1.55, 0.05)
+			var k := smoothstep(0.15, 0.32, t) * (1.0 - smoothstep(0.9, 1.4, t))
+			arm_ik_rig(b, p, 1, wind.lerp(cheek, k), Vector3(1.0, 0.2, -0.4))
+			p.spine.y = 0.2 - 0.45 * k
+		"console":
+			var sh := b.rig_local(o.rig_world(Vector3(0.18, 1.4, 0.0)))
+			var sh2 := b.rig_local(o.rig_world(Vector3(-0.18, 1.4, 0.0)))
+			var tg := sh if sh.x < sh2.x else sh2
+			var k := smoothstep(0.0, 0.6, t)
+			arm_ik_rig(b, p, 0, Vector3(-0.25, 1.0, 0.1).lerp(tg + Vector3(0, 0.03, 0), k), Vector3(-1.0, -0.6, 0.0))
+			p.head.z = 0.18
+		"tickle":
+			var j := sin(t * 14.0) * 0.04
+			for s in 2:
+				var sg := -1.0 if s == 0 else 1.0
+				var tg := b.rig_local(o.rig_world(Vector3(-sg * 0.17, 1.12 + j * sg, 0.0)))
+				arm_ik_rig(b, p, s, tg, Vector3(sg * 1.0, -0.6, -0.2))
+			p.spine.x = 0.15
 
 
 # --- in piedi ---------------------------------------------------------------------
@@ -479,6 +556,108 @@ static func _reach(b: SimBody, p: BodyPose, t: float) -> void:
 		orient_hand(b, p, s, dir, Vector3(-sg * 0.6, 0.2, 0.0) if absf(dir.y) < 0.8 else Vector3(0, 0, 1))
 
 
+## Sulle scale: ogni piede si appoggia su un gradino vero, a gradini alterni
+## (sinistro sui pari, destro sui dispari). Tutto dipende da dove si trova il
+## Sim lungo la rampa, quindi salire e scendere usano lo stesso conto.
+const STAIR_RISE := 0.25
+const STAIR_RUN := 0.25
+const STAIR_N := 12
+const STAIR_FRONT := 1.5
+
+
+## Altezza del Sim (piedi "medi") in un punto della rampa, coordinate delle scale.
+static func stair_root_h(lz: float) -> float:
+	var u := (STAIR_FRONT - lz) / STAIR_RUN
+	return clampf(STAIR_RISE * (u + 0.5) - 0.125 * (1.0 - smoothstep(11.0, 12.4, u)), 0.0, STAIR_RISE * STAIR_N)
+
+
+static func _tread(k: int) -> Vector2:
+	# z del centro del gradino k e altezza del suo piano (-1 = pavimento sotto, 12 = piano sopra)
+	var z := STAIR_FRONT - STAIR_RUN * (float(k) + 0.5)
+	return Vector2(z, clampf(STAIR_RISE * float(k + 1), 0.0, STAIR_RISE * STAIR_N))
+
+
+static func _stairs(b: SimBody, p: BodyPose, t: float) -> void:
+	_stand_base(b, p, t, false)
+	var f: Node3D = b.stair
+	if f == null or not is_instance_valid(f):
+		return
+	var fx: Transform3D = f.global_transform
+	var lz := (fx.affine_inverse() * b.global_position).z
+	var u := (STAIR_FRONT - lz) / STAIR_RUN
+	var right: Vector3 = b.rig_world(Vector3(1, 0, 0)) - b.rig_world(Vector3.ZERO)
+	right = right.normalized() * 0.1
+	var going_up := b.stair_up
+	p.pelvis.y = -0.07
+	p.spine.x = 0.16 if going_up else 0.04
+	p.head.x = 0.15 if going_up else 0.3
+	for s in 2:
+		var sg := -1.0 if s == 0 else 1.0
+		# il gradino su cui è appoggiato questo piede e, se è in volo, quello dopo
+		var k := s
+		while float(k) + 1.5 < u:
+			k += 2
+		var swing := clampf(u - (float(k) - 1.5), 0.0, 1.0)   # 0 = appena staccato da k-2, 1 = posato su k
+		var a := _tread(k - 2)
+		var c := _tread(k)
+		var e := smoothstep(0.0, 1.0, swing)
+		var z := lerpf(a.x, c.x, e)
+		var h := lerpf(a.y, c.y, smoothstep(0.0, 0.6, swing))
+		h += sin(swing * PI) * 0.09
+		var w := fx * Vector3(0.0, h, z) + right * sg
+		var ank := b.rig_local(w) + Vector3(0, SOLE, 0)
+		leg_ik(b, p, s, ank, Vector3(sg * 0.08, 0.0, 1.0))
+		_flat_ankle(p, s, 0.0)
+		# braccia in controfase
+		var fw := sin((u + float(s)) * PI * 0.5) * 0.28
+		p.set_arm(s, Vector3(-fw if s == 0 else fw, 0.0, sg * 0.09))
+		p.set_elbow(s, -0.3)
+	# una mano sul corrimano, che è a destra delle scale (x +0.43, 0,9 sopra i gradini)
+	var hz := lz - (0.25 if going_up else -0.25)
+	var rail := fx * Vector3(0.43, stair_root_h(hz) + 0.92, hz)
+	var rl := b.rig_local(rail)
+	var side := 1 if rl.x > 0.0 else 0
+	if absf(rl.x) < 0.75:
+		arm_ik_rig(b, p, side, rl, Vector3((1.0 if side == 1 else -1.0), -1.0, -0.3))
+
+
+## Maglia sopra la testa: le mani incrociate prendono l'orlo e salgono (undress),
+## poi dalla testa tornano giù lungo i fianchi (undress2).
+static func _undress(b: SimBody, p: BodyPose, t: float, down: bool) -> void:
+	_stand_base(b, p, t, false)
+	var hem := [Vector3(0.12, 1.0, 0.16), Vector3(-0.12, 1.0, 0.16)]   # mani incrociate sull'orlo
+	var top := [Vector3(-0.06, 1.95, 0.05), Vector3(0.06, 1.95, 0.05)]
+	var hip := [Vector3(-0.2, 0.98, 0.06), Vector3(0.2, 0.98, 0.06)]
+	var k: float
+	for s in 2:
+		var sg := -1.0 if s == 0 else 1.0
+		var tg: Vector3
+		if not down:
+			var k1 := smoothstep(0.0, 0.35, t)
+			var k2 := smoothstep(0.35, 0.8, t)
+			tg = Vector3(-sg * 0.2, 1.0, 0.1).lerp(hem[s], k1).lerp(top[s], k2)
+			k = k2
+		else:
+			k = 1.0 - smoothstep(0.0, 0.6, t)
+			tg = hip[s].lerp(top[s], k)
+		arm_ik_rig(b, p, s, tg, Vector3(sg * 1.0, -0.4, -0.2))
+	p.head.x = 0.2 * k
+	p.spine.x = 0.05 + 0.06 * sin(k * PI)
+
+
+## Abbassa (o tira su) i pantaloni: si china un po' con le mani ai fianchi.
+static func _pants(b: SimBody, p: BodyPose, t: float) -> void:
+	_stand_base(b, p, t, false)
+	var k := sin(clampf(t / 0.8, 0.0, 1.0) * PI)
+	p.spine.x = 0.15 + 0.35 * k
+	p.pelvis.y -= 0.08 * k
+	p.head.x = 0.25 * k
+	plant_feet(b, p, Vector3(-0.1, SOLE, 0.02), Vector3(0.1, SOLE, 0.02))
+	for s in 2:
+		var sg := -1.0 if s == 0 else 1.0
+		arm_ik_rig(b, p, s, Vector3(sg * 0.2, lerpf(0.92, 0.6, k), 0.08), Vector3(sg * 1.0, -0.5, -0.4))
+
+
 ## Scavalca qualcosa (il bordo della vasca): un piede va verso b.reach.at,
 ## l'altro resta a terra; il busto si sbilancia un po' per tenersi in equilibrio.
 static func _step(b: SimBody, p: BodyPose, t: float) -> void:
@@ -804,6 +983,9 @@ static func _legacy(b: SimBody, p: BodyPose, name: String, t: float) -> void:
 			p.pelvis_rot.y = sin(t * 1.5) * 0.08
 			p.head.z = 0.25
 			p.head.x = 0.1
+		"handshake":
+			arms = [-0.1, -0.9]
+			elbows = [-0.1, -0.6]
 		"highfive":
 			var k := smoothstep(0.0, 0.7, t)
 			arms = [-0.1, -0.4 - k * 2.4]

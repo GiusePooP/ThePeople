@@ -25,6 +25,7 @@ const ACTIONS := [
 	{"id": "braccio", "cat": "Gioca", "label": "Sfida a braccio di ferro", "dur": 8.0, "fx": {"divertimento": 1.2, "sociale": 0.6}, "min": 25, "delta": 2.0, "anim": ["armwrestle", "armwrestle"], "special": "braccio", "close": 0.55},
 	{"id": "complimento", "cat": "Gentilezze", "label": "Fai un complimento", "dur": 6.0, "fx": {"sociale": 1.6}, "min": 10, "delta": 4.0, "voice": "chat"},
 	{"id": "abbraccia", "cat": "Gentilezze", "label": "Abbraccia", "dur": 6.0, "fx": {"sociale": 3.0, "comfort": 0.6}, "min": 45, "delta": 6.0, "anim": ["hug", "hug"], "voice": "hug", "close": 0.42},
+	{"id": "stringi_mano", "cat": "Gentilezze", "label": "Stringi la mano", "dur": 3.0, "fx": {"sociale": 1.0}, "min": 0, "delta": 1.5, "anim": ["handshake", "handshake"], "voice": "chat", "close": 0.66},
 	{"id": "cinque", "cat": "Gentilezze", "label": "Batti il cinque", "dur": 3.0, "fx": {"sociale": 1.4, "divertimento": 0.6}, "min": 20, "delta": 2.5, "anim": ["highfive", "highfive"], "close": 0.6},
 	{"id": "consola", "cat": "Gentilezze", "label": "Consola", "dur": 15.0, "fx": {"sociale": 1.8, "comfort": 0.6}, "min": 30, "delta": 6.0, "anim": ["console", "talk"], "voice": "chat", "special": "consola", "close": 0.6},
 	{"id": "scherza", "cat": "Scherzi e litigi", "label": "Racconta una barzelletta", "dur": 15.0, "fx": {"sociale": 1.0, "divertimento": 1.2}, "min": 5, "delta": 3.0, "voice": "joke", "skill": "carisma"},

@@ -118,6 +118,24 @@ static func build(kind: String, color: Color, night: bool) -> Node3D:
 	if kind == "pulmino":
 		# fascia e scritta del pulmino aziendale
 		_box(v, Vector3(L * 0.8, 0.08, W * 1.005), Vector3(-0.1, floor_y + body_h * 0.75, 0), Color("#2a4a8a"))
+		# portellone scorrevole sul fianco (+z in locale): si apre in fuori e scorre indietro
+		var door := Node3D.new()
+		door.name = "Portellone"
+		door.position = Vector3(cab_x + 0.55, 0.0, W * 0.5)
+		v.add_child(door)
+		_box(door, Vector3(0.93, body_h + cab_h * 0.93, 0.04), Vector3(0, floor_y + (body_h + cab_h * 0.93) * 0.5, 0.03), color.darkened(0.06))
+		_box(door, Vector3(0.72, cab_h * 0.6, 0.05), Vector3(0, floor_y + body_h + cab_h * 0.45, 0.032), glass)
+		_box(door, Vector3(0.93, 0.08, 0.05), Vector3(0, floor_y + body_h * 0.75, 0.034), Color("#2a4a8a"))
+		_box(door, Vector3(0.05, 0.16, 0.03), Vector3(-0.38, floor_y + body_h * 0.6, 0.06), chrome)
+		# il vano buio dietro al portellone, con il gradino
+		_box(v, Vector3(0.9, body_h + cab_h * 0.9, 0.02), Vector3(cab_x + 0.55, floor_y + (body_h + cab_h * 0.9) * 0.5, W * 0.5 - 0.01), Color("#151a20"))
+		_box(v, Vector3(0.85, 0.05, 0.25), Vector3(cab_x + 0.55, floor_y - 0.02, W * 0.5 - 0.1), Color("#3a3a3a"))
+		# fessure attorno al portellone, così si vede anche da chiuso
+		var dh := body_h + cab_h * 0.95
+		for dx in [-0.48, 0.48]:
+			_box(v, Vector3(0.025, dh, 0.02), Vector3(cab_x + 0.55 + dx, floor_y + dh * 0.5, W * 0.5 + 0.03), dark.darkened(0.5))
+		_box(v, Vector3(0.98, 0.025, 0.02), Vector3(cab_x + 0.55, floor_y + dh, W * 0.5 + 0.03), dark.darkened(0.5))
+		v.set_meta("door", door)
 	if kind == "furgone":
 		_box(v, Vector3(L * 0.45, 0.4, W * 1.005), Vector3(-0.8, cy - 0.05, 0), color)   # vano merci senza vetri
 	if kind == "jeep":

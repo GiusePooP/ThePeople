@@ -610,7 +610,9 @@ func _arrive() -> void:
 		a.state = "do"
 		a.elapsed = 0.0
 		a.owner = self
-		body.set_pose("walk")
+		body.stair = a.furniture
+		body.stair_up = a.extra_cell.x > 0
+		body.set_pose("stairs", 0.45, 0.0, false, 0.25)
 		if a.extra_cell.x < 0:
 			# si scende: si passa al piano di sotto, in cima ai gradini
 			var sf: Furniture = a.furniture
@@ -645,6 +647,20 @@ func _arrive() -> void:
 				else:
 					Game.director.on_banish(self, target)
 		"shopping":
+			if visible and not dead and (Game.society() < 0.5 or Game.money >= Cucina.SHOP_PRICE):
+				# s'incammina lungo il marciapiede finché non esce dalla vista
+				a.state = "enter"
+				a.owner = self
+				a.set_meta("abort_cell", cell)
+				var away := Vector3(-3.0, position.y, position.z)
+				_seq = Sequenza.new(self, [{"pose": "walk", "pos": away, "yaw": -PI * 0.5,
+					"dur": clampf(position.distance_to(away) / 1.25, 1.0, 12.0)}], func():
+					_seq = null
+					if current == a:
+						_end_now()
+						leave_for_shopping())
+				_seq.start()
+				return
 			_end()
 			leave_for_shopping()
 		"stare":
@@ -696,37 +712,56 @@ func _arrive() -> void:
 				if shelf:
 					_push_book_return(shelf, a.autonomous))
 		"social":
-			var t: Sim = a.target_sim
-			if not is_instance_valid(t) or not t.available_for_social():
-				_fail("%s adesso non può." % sim_name, a)
+			_social_start(a)
+
+
+## Comincia un'interazione con un altro Sim (dopo il passo di avvicinamento).
+func _social_start(a: SimAction) -> void:
+		var t: Sim = a.target_sim
+		if not is_instance_valid(t) or not t.available_for_social():
+			_fail("%s adesso non può." % sim_name, a)
+			return
+		var close := float(a.adef.get("close", 0.0))
+		if close > 0.0 and not a.has_meta("stepped"):
+			# abbraccio, cinque, schiaffo: chi comincia fa un passo verso l'altro
+			var dir := (t.position - position)
+			dir.y = 0.0
+			dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+			var goal := t.position - dir * close
+			goal.y = position.y
+			a.set_meta("stepped", true)
+			if visible and goal.distance_to(position) > 0.04:
+				a.state = "enter"
+				a.owner = self
+				_seq = Sequenza.new(self, [{"pose": "walk", "pos": goal, "yaw": atan2(dir.x, dir.z),
+					"dur": clampf(goal.distance_to(position) / 1.1, 0.25, 0.9), "blend": 0.2}], func():
+					_seq = null
+					if current == a:
+						_social_start(a))
+				_seq.start()
 				return
-			var close := float(a.adef.get("close", 0.0))
-			if close > 0.0:
-				# abbraccio, cinque, schiaffo: si avvicinano davvero
-				var mid := (position + t.position) * 0.5
-				var dir := (t.position - position)
-				dir.y = 0.0
-				dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
-				position = mid - dir * close * 0.5
-				t.position = mid + dir * close * 0.5
-			_face(t.position)
-			t._face(position)
-			if t.current and t.current.kind == "await_talk":
-				t.current.dur = maxf(t.current.elapsed + a.dur + 2.0, t.current.dur)
-				t.body.set_pose("talk")
-			a.extra_cell = Vector2i(1 if Socialita.accepts(self, t, a.adef) else 0, 0)
-			if a.extra_cell.x == 0:
-				# rifiutato: l'altro si tira indietro
-				a.dur = 3.0
-				a.fx = {}
-				a.adef = a.adef.merged({"anim": ["talk", "reject"], "rejected": true}, true)
-				if a.adef.has("close"):
-					t.position += (t.position - position).normalized() * 0.25
-			var anims: Array = a.adef.get("anim", [])
-			if not anims.is_empty():
-				a.pose = anims[0]
-			t.receive_social(self, a)
-			_enter_do(a)
+			position = goal
+		_face(t.position)
+		t._face(position)
+		if t.current and t.current.kind == "await_talk":
+			t.current.dur = maxf(t.current.elapsed + a.dur + 2.0, t.current.dur)
+			t.body.set_pose("talk")
+		a.extra_cell = Vector2i(1 if Socialita.accepts(self, t, a.adef) else 0, 0)
+		if a.extra_cell.x == 0:
+			# rifiutato: l'altro si tira indietro
+			a.dur = 3.0
+			a.fx = {}
+			a.adef = a.adef.merged({"anim": ["talk", "reject"], "rejected": true}, true)
+			if a.adef.has("close"):
+				t.position += (t.position - position).normalized() * 0.25
+		var anims: Array = a.adef.get("anim", [])
+		if not anims.is_empty():
+			a.pose = anims[0]
+		t.receive_social(self, a)
+		if a.extra_cell.x == 1 and close > 0.0:
+			body.partner = t.body
+			t.body.partner = body
+		_enter_do(a)
 
 
 ## Si china a raccogliere da terra (giornale, libro), poi continua.
@@ -836,9 +871,12 @@ func _climb(a: SimAction, dm: float) -> void:
 	var up := a.extra_cell.x > 0
 	var from := bottom if up else top
 	var to := top if up else bottom
-	position = from.lerp(to, t)
+	# lungo la rampa a velocità costante; l'altezza segue i gradini
+	var lz := lerpf(1.6, -1.6, t) if up else lerpf(-1.6, 1.6, t)
+	position = f.world_point(Vector3(0.0, SimPoses.stair_root_h(lz), lz))
 	_face(Vector3(to.x, position.y, to.z) if Vector2(to.x - position.x, to.z - position.z).length() > 0.05 else position + (to - from))
 	if t >= 1.0:
+		body.stair = null
 		if up:
 			var upper: Lot = Game.piani.lot(Piani.lot_of(f).level + 1)
 			change_lot(upper, Piani.stairs_top(f))
@@ -1305,8 +1343,10 @@ func _end() -> void:
 		# scena in corso interrotta: porte chiuse, e se stava entrando torna dov'era
 		_seq.abort()
 		_seq = null
-		if a.state == "enter":
+		if a.state == "enter" and a.kind == "use":
 			teleport(_stand_cell)
+		elif a.has_meta("abort_cell"):
+			teleport(a.get_meta("abort_cell"))   # pulmino, marciapiede: mai lasciarlo a mezz'aria
 		_end_now()
 		return
 	if a.state == "do" and not _quick_end and visible and not dead:
@@ -1327,6 +1367,8 @@ func _end_now() -> void:
 	if a == null:
 		return
 	current = null
+	body.partner = null
+	body.stair = null
 	_drop_groceries(a)
 	if a.has_meta("book_from") and not a.has_meta("handoff"):
 		if not a.has_meta("book_done"):
@@ -1440,7 +1482,43 @@ func is_waiting_for_car() -> bool:
 	return current != null and current.kind == "work" and current.state == "wait"
 
 
+## Sale sul pulmino: va al portellone, sale il gradino ed entra.
+func board_car_scene(car: CarPool, idx: int) -> void:
+	var a := current
+	if not visible or dead or a == null:
+		board_car()
+		return
+	car.boarding(self, true)
+	a.set_meta("abort_cell", Lot.STOP_CELL)
+	a.state = "enter"
+	a.owner = self
+	var out := car.door_out() + Vector3(float(idx) * 0.45, 0, 0)
+	out.y = position.y
+	var sill := car.door_sill()
+	var inside := car.door_in()
+	var yaw_car := atan2(inside.x - out.x, inside.z - out.z)
+	var steps: Array = []
+	if idx > 0:
+		steps.append({"pose": "stand", "dur": 0.9 * idx})
+	steps.append({"pose": "walk", "pos": out, "yaw": atan2(out.x - position.x, out.z - position.z) if out.distance_to(position) > 0.1 else yaw_car,
+		"dur": clampf(out.distance_to(position) / 1.2, 0.2, 3.0)})
+	if idx > 0:
+		var out0 := car.door_out()
+		out0.y = position.y
+		steps.append({"pose": "walk", "pos": out0, "dur": 0.4})
+	steps.append({"pose": "stand", "yaw": yaw_car, "dur": 0.3})
+	steps.append({"foot": {"side": 1, "from": car.door_out() + Vector3(0, position.y, 0), "to": sill, "lift": 0.1}, "dur": 0.45})
+	steps.append({"pose": "walk", "pos": inside, "dur": 0.55, "blend": 0.3})
+	_seq = Sequenza.new(self, steps, func():
+		_seq = null
+		car.boarding(self, false)
+		if current == a:
+			board_car())
+	_seq.start()
+
+
 func board_car() -> void:
+	_seq = null
 	leave_mood = mood()
 	current = null
 	queue.clear()
@@ -1461,10 +1539,38 @@ func leave_for_shopping() -> void:
 	queue_changed.emit()
 
 
-func come_home() -> void:
+func come_home(car: CarPool = null, idx: int = 0) -> void:
 	at_work = false
 	visible = true
 	teleport(Lot.STOP_CELL)
+	if car != null and not dead:
+		# scende dal pulmino: esce dal portellone, il gradino, poi alla fermata
+		var stop := position
+		var inside := car.door_in()
+		var out := car.door_out()
+		out.y = stop.y
+		position = inside
+		rotation.y = atan2(out.x - inside.x, out.z - inside.z)
+		body.set_pose("stand", 0.45, 0.0, true)
+		var a := SimAction.goto(Lot.STOP_CELL)
+		a.label = "Torna dal lavoro"
+		a.set_meta("abort_cell", Lot.STOP_CELL)
+		a.state = "enter"
+		a.owner = self
+		current = a
+		var steps: Array = []
+		if idx > 0:
+			steps.append({"pose": "stand", "dur": 1.1 * idx})
+		steps.append({"pose": "walk", "pos": car.door_sill(), "dur": 0.45})
+		steps.append({"foot": {"side": 0, "from": car.door_sill(), "to": out, "lift": 0.06}, "pos": out, "dur": 0.5})
+		steps.append({"pose": "walk", "pos": stop, "yaw": atan2(stop.x - out.x, stop.z - out.z), "dur": clampf(out.distance_to(stop) / 1.2, 0.3, 3.0)})
+		steps.append({"pose": "stand", "dur": 0.2})
+		_seq = Sequenza.new(self, steps, func():
+			_seq = null
+			if current == a:
+				_end_now())
+		_seq.start()
+		queue_changed.emit()
 	speak("home", 8.0)
 	var pay := job_pay()
 	var title := job_title()

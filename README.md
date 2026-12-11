@@ -21,6 +21,16 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.10.2: transizioni, quarta parte
+
+**Transizioni, quarta parte**
+- **Interazioni tra due Sim sincronizzate:** chi comincia fa un passo verso l'altro, invece di comparirgli davanti. Nell'abbraccio le mani vanno davvero sulla schiena dell'altro, una sopra la spalla e una in vita. Nel batti il cinque le mani si incontrano a metà strada. Lo schiaffo arriva sulla guancia, per consolare si appoggia la mano sulla spalla, il solletico va sui fianchi. Tutto segue l'altro anche se è più alto o più basso.
+- **Stringi la mano:** nuova interazione tra le gentilezze. I due Sim si stringono la mano destra e la scuotono un paio di volte.
+- **Scale:** i piedi si appoggiano su ogni gradino, un piede sui pari e uno sui dispari. In salita il Sim si piega un po' in avanti, in discesa guarda dove mette i piedi. Una mano scorre sul corrimano.
+- **Pulmino del lavoro:** ha un portellone scorrevole sul fianco. Quando arriva il Sim ci va incontro, il portellone si apre, il Sim sale il gradino ed entra. Al ritorno scende dal portellone e torna alla fermata. Il pulmino riparte solo dopo che il portellone si è richiuso.
+- **Spesa:** il Sim si incammina lungo il marciapiede finché non esce dalla vista, invece di sparire alla fermata.
+- **Cambio dei vestiti:** prima della doccia e del bagno il Sim si sfila la maglia dalla testa, e si riveste allo stesso modo prima di uscire. Al WC si abbassa i pantaloni e poi se li tira su.
+
 ## Novità della versione 0.10.1: transizioni, terza parte
 
 **Transizioni, terza parte**
