@@ -1118,6 +1118,8 @@ func _run() -> void:
 	main.new_game()
 	check(not Game.game_over, "nuova partita: si riparte")
 
+	_test_animations()
+
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true
 	sim_minutes(3 * 1440.0)
@@ -1129,3 +1131,92 @@ func _run() -> void:
 	Game.delete_all_saves()
 	print("\nRisultato: %s" % ("TUTTO OK" if failures == 0 else "%d test falliti" % failures))
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+## Animazioni: nessuno scatto dentro le pose e nei passaggi tra tutte le coppie,
+## piedi che non scivolano camminando, corpo che non si teletrasporta quando il
+## Sim viene spostato per sedersi.
+func _test_animations() -> void:
+	print("== Animazioni")
+	var holder := Node3D.new()
+	add_child(holder)
+	var b := SimBody.new()
+	holder.add_child(b)
+	b.build({})
+	var dt := 1.0 / 60.0
+	var poses := ["stand", "walk", "talk", "phone", "eat", "read", "use", "wash", "cook", "chop", "shower", "sit", "doze", "sit_tv", "sit_eat", "sit_read", "sit_type", "sit_game", "lie", "bench", "dance", "sit_piano", "water", "harvest", "telescope", "hug", "highfive", "tickle", "laugh", "rps", "armwrestle", "console", "argue", "slap", "hurt", "reject", "proud", "wave", "cower", "panic", "stunned"]
+	var worst := 0.0
+	var worst_at := ""
+	var bad := false
+	for a in poses:
+		b.set_pose(a, 0.47, 0.5, true)
+		var prev: BodyPose = null
+		for f in 600:
+			b.animate(dt)
+			var cp := b.current_pose().copy()
+			for x in cp.values():
+				if is_nan(x):
+					bad = true
+			if prev != null:
+				var m := BodyPose.distance(prev, cp)
+				if m > worst:
+					worst = m
+					worst_at = a
+			prev = cp
+	check(not bad, "animazioni: nessun valore impazzito (NaN)")
+	check(worst < 0.25, "animazioni: dentro ogni posa nessuno scatto (max %.2f rad per fotogramma, in %s)" % [worst, worst_at])
+	var tw := 0.0
+	var tw_at := ""
+	for a in poses:
+		for c in poses:
+			if a == c:
+				continue
+			b.set_pose(a, 0.47, 0.5, true)
+			for f in 30:
+				b.animate(dt)
+			var prev := b.current_pose().copy()
+			b.set_pose(c, 0.47, 0.5)
+			for f in 60:
+				b.animate(dt)
+				var cp := b.current_pose().copy()
+				var m := BodyPose.distance(prev, cp)
+				if m > tw:
+					tw = m
+					tw_at = "%s → %s" % [a, c]
+				prev = cp
+	check(tw < 0.3, "animazioni: passaggi tra tutte le %d coppie di pose senza scatti (max %.2f, %s)" % [poses.size() * (poses.size() - 1), tw, tw_at])
+	# camminando, il piede a terra resta fermo
+	b.set_pose("walk", 0.47, 0.0, true)
+	b.gait = "walk"
+	var slide := 0.0
+	var planted := [Vector3.INF, Vector3.INF]
+	for f in 300:
+		holder.position.z += 1.9 * dt
+		b.animate(dt)
+		if f < 30:
+			continue
+		for i in 2:
+			var fp: Vector3 = b._feet[i].global_position
+			if fp.y < SimPoses.SOLE + 0.008:
+				if planted[i] == Vector3.INF:
+					planted[i] = fp
+				slide = maxf(slide, Vector2(fp.x - planted[i].x, fp.z - planted[i].z).length())
+			else:
+				planted[i] = Vector3.INF
+	check(slide < 0.03, "camminata: il piede d'appoggio non scivola (%.1f cm)" % (slide * 100.0))
+	# il Sim viene messo sulla sedia di colpo: il corpo ci arriva senza teletrasporto
+	b.set_pose("stand", 0.47, 0.0, true)
+	for f in 20:
+		b.animate(dt)
+	var before := b.global_position
+	holder.position += Vector3(0.6, 0, 0.3)
+	holder.rotation.y += PI
+	b.set_pose("sit", 0.47)
+	var max_step := 0.0
+	var last := before
+	for f in 90:
+		b.animate(dt)
+		max_step = maxf(max_step, b.global_position.distance_to(last))
+		last = b.global_position
+	check(max_step < 0.08 and b.global_position.distance_to(holder.global_position) < 0.02, "sedersi: il corpo scivola sulla sedia invece di comparirci (passo max %.2f m)" % max_step)
+	holder.queue_free()

@@ -400,7 +400,7 @@ func _rebuild_preview() -> void:
 	var keep := _preview_body.pose
 	var t := _preview_body._t
 	_preview_body.build(_look())
-	_preview_body.set_pose(keep)
+	_preview_body.set_pose(keep, 0.45, 0.0, true)
 	_preview_body._t = t
 	_caption.text = members[current].name
 

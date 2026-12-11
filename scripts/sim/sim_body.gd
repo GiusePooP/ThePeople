@@ -1,27 +1,60 @@
 class_name SimBody
 extends Node3D
 ## Corpo del Sim in stile PS1: mesh low-poly a tornio con proporzioni umane,
-## articolazioni (spalle, gomiti, anche, ginocchia, collo), volto e vestiti
-## in pixel-art. Animazioni procedurali. Il davanti del corpo è +Z.
+## articolazioni (bacino, schiena, collo, spalle, gomiti, polsi, anche,
+## ginocchia, caviglie), volto e vestiti in pixel-art. Il davanti è +Z.
+## Le pose stanno in SimPoses; qui il corpo le fonde tra loro (niente scatti
+## tra una posa e l'altra) e ammorbidisce gli spostamenti bruschi del Sim
+## (quando si siede, si sdraia o si gira di colpo).
 
-const HIP_Y := 0.92
+const HIP_Y := SimPoses.HIP_Y
+const ONE_SHOT := ["proud", "wave", "highfive", "slap"]
+const BALL := ["root_rot", "pelvis_rot", "spine", "head", "arm0", "arm1", "wrist0", "wrist1", "leg0", "leg1"]
 
 var pose: String = "stand"
 var seat_h: float = 0.45
 var lie_h: float = 0.0
 var look: Dictionary = {}
+var gait: String = "walk"           # walk, run, slow, sleep
+var walk_phase: float = 0.0
+var smooth_follow := true           # il corpo insegue il Sim con morbidezza
+var rseed: float = 0.0
+var shoulder_w: float = 0.2
+var hip_w: float = 0.095
 
 var _t: float = 0.0
+var _rig: Node3D
 var _hips: Node3D
+var _chest: Node3D
 var _head: Node3D
 var _thighs: Array[Node3D] = []
 var _shins: Array[Node3D] = []
+var _feet: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
+var _hands: Array[Node3D] = []
 var _height: float = 1.0
 var _prop: Node3D
 var render_mask: int = 1               # livelli di rendering (i Sim veri non si vedono negli specchi)
 var prop_name: String = ""
+
+# fusione tra le pose
+var _cur: BodyPose
+var _from: BodyPose
+var _from_pose := ""
+var _blend := 1.0
+var _blend_dur := 0.0
+var _qt := {}        # ultime rotazioni d'arrivo (col segno tenuto coerente)
+var _qt2 := {}
+# inseguimento morbido del Sim
+var _vis_ok := false
+var _vis_q := Quaternion.IDENTITY
+var _off := Vector3.ZERO
+var _last_par := Vector3.ZERO
+var _last_vis := Vector3.ZERO
+var _step_avg := 0.0
+var _moved := 0.0
+var _gp: Dictionary = {}
 
 
 func build(appearance: Dictionary) -> void:
@@ -31,9 +64,12 @@ func build(appearance: Dictionary) -> void:
 		c.queue_free()
 	_thighs.clear()
 	_shins.clear()
+	_feet.clear()
 	_arms.clear()
 	_forearms.clear()
+	_hands.clear()
 	_prop = null
+	rseed = float(absi(hash(str(appearance))) % 1000) * 0.0137
 	prop_name = ""
 
 	var female: bool = look.sex == "donna"
@@ -50,9 +86,13 @@ func build(appearance: Dictionary) -> void:
 	root.name = "Scheletro"
 	root.scale = Vector3.ONE * _height
 	add_child(root)
+	_rig = root
 	_hips = Node3D.new()
 	_hips.position.y = HIP_Y
 	root.add_child(_hips)
+	_chest = Node3D.new()
+	_chest.position.y = SimPoses.SPINE_Y
+	_hips.add_child(_chest)
 
 	# --- busto (dal cavallo al collo) ---
 	var tp: Array
@@ -65,15 +105,35 @@ func build(appearance: Dictionary) -> void:
 			Vector2(0.175, 0.32), Vector2(0.19, 0.43), Vector2(0.175, 0.51), Vector2(0.13, 0.55),
 			Vector2(0.065, 0.57), Vector2(0.055, 0.63), Vector2(0.0, 0.64)]
 	var tp_b: Array = tp.map(func(p): return Vector2(p.x * (b if p.y < 0.55 else 1.0), p.y))
-	_part(_hips, MeshUtil.lathe(tp_b, 10, 1.0, 0.64 if female else 0.6), Vector3.ZERO, tex_torso)
+	# il busto è in due pezzi (bacino e petto) perché la schiena si possa piegare;
+	# il pezzo di sotto sale un po' dentro quello di sopra, così non si apre una fessura
+	var sy := SimPoses.SPINE_Y
+	var uv0: float = tp_b[0].y
+	var uv1: float = tp_b[tp_b.size() - 1].y
+	var lower: Array = []
+	var upper: Array = [Vector2(0.0, 0.0)]
+	for k in tp_b.size():
+		var q: Vector2 = tp_b[k]
+		if q.y < sy:
+			lower.append(q)
+		else:
+			upper.append(Vector2(q.x, q.y - sy))
+	var r_at := _radius_at(tp_b, sy)
+	upper.insert(1, Vector2(r_at, 0.0))
+	lower.append(Vector2(r_at, sy))
+	lower.append(Vector2(_radius_at(tp_b, sy + 0.05) * 0.96, sy + 0.05))
+	lower.append(Vector2(0.0, sy + 0.05))
+	var tsz := 0.64 if female else 0.6
+	_part(_hips, MeshUtil.lathe(lower, 10, 1.0, tsz, -PI, PI, 0.0, uv0, uv1), Vector3.ZERO, tex_torso)
+	_part(_chest, MeshUtil.lathe(upper, 10, 1.0, tsz, -PI, PI, 0.0, uv0 - sy, uv1 - sy), Vector3.ZERO, tex_torso)
 	if look.bottom == "gonna":
 		var sk := [Vector2(0.15 * b, 0.07), Vector2(0.19 * b, 0.0), Vector2(0.25 * b, -0.2), Vector2(0.29 * b, -0.4), Vector2(0.0, -0.41)]
 		_part(_hips, MeshUtil.lathe(sk, 10, 1.0, 0.8), Vector3.ZERO, Ps1.mat(look.bottom_color))
 
 	# --- testa ---
 	_head = Node3D.new()
-	_head.position.y = 0.6
-	_hips.add_child(_head)
+	_head.position.y = SimPoses.HEAD_Y
+	_chest.add_child(_head)
 	var hp := [Vector2(0.03, 0.0), Vector2(0.065, 0.015), Vector2(0.088, 0.045), Vector2(0.098, 0.09),
 		Vector2(0.104, 0.14), Vector2(0.1, 0.185), Vector2(0.085, 0.22), Vector2(0.05, 0.245), Vector2(0.0, 0.252)]
 	var hsz := 1.12
@@ -96,10 +156,11 @@ func build(appearance: Dictionary) -> void:
 	var upper_tex := Ps1.textured(SimTextures.limb(look.top_color, skin, sleeve_up, look, 3))
 	var fore_tex := Ps1.textured(SimTextures.limb(look.top_color, skin, sleeve_down * 0.9, look, 4, true))
 	var ab: float = 0.92 + (b - 1.0) * 0.8
+	shoulder_w = sw
 	for side in [-1.0, 1.0]:
 		var arm := Node3D.new()
-		arm.position = Vector3(side * sw, 0.5, 0.0)
-		_hips.add_child(arm)
+		arm.position = Vector3(side * sw, SimPoses.SHOULDER_Y, 0.0)
+		_chest.add_child(arm)
 		var up := [Vector2(0.0, -0.3), Vector2(0.042 * ab, -0.29), Vector2(0.047 * ab, -0.15), Vector2(0.056 * ab, -0.03), Vector2(0.045 * ab, 0.03), Vector2(0.0, 0.05)]
 		_part(arm, MeshUtil.lathe(up, 8, 1.0, 0.9), Vector3.ZERO, upper_tex)
 		var fore := Node3D.new()
@@ -107,10 +168,14 @@ func build(appearance: Dictionary) -> void:
 		arm.add_child(fore)
 		var fp := [Vector2(0.0, -0.27), Vector2(0.033 * ab, -0.26), Vector2(0.04 * ab, -0.12), Vector2(0.044 * ab, -0.01), Vector2(0.0, 0.02)]
 		_part(fore, MeshUtil.lathe(fp, 8, 1.0, 0.9), Vector3.ZERO, fore_tex)
+		var wrist := Node3D.new()
+		wrist.position.y = -0.27
+		fore.add_child(wrist)
 		var hand := [Vector2(0.0, -0.1), Vector2(0.03, -0.085), Vector2(0.042, -0.04), Vector2(0.035, 0.0), Vector2(0.0, 0.01)]
-		_part(fore, MeshUtil.lathe(hand, 6, 1.0, 0.55), Vector3(0, -0.27, 0), skin_mat)
+		_part(wrist, MeshUtil.lathe(hand, 6, 1.0, 0.55), Vector3.ZERO, skin_mat)
 		_arms.append(arm)
 		_forearms.append(fore)
+		_hands.append(wrist)
 
 	# --- gambe ---
 	var leg_cover := 0.0
@@ -124,9 +189,10 @@ func build(appearance: Dictionary) -> void:
 	var thigh_tex := Ps1.textured(SimTextures.limb(look.bottom_color, skin, leg_cover, look, 5))
 	var shin_tex := Ps1.textured(SimTextures.limb(look.bottom_color, skin, shin_cover, look, 6, true))
 	var lb: float = 0.9 + (b - 1.0) * 0.9
+	hip_w = (0.1 if female else 0.095) * (1.0 + (b - 1.0) * 0.5)
 	for side in [-1.0, 1.0]:
 		var thigh := Node3D.new()
-		thigh.position = Vector3(side * (0.1 if female else 0.095) * (1.0 + (b - 1.0) * 0.5), 0.0, 0.0)
+		thigh.position = Vector3(side * hip_w, 0.0, 0.0)
 		_hips.add_child(thigh)
 		var tpf := [Vector2(0.0, -0.45), Vector2(0.055 * lb, -0.44), Vector2(0.068 * lb, -0.28), Vector2(0.085 * lb, -0.06), Vector2(0.075 * lb, 0.02), Vector2(0.0, 0.04)]
 		_part(thigh, MeshUtil.lathe(tpf, 8, 1.0, 1.0), Vector3.ZERO, thigh_tex)
@@ -137,9 +203,16 @@ func build(appearance: Dictionary) -> void:
 		_part(shin, MeshUtil.lathe(sp, 8, 1.0, 1.0), Vector3.ZERO, shin_tex)
 		# scarpa arrotondata: una cupola schiacciata e allungata, punta tonda
 		var shoe_pf := [Vector2(0.0, -0.04), Vector2(0.05, -0.039), Vector2(0.062, -0.025), Vector2(0.058, 0.0), Vector2(0.042, 0.022), Vector2(0.0, 0.034)]
-		_part(shin, MeshUtil.lathe(shoe_pf, 10, 0.86, 2.05), Vector3(0, -0.442, 0.05), shoe_mat)
+		var ankle := Node3D.new()
+		ankle.position.y = -0.42
+		shin.add_child(ankle)
+		_part(ankle, MeshUtil.lathe(shoe_pf, 10, 0.86, 2.05), Vector3(0, -0.022, 0.05), shoe_mat)
 		_thighs.append(thigh)
 		_shins.append(shin)
+		_feet.append(ankle)
+	_cur = null
+	_blend = 1.0
+	_blend_dur = 0.0
 	animate(0.0)
 	if render_mask != 1:
 		apply_layers(self, render_mask)
@@ -189,278 +262,185 @@ func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInsta
 	return mi
 
 
-func set_pose(p: String, seat: float = 0.45, lie: float = 0.0) -> void:
+## Cambia posa. Il corpo ci arriva fondendo la posa di adesso con quella nuova
+## (con instant salta subito, per esempio nell'anteprima di Crea famiglia).
+func set_pose(p: String, seat: float = 0.45, lie: float = 0.0, instant: bool = false) -> void:
+	if p == pose and is_equal_approx(seat, seat_h) and is_equal_approx(lie, lie_h) and not instant:
+		if p in ONE_SHOT:
+			_t = 0.0
+		return
+	var old := pose
 	pose = p
 	seat_h = seat
 	lie_h = lie
 	_t = 0.0
+	if instant or _cur == null:
+		_blend = 1.0
+		_blend_dur = 0.0
+		_from = null
+		return
+	_from = _cur.copy()
+	_from_pose = old
+	_blend = 0.0
+	# i movimenti grandi durano un po' di più: mai più di ~5 radianti al secondo
+	var far := BodyPose.distance(_from, SimPoses.eval(self, p, 0.0))
+	_blend_dur = maxf(SimPoses.transition(old, p), far / 5.0)
+	_qt.clear()
+	_qt2.clear()
+
+
+func height_scale() -> float:
+	return _height
+
+
+## Il lato della mano che tiene l'oggetto (-1 se non tiene niente).
+func prop_side() -> int:
+	if prop_name == "":
+		return -1
+	return 1 if prop_name in ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere"] else 0
+
+
+## Parametri dell'andatura, che passano con dolcezza da una all'altra.
+func gait_params() -> Dictionary:
+	return _gp
+
+
+## La posa che il corpo ha adesso (dopo le fusioni).
+func current_pose() -> BodyPose:
+	return _cur
 
 
 func animate(dt: float) -> void:
 	if _hips == null:
 		return
 	_t += dt
-	rotation = Vector3.ZERO
-	position = Vector3.ZERO
-	_hips.position = Vector3(0, HIP_Y, 0)
-	_hips.rotation = Vector3.ZERO
-	_head.rotation = Vector3.ZERO
-	var legs := [0.0, 0.0]
-	var knees := [0.0, 0.0]
-	var arms := [0.0, 0.0]
-	var arms_z := [-0.06, 0.06]
-	var elbows := [-0.08, -0.08]
-	match pose:
-		"walk":
-			var s := sin(_t * 8.5)
-			legs = [s * 0.5, -s * 0.5]
-			knees = [maxf(0.0, -s) * 0.8 + 0.05, maxf(0.0, s) * 0.8 + 0.05]
-			arms = [-s * 0.4, s * 0.4]
-			elbows = [-0.25 - maxf(0.0, s) * 0.3, -0.25 - maxf(0.0, -s) * 0.3]
-			_hips.position.y = HIP_Y + absf(cos(_t * 8.5)) * 0.025
-			_hips.rotation.y = s * 0.06
-		"sit", "doze":
-			_hips.position.y = seat_h / _height + 0.03
-			legs = [-PI * 0.5, -PI * 0.5]
-			knees = [PI * 0.5, PI * 0.5]
-			arms = [-0.25, -0.25]
-			elbows = [-0.9, -0.9]
-			if pose == "doze":
-				_head.rotation.x = 0.4 + sin(_t * 1.5) * 0.05
-		"lie":
-			rotation.x = -PI * 0.5
-			position = Vector3(0, lie_h + 0.16, HIP_Y * _height)
-			arms_z = [-0.02, 0.02]    # braccia lungo i fianchi, sotto la coperta
-			elbows = [-0.1, -0.1]
-			_head.rotation.x = -0.15
-		"bench":
-			# panca: sdraiato sulla schiena, spinge il bilanciere su e giù; ogni tanto riprende fiato
-			rotation.x = -PI * 0.5
-			position = Vector3(0, lie_h + 0.16, HIP_Y * _height)
-			var cyc := fmod(_t, 22.0)
-			var k := 0.0 if cyc > 18.0 else (0.5 - 0.5 * cos(cyc * 2.4))
-			arms = [-1.15 - k * 0.42, -1.15 - k * 0.42]
-			arms_z = [-0.42 + k * 0.25, 0.42 - k * 0.25]
-			elbows = [-1.25 + k * 1.2, -1.25 + k * 1.2]
-			legs = [-1.4, -1.4]
-			knees = [1.6, 1.6]
-			_head.rotation.x = -0.1
-		"dance":
-			_hips.position.y = HIP_Y + absf(sin(_t * 6.0)) * 0.07
-			_hips.rotation.y = sin(_t * 3.0) * 0.4
-			arms = [-2.5 + sin(_t * 6.0) * 0.5, -2.5 - sin(_t * 6.0) * 0.5]
-			arms_z = [-0.3, 0.3]
-			elbows = [-0.6, -0.6]
-			legs = [sin(_t * 6.0) * 0.25, -sin(_t * 6.0) * 0.25]
-			knees = [0.2, 0.2]
-		"sit_eat", "sit_type", "sit_tv", "sit_piano", "sit_read":
-			_hips.position.y = seat_h / _height + 0.03
-			legs = [-PI * 0.5, -PI * 0.5]
-			knees = [PI * 0.5, PI * 0.5]
-			match pose:
-				"sit_eat":
-					var k := absf(sin(_t * 2.2))
-					arms = [-0.55, -0.35 - 0.5 * k]
-					elbows = [-1.3, -0.7 - 1.3 * k]
-					_head.rotation.x = 0.2 - 0.15 * k
-				"sit_piano":
-					# mani sulla tastiera, che si spostano lungo i tasti
-					arms = [-0.85 + sin(_t * 7.0) * 0.05, -0.85 - sin(_t * 9.0) * 0.05]
-					arms_z = [-0.12 + sin(_t * 1.3) * 0.12, 0.12 + sin(_t * 1.1) * 0.12]
-					elbows = [-0.75, -0.75]
-					_head.rotation.x = 0.12 + sin(_t * 0.8) * 0.05
-				"sit_read":
-					arms = [-0.75, -0.75]
-					elbows = [-1.3, -1.3]
-					_head.rotation.x = 0.42 + sin(_t * 0.7) * 0.05
-				"sit_type":
-					arms = [-0.7 + sin(_t * 11.0) * 0.04, -0.7 - sin(_t * 13.0) * 0.04]
-					elbows = [-0.95, -0.95]
-					_head.rotation.x = 0.08
-				_:
-					arms = [-0.25, -0.25]
-					elbows = [-0.9, -0.9]
-					_head.rotation.y = sin(_t * 0.5) * 0.05
-		"cook":
-			# gira il mestolo nella padella
-			arms = [-0.6, -0.95 + cos(_t * 4.0) * 0.08]
-			arms_z = [-0.05, 0.05 + sin(_t * 4.0) * 0.12]
-			elbows = [-0.6, -0.75]
-			_head.rotation.x = 0.35
-		"chop":
-			# taglia sul tagliere: il coltello va su e giù
-			var k := absf(sin(_t * 9.0))
-			arms = [-0.75, -0.8 + k * 0.18]
-			arms_z = [0.12, -0.05]
-			elbows = [-0.75, -0.6 - k * 0.25]
-			_head.rotation.x = 0.45
-		"water":
-			# avanti e indietro per bagnare tutta la pianta
-			arms = [-0.25, -0.85 + sin(_t * 1.6) * 0.12]
-			arms_z = [0.0, sin(_t * 1.6) * 0.15]
-			elbows = [-0.3, -0.35]
-			_head.rotation.x = 0.45
-		"harvest":
-			var k2 := absf(sin(_t * 3.0))
-			arms = [-0.9 - k2 * 0.2, -0.9 + k2 * 0.2]
-			elbows = [-0.4, -0.4]
-			_head.rotation.x = 0.35 + k2 * 0.1
-		"eat":
-			var k := absf(sin(_t * 2.2))
-			arms = [-0.55, -0.35 - 0.5 * k]
-			elbows = [-1.3, -0.7 - 1.3 * k]
-			_head.rotation.x = 0.2 - 0.15 * k
-		"read":
-			arms = [-0.7, -0.7]
-			elbows = [-1.25, -1.25]
-			_head.rotation.x = 0.4 + sin(_t * 0.7) * 0.05
-		"wash":
-			arms = [-0.75 + sin(_t * 9.0) * 0.08, -0.75 - sin(_t * 9.0) * 0.08]
-			elbows = [-0.8, -0.8]
-			_head.rotation.x = 0.4
-		"use":
-			arms = [-0.55 + sin(_t * 8.0) * 0.08, -0.55 - sin(_t * 8.0) * 0.08]
-			elbows = [-1.0, -1.0]
-			_head.rotation.x = 0.15
-		"telescope":
-			# chino sull'oculare, una mano sulla manopola
-			_hips.rotation.x = 0.35
-			_head.rotation.x = 0.2
-			arms = [-1.1, -0.9 + sin(_t * 0.7) * 0.05]
-			elbows = [-1.2, -1.0]
-		"phone":
-			# la cornetta all'orecchio (mano sinistra), l'altra mano gesticola un po'
-			arms = [-2.55, -0.25 + sin(_t * 3.0) * 0.12]
-			arms_z = [-0.25, 0.08]
-			elbows = [-2.2, -0.5 + sin(_t * 3.0) * 0.15]
-			_head.rotation.z = -0.18
-			_head.rotation.y = sin(_t * 0.8) * 0.1
-		"talk":
-			arms = [-0.3 + sin(_t * 4.0) * 0.3, -0.1]
-			elbows = [-0.9 + sin(_t * 4.0) * 0.3, -0.2]
-			_head.rotation.y = sin(_t * 2.0) * 0.15
-		"hug":
-			# abbraccio vero: entrambe le braccia attorno alla schiena dell'altro
-			arms = [-1.35, -1.35]
-			arms_z = [0.35, -0.35]
-			elbows = [-1.25, -1.25]
-			_hips.rotation.y = sin(_t * 1.5) * 0.08
-			_head.rotation.z = 0.25
-			_head.rotation.x = 0.1
-		"highfive":
-			var k := clampf(_t * 1.5, 0.0, 1.0)
-			arms = [-0.1, -0.4 - k * 2.4]
-			elbows = [-0.1, -0.3 * (1.0 - k)]
-			arms_z = [-0.06, 0.15]
-		"tickle":
-			arms = [-1.1 + sin(_t * 14.0) * 0.15, -1.1 - sin(_t * 14.0) * 0.15]
-			arms_z = [0.25, -0.25]
-			elbows = [-0.8, -0.8]
-		"laugh":
-			_hips.rotation.x = 0.12 + sin(_t * 12.0) * 0.06
-			arms = [-0.4, -0.4]
-			arms_z = [-0.25, 0.25]
-			elbows = [-1.4, -1.4]
-			_head.rotation.x = -0.3 + sin(_t * 12.0) * 0.1
-		"rps":
-			var shake := absf(sin(_t * 6.0))
-			arms = [-0.2, -1.1 + shake * 0.4]
-			elbows = [-0.2, -0.6]
-		"armwrestle":
-			arms = [-0.2, -1.2 + sin(_t * 2.0) * 0.1]
-			arms_z = [-0.06, -0.25]
-			elbows = [-0.3, -1.5]
-			_hips.rotation.x = 0.25
-			_head.rotation.x = 0.2
-		"console":
-			arms = [-0.9, -0.2]
-			arms_z = [0.3, 0.06]
-			elbows = [-0.5, -0.2]
-			_head.rotation.z = 0.2
-			_head.rotation.x = 0.15
-		"argue":
-			arms = [-0.9 + sin(_t * 9.0) * 0.4, -0.9 - sin(_t * 9.0) * 0.4]
-			elbows = [-1.2, -1.2]
-			_head.rotation.x = -0.1 + sin(_t * 9.0) * 0.08
-		"slap":
-			var k2 := clampf(_t * 3.0, 0.0, 1.0)
-			arms = [-0.1, -1.3]
-			arms_z = [-0.06, 0.8 - k2 * 1.5]
-			elbows = [-0.1, -0.3]
-		"hurt":
-			_hips.rotation.x = -0.12
-			arms = [-1.6, -0.2]
-			elbows = [-2.0, -0.2]
-			_head.rotation.y = 0.4
-			_head.rotation.x = 0.2
-		"reject":
-			# si tira indietro: mano alzata, testa che fa no
-			_hips.rotation.x = -0.1
-			arms = [-0.1, -1.4]
-			elbows = [-0.1, -0.4]
-			_head.rotation.y = sin(_t * 8.0) * 0.35
-		"shower":
-			arms = [-2.6, -2.6]
-			arms_z = [-0.5, 0.5]
-			elbows = [-1.6 + sin(_t * 7.0) * 0.3, -1.6 - sin(_t * 7.0) * 0.3]
-			_head.rotation.x = -0.3
-		"proud":
-			# coraggioso: petto in fuori, mani sui fianchi, poi mostra il bicipite
-			_hips.rotation.x = -0.06
-			_head.rotation.x = -0.15
-			arms = [-0.25, -0.25]
-			arms_z = [-0.55, 0.55]
-			elbows = [-1.5, -1.5]
-			legs = [0.12, -0.12]
-			if _t > 1.0:
-				var k := minf((_t - 1.0) * 4.0, 1.0)
-				arms[1] = lerpf(-0.25, -0.2, k)
-				arms_z[1] = lerpf(0.55, 1.55, k)
-				elbows[1] = lerpf(-1.5, -2.3 + sin(_t * 6.0) * 0.12, k)
-				_head.rotation.y = lerpf(0.0, -0.6, k)
-		"wave":
-			# normale: saluta con la mano
-			var k := minf(_t * 4.0, 1.0)
-			arms_z = [-0.06, lerpf(0.06, 2.5, k)]
-			elbows = [-0.1, -0.3 + sin(_t * 9.0) * 0.45]
-			_head.rotation.z = sin(_t * 1.5) * 0.08
-			_hips.rotation.y = sin(_t * 1.2) * 0.05
-		"cower":
-			# fifone: rannicchiato, mani sul viso, trema e si guarda intorno
-			_hips.position.y = HIP_Y - 0.13
-			_hips.position.x = sin(_t * 33.0) * 0.008
-			_hips.rotation.x = 0.35
-			legs = [-0.75, -0.75]
-			knees = [1.2, 1.2]
-			arms = [-2.1, -2.1]
-			arms_z = [-0.25, 0.25]
-			elbows = [-2.1, -2.1]
-			_head.rotation.x = 0.1
-			_head.rotation.y = sin(_t * 2.3) * 0.7 * (0.5 + 0.5 * sin(_t * 0.9))
-		"panic":
-			arms = [-2.7 + sin(_t * 20.0) * 0.3, -2.7 - sin(_t * 20.0) * 0.3]
-			arms_z = [-0.5, 0.5]
-			elbows = [-1.2, -1.2]
-		"stunned":
-			_hips.position.x = sin(_t * 40.0) * 0.012
-			_head.rotation.x = -0.35
-			arms_z = [-0.02, 0.02]
-			elbows = [0.0, 0.0]
-		"float":
-			arms_z = [-1.2, 1.2]
-			elbows = [0.0, 0.0]
-			legs = [0.3, -0.1]
-			knees = [0.5, 0.6]
-			_head.rotation.x = -0.6
-			_hips.rotation.y = _t * 1.5
-		_:
-			arms = [sin(_t * 1.6) * 0.03, -sin(_t * 1.6) * 0.03]
-			_head.rotation.y = sin(_t * 0.4) * 0.12
-	for i in 2:
-		_thighs[i].rotation = Vector3(legs[i], 0, 0)
-		_shins[i].rotation = Vector3(knees[i], 0, 0)
-		_arms[i].rotation = Vector3(arms[i], 0, arms_z[i])
-		_forearms[i].rotation = Vector3(elbows[i], 0, 0)
+	_follow(dt)
+	_update_gait(dt)
+	if pose == "walk":
+		walk_phase += clampf(_moved / maxf(float(_gp.step), 0.1) * PI, 0.0, 2.4)
+	var target := SimPoses.eval(self, pose, _t)
+	var out := target
+	if _from != null and _blend < _blend_dur:
+		_blend = minf(_blend + dt, _blend_dur)
+		var u := smoothstep(0.0, 1.0, _blend / _blend_dur)
+		if (_from_pose in SimPoses.LYING) != (pose in SimPoses.LYING):
+			# a letto ci si siede prima a gambe distese, poi ci si corica (e al contrario)
+			var mid := SimPoses.bed_sit(self, _t)
+			var k := _blend / _blend_dur
+			if k < 0.5:
+				out = _locked_mix(_from, mid, smoothstep(0.0, 1.0, k * 2.0), _qt)
+			else:
+				out = _locked_mix(mid, target, smoothstep(0.0, 1.0, k * 2.0 - 1.0), _qt2)
+		else:
+			out = _locked_mix(_from, target, u, _qt)
+		if SimPoses.needs_via(_from_pose, pose):
+			SimPoses.add_via(out, _from_pose, pose, sin(u * PI))
+	_cur = out
+	_apply(out)
+
+
+## Fonde a verso b. Le articolazioni a sfera ruotano per la strada scelta al
+## primo fotogramma: anche se la posa d'arrivo si muove, non cambiano mai verso
+## (altrimenti a mezzo giro farebbero uno scatto dall'altra parte).
+func _locked_mix(a: BodyPose, b: BodyPose, u: float, refs: Dictionary) -> BodyPose:
+	var out := BodyPose.mix(a, b, u)
+	for f in BALL:
+		var qa := Basis.from_euler(a.get(f)).get_rotation_quaternion()
+		var qb := Basis.from_euler(b.get(f)).get_rotation_quaternion()
+		var ref: Quaternion = refs.get(f, qa)
+		if qb.dot(ref) < 0.0:
+			qb = -qb
+		refs[f] = qb
+		out.set(f, Basis(qa.slerpni(qb, u)).get_euler())
+	return out
+
+
+func _apply(p: BodyPose) -> void:
+	_rig.position = p.root_pos
+	_rig.rotation = p.root_rot
+	_hips.position = Vector3(0, HIP_Y, 0) + p.pelvis
+	_hips.rotation = p.pelvis_rot
+	_chest.rotation = p.spine
+	_head.rotation = p.head
+	_arms[0].rotation = p.arm0
+	_arms[1].rotation = p.arm1
+	_forearms[0].rotation = Vector3(p.elbow0, 0, 0)
+	_forearms[1].rotation = Vector3(p.elbow1, 0, 0)
+	_hands[0].rotation = p.wrist0
+	_hands[1].rotation = p.wrist1
+	_thighs[0].rotation = p.leg0
+	_thighs[1].rotation = p.leg1
+	_shins[0].rotation = Vector3(p.knee0, 0, 0)
+	_shins[1].rotation = Vector3(p.knee1, 0, 0)
+	_feet[0].rotation = Vector3(p.ankle0, 0, 0)
+	_feet[1].rotation = Vector3(p.ankle1, 0, 0)
+
+
+func _update_gait(dt: float) -> void:
+	var want: Dictionary = SimPoses.GAITS.get(gait, SimPoses.GAITS.walk)
+	if _gp.is_empty():
+		_gp = want.duplicate()
+		return
+	var k := 1.0 - exp(-dt * 4.0)
+	for key in want:
+		_gp[key] = lerpf(float(_gp[key]), float(want[key]), k)
+
+
+## Il corpo segue il Sim: se il Sim viene spostato o girato di colpo (si siede,
+## si sdraia, si mette davanti a un mobile) il corpo ci arriva in un attimo
+## invece di teletrasportarsi. Mentre cammina invece lo segue alla lettera.
+func _follow(dt: float) -> void:
+	var par := get_parent() as Node3D
+	if not smooth_follow or par == null or not is_inside_tree():
+		transform = Transform3D.IDENTITY
+		_vis_ok = false
+		_moved = 0.0
+		return
+	var pg := par.global_transform
+	var q_par := pg.basis.get_rotation_quaternion()
+	if not _vis_ok or not par.is_visible_in_tree():
+		_vis_ok = true
+		_off = Vector3.ZERO
+		_vis_q = q_par
+		_last_par = pg.origin
+		_last_vis = pg.origin
+		_moved = 0.0
+		transform = Transform3D.IDENTITY
+		return
+	var d := pg.origin - _last_par
+	_last_par = pg.origin
+	var dl := d.length()
+	if dl > 2.5:
+		# teletrasporto vero (cambio di piano, uscita di casa): niente inseguimento
+		_off = Vector3.ZERO
+		_vis_q = q_par
+		_last_vis = pg.origin
+	elif dl > 0.0:
+		if pose == "walk":
+			if dl > maxf(0.25, _step_avg * 2.5):
+				_off -= d
+			_step_avg = lerpf(_step_avg, minf(dl, 1.0), 0.2)
+		else:
+			_off -= d
+	var settle := 0.3 if _blend >= _blend_dur else maxf(_blend_dur, 0.3)
+	_off *= exp(-dt * 4.5 / settle)
+	if _off.length() < 0.0005:
+		_off = Vector3.ZERO
+	var kr := 13.0 if pose == "walk" else 4.5 / settle
+	_vis_q = _vis_q.slerp(q_par, 1.0 - exp(-dt * kr)).normalized()
+	var origin := pg.origin + _off
+	global_transform = Transform3D(Basis(_vis_q).scaled(pg.basis.get_scale()), origin)
+	_moved = Vector2(origin.x - _last_vis.x, origin.z - _last_vis.z).length()
+	_last_vis = origin
+
+
+static func _radius_at(prof: Array, y: float) -> float:
+	for k in prof.size() - 1:
+		var a: Vector2 = prof[k]
+		var c: Vector2 = prof[k + 1]
+		if y >= a.y and y <= c.y:
+			return lerpf(a.x, c.x, (y - a.y) / maxf(c.y - a.y, 0.0001))
+	return 0.1
 
 
 ## Oggetto in mano: "mestolo" (destra), "piatto", "piatto_sporco", "patatine" (sinistra), "" per nessuno.
@@ -471,13 +451,13 @@ func set_prop(name: String) -> void:
 	if _prop:
 		_prop.queue_free()
 		_prop = null
-	if name == "" or _forearms.size() < 2:
+	if name == "" or _hands.size() < 2:
 		return
 	_prop = Node3D.new()
 	var right := name in ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere"]
-	var hand: Node3D = _forearms[1] if right else _forearms[0]
+	var hand: Node3D = _hands[1] if right else _hands[0]
 	hand.add_child(_prop)
-	_prop.position = Vector3(0, -0.33, 0.02)
+	_prop.position = Vector3(0, -0.06, 0.02)
 	if name == "mestolo":
 		# il mestolo scende dritto nella padella, non prosegue il braccio
 		_prop.rotation.x = 1.55

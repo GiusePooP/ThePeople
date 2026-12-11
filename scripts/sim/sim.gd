@@ -566,6 +566,7 @@ func _walk(dm: float) -> void:
 		if _goals.is_empty() or not _plan(_goals):
 			_fail("%s non riesce più ad arrivarci." % sim_name, current)
 			return
+	body.gait = "run" if current.kind == "flee" else ("sleep" if current.sleepwalk else ("slow" if sick else "walk"))
 	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else (0.55 if current.sleepwalk else 1.0)) * (0.6 if sick else 1.0)
 	while dist > 0.0 and not _path.is_empty():
 		var tgt: Vector3 = _path[0]

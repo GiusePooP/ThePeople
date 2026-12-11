@@ -6,12 +6,13 @@ extends RefCounted
 
 ## profile: punti Vector2(raggio, y) dal basso verso l'alto.
 ## a0..a1: arco coperto (−PI..PI = giro completo; il retro è a ±PI).
-static func lathe(profile: Array, sides: int = 8, sx: float = 1.0, sz: float = 1.0, a0: float = -PI, a1: float = PI, wobble: float = 0.0) -> ArrayMesh:
+static func lathe(profile: Array, sides: int = 8, sx: float = 1.0, sz: float = 1.0, a0: float = -PI, a1: float = PI, wobble: float = 0.0, uv_y0: float = NAN, uv_y1: float = NAN) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings := profile.size()
-	var y0: float = profile[0].y
-	var y1: float = profile[rings - 1].y
+	# uv_y0/uv_y1: per un pezzo di un tornio più grande, la texture resta allineata
+	var y0: float = profile[0].y if is_nan(uv_y0) else uv_y0
+	var y1: float = profile[rings - 1].y if is_nan(uv_y1) else uv_y1
 	var span := maxf(y1 - y0, 0.0001)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6161

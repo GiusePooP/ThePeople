@@ -21,6 +21,34 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.9.8: animazioni nuove
+
+**Animazioni nuove (prima parte: camminata e azioni di base)**
+- **Niente più scatti tra un'azione e l'altra.** Il corpo ricorda sempre dove sono braccia, gambe, busto e testa. Quando cambia azione ci arriva con un movimento morbido, anche se l'azione di prima era a metà. I movimenti grandi durano un po' di più.
+- **Sedersi e alzarsi** sono movimenti veri: il Sim si china in avanti, piega le ginocchia e si appoggia, con le mani sulle cosce. Alzandosi fa il contrario.
+- **Andare a letto:** prima si siede sul materasso a gambe distese, poi si corica facendo perno sulle anche. Al risveglio si tira su a sedere e poi si alza.
+- **Niente più teletrasporti:** quando il gioco mette il Sim sulla sedia, sul letto o davanti a un mobile, il corpo ci scivola in un attimo invece di comparirci. Anche le giravolte di colpo diventano rotazioni morbide.
+- **Camminata nuova:**
+  - il passo segue la strada fatta davvero, quindi i piedi non scivolano più;
+  - il piede d'appoggio resta fermo a terra, quello in volo si stacca di punta e atterra di tallone;
+  - il bacino sale e scende e ruota, il busto ruota al contrario, le braccia oscillano in opposizione alle gambe;
+  - quattro andature: normale, **corsa** quando scappa, **trascinata e curva** quando è malato, **a braccia tese** da sonnambulo;
+  - tra un'andatura e l'altra il passaggio è graduale;
+  - quando porta un piatto o un libro lo tiene davanti senza farlo dondolare.
+- **In piedi a riposo** respira, sposta il peso da una gamba all'altra, si guarda intorno fermando lo sguardo. Ogni tanto fa un piccolo gesto: mani sui fianchi, braccia conserte, guarda l'orologio, si stiracchia, si gratta la testa.
+- **Azioni rifatte** con le mani che vanno davvero dove servono (bocca, orecchio, tastiera, padella, tagliere):
+  - parlare: ogni frase un gesto diverso, che sfuma nel successivo;
+  - telefonare: cornetta all'orecchio, l'altra mano che accompagna le parole;
+  - mangiare in piedi o a tavola: pesca dal sacchetto o dal piatto, porta alla bocca, mastica;
+  - leggere: libro tra le mani, ogni tanto gira pagina;
+  - lavare, cucinare (il mestolo gira nella padella), tagliare (il coltello batte a ritmo);
+  - usare gli oggetti, guardare la TV (ogni tanto ride), lavorare al computer (ogni tanto la mano va al mouse);
+  - sonnecchiare seduto (ogni tanto si riprende), dormire (respira e gira la testa).
+- **In versione cartone**, apposta:
+  - **giocare al computer**: si sporge verso lo schermo e picchia sui tasti; ogni tanto esulta a braccia alzate, si mette le mani nei capelli o si attacca allo schermo;
+  - **la doccia**: ancheggia, si strofina la testa, si insapona e canta nel "microfono".
+- Le altre pose (abbracci, scherzi, litigi, ballo, eventi horror…) per ora sono come prima, ma anche loro entrano ed escono senza scatti. Le rifaremo nella prossima parte.
+
 ## Novità della versione 0.9.7: il sogno del magazzino e l'interfaccia nuova
 
 **Il sogno del magazzino**
@@ -515,7 +543,9 @@ scripts/world/lot.gd        griglia, muri sugli spigoli, pavimenti, navigazione 
 scripts/world/furniture.gd  oggetto piazzato: impronta, celle d'accesso, modello
 scripts/world/car_pool.gd   pulmino del lavoro
 scripts/sim/sim.gd          Sim: bisogni, coda azioni, movimento, lavoro
-scripts/sim/sim_body.gd     corpo low-poly articolato e animazioni procedurali
+scripts/sim/sim_body.gd     corpo low-poly articolato: fonde le pose e segue il Sim senza scatti
+scripts/sim/sim_poses.gd    il catalogo delle pose (camminata, azioni) con mani e piedi messi a punto
+scripts/sim/body_pose.gd    una posa del corpo come dato, e come si fondono due pose
 scripts/sim/sim_look.gd     opzioni di aspetto e carattere, valori casuali
 scripts/sim/sim_textures.gd texture pixel-art di volto, vestiti e capelli
 scripts/sim/mesh_util.gd    mesh a tornio low-poly
