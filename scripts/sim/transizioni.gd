@@ -39,7 +39,9 @@ static func enter(s: Sim, a: SimAction, seat: int) -> Array:
 		if f.def_id == "computer":
 			st.append_array(_pc_power(s, f, true))
 		return st
-	return []
+	if f.def_id == "divano" and a.pose == "lie":
+		return _nap_in(s, f, a)
+	return _misc_in(s, f, a, seat)
 
 
 static func exit(s: Sim, a: SimAction) -> Array:
@@ -74,7 +76,9 @@ static func exit(s: Sim, a: SimAction) -> Array:
 			st.append_array(_pc_power(s, f, false))
 		st.append_array(_seat_out(s, f, a))
 		return st
-	return []
+	if f.def_id == "divano" and a.pose == "lie" and a.has_meta("nap"):
+		return _nap_out(s, f, a)
+	return _misc_out(s, f, a)
 
 
 # --- aiuti ---------------------------------------------------------------------
@@ -297,6 +301,8 @@ static func _seat_kind(f: Furniture) -> String:
 		return "chair"
 	if f.def_id in ["divano", "poltrona"]:
 		return "sofa"
+	if f.def_id == "pianoforte":
+		return "bench"
 	return ""
 
 
@@ -317,6 +323,10 @@ static func _seat_geo(s: Sim, f: Furniture, a: SimAction, seat: int) -> Dictiona
 		var up: Vector3 = a.adef.get("use_pos", Vector3.ZERO)
 		var back_local := up - Vector3(sin(uy), 0.0, cos(uy)) * 0.24 + Vector3(0, 0.9, 0)
 		g.back_local = back_local
+	elif g.kind == "bench":
+		# panchetta del pianoforte: davanti c'è lo strumento, ci si mette di fianco
+		var side2 := 1.0 if (s.position - pos).dot(rt) >= 0.0 else -1.0
+		g.front = pos + rt * side2 * 0.55
 	else:
 		g.front = pos + fw * 0.5
 	a.set_meta("seat_geo", g)
@@ -333,6 +343,12 @@ static func _seat_in(s: Sim, f: Furniture, a: SimAction, seat: int) -> Array:
 			_walk(g.spot, g.pulled + g.fw * 0.14, g.yaw).merged({"dur": 0.7}, true),
 			{"pose": "sit", "seat": g.seat, "pos": g.pulled, "dur": 0.8, "blend": 0.8},
 			{"pose": "sit", "seat": g.seat, "pos": g.pos, "part": [f, "sedia", 1.0, 0.0], "dur": 0.6},
+		]
+	if g.kind == "bench":
+		return [
+			_walk(s.position, g.front, _yaw_to(g.front, g.pos)),
+			{"pose": "stand", "yaw": g.yaw, "dur": 0.45},
+			{"pose": "sit", "seat": g.seat, "pos": g.pos, "dur": 0.9, "blend": 0.9},
 		]
 	return [
 		_walk(s.position, g.front, g.yaw + PI),
@@ -494,3 +510,167 @@ static func _shelf(s: Sim, f: Furniture, prop: String, take: bool) -> Array:
 	var st: Dictionary = {"pose": "reach", "reach": {"side": 0, "at": spot}, "dur": 0.9, "blend": 0.3}
 	st["prop_end"] = prop if take else ""
 	return [st, {"pose": "stand", "dur": 0.3, "blend": 0.3}]
+
+
+
+# --- divano: pisolino sdraiati ---------------------------------------------------
+
+static func _nap_in(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var sit_pos := f.world_point(Vector3(0.35, 0.0, 0.1))
+	var yaw := _yaw_of(f)
+	var front := sit_pos + Vector3(sin(yaw), 0.0, cos(yaw)) * 0.5
+	var lie_h := float(a.adef.get("lie_h", 0.42))
+	a.set_meta("nap", {"sit": sit_pos, "front": front, "yaw": yaw, "lie_h": lie_h})
+	return [
+		_walk(s.position, front, yaw + PI),
+		{"pose": "stand", "yaw": yaw, "dur": 0.5},
+		{"pose": "sit", "seat": 0.5, "pos": sit_pos, "dur": 0.85, "blend": 0.85},
+		{"pose": "bed_sit", "lie": lie_h, "pos": placement(f, a, -1), "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 1.1, "blend": 1.1},
+		{"pose": "lie", "lie": lie_h, "dur": 1.0, "blend": 1.0},
+	]
+
+
+static func _nap_out(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var g: Dictionary = a.get_meta("nap")
+	a.set_meta("exited", true)
+	var cell := _cell_center(s)
+	return [
+		{"pose": "bed_sit", "lie": g.lie_h, "dur": 1.0, "blend": 1.0},
+		{"pose": "sit", "seat": 0.5, "pos": g.sit, "yaw": g.yaw, "dur": 1.1, "blend": 1.1},
+		{"pose": "stand", "pos": g.front, "dur": 0.85, "blend": 0.85},
+		_walk(g.front, cell, _yaw_to(g.front, cell) if g.front.distance_to(cell) > 0.05 else g.yaw),
+	]
+
+
+# --- tutto il resto: si avvicina e mette mano all'oggetto ------------------------------
+
+## Dove allungare la mano su ogni mobile (coordinate del mobile), cosa prendere
+## in mano, cosa accendere. Gli oggetti non elencati: si allunga verso il centro.
+const TOUCH := {
+	"fornello": {"at": Vector3(0.3, 0.9, 0.38), "power": true},
+	"barbecue": {"at": Vector3(0.2, 0.85, 0.3), "power": true},
+	"cestino": {"at": Vector3(0.0, 0.5, 0.0), "prop": "sacchetto"},
+	"stereo": {"at": Vector3(0.17, 0.48, 0.08), "power": true},
+	"cavalletto": {"at": Vector3(0.0, 1.1, 0.1), "prop": "pennello"},
+	"banco_lavoro": {"at": Vector3(0.3, 0.85, -0.1), "prop": "martello"},
+	"acquario": {"at": Vector3(0.0, 1.15, 0.05), "only": ["nutri"], "prop": "mangime"},
+	"pendolo": {"at": Vector3(0.0, 1.35, 0.2)},
+	"foto_famiglia": {"at": Vector3(0.0, 0.9, 0.1)},
+	"specchio": {"at": Vector3(0.0, 1.4, 0.05), "only": ["guardati"]},
+	"bambola": {"at": Vector3(0.0, 0.7, 0.0)},
+	"bambolotto": {"at": Vector3(0.0, 0.7, 0.0)},
+	"giocattolo": {"at": Vector3(0.0, 0.5, 0.0)},
+	"cassetta_posta": {"at": Vector3(0.0, 1.12, 0.26), "prop": "lettera"},
+	"medicinali": {"at": Vector3(0.0, 1.4, 0.1), "prop": "boccetta"},
+}
+
+
+static func _touch_def(f: Furniture, a: SimAction) -> Dictionary:
+	var id: String = a.adef.get("id", "")
+	if f.def_id == "telescopio":
+		return {"telescope": true}
+	if f.def_id == "lapide":
+		return {"kneel": true}
+	if f.def_id == "panca_pesi":
+		return {"bench": true}
+	if not TOUCH.has(f.def_id):
+		return {}
+	var d: Dictionary = TOUCH[f.def_id]
+	if d.has("only") and not id in d.only:
+		return {}
+	if id in ["pulisci_sanitario", "stura", "vendi_bambola", "brucia_bambola", "smonta_piano", "brucia_piano"]:
+		return {}
+	return d
+
+
+static func _misc_in(s: Sim, f: Furniture, a: SimAction, seat: int) -> Array:
+	var d := _touch_def(f, a)
+	if d.is_empty():
+		return []
+	if d.has("telescope"):
+		var eye := f.world_point(Vector3(0.0, 0.0, 0.62))
+		return [_walk(s.position, eye, _yaw_of(f, PI))]
+	if d.has("kneel"):
+		var spot := f.world_point(Vector3(0.0, 0.0, 0.62))
+		return [_walk(s.position, spot, _yaw_of(f, PI)), {"pose": "kneel", "dur": 1.1, "blend": 1.1}]
+	if d.has("bench"):
+		return _bench_in(s, f, a)
+	var at := func(): return f.global_transform * (d.at as Vector3)
+	var st: Array = [{"pose": "reach", "reach": {"side": 0 if d.has("prop") and not d.prop in SimBody.RIGHT_PROPS else 1, "at": at}, "dur": 0.75, "blend": 0.3}]
+	if d.get("power", false):
+		st.append({"dur": 0.2, "call": func(): f.set_active(true)})
+	if d.has("prop"):
+		st[0]["prop_end"] = d.prop
+		a.set_meta("scene_prop", d.prop)
+	st.append({"pose": "stand", "dur": 0.3, "blend": 0.3})
+	return st
+
+
+static func _misc_out(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var d := _touch_def(f, a)
+	if d.is_empty() or a.state != "do":
+		return []
+	if d.has("kneel"):
+		return [{"pose": "stand", "dur": 1.1, "blend": 1.1}]
+	if d.has("bench"):
+		return _bench_out(s, f, a)
+	if d.has("telescope"):
+		return []
+	var at := func(): return f.global_transform * (d.at as Vector3)
+	var st: Array = []
+	if d.get("power", false):
+		st.append({"pose": "reach", "reach": {"side": 1, "at": at}, "dur": 0.7, "blend": 0.3})
+		st.append({"dur": 0.2, "call": func():
+			if f.occupants().filter(func(o): return o != s).is_empty():
+				f.set_active(false)})
+	if d.has("prop") and not f.def_id in ["cestino", "cassetta_posta"]:
+		st.append({"pose": "reach", "reach": {"side": 1, "at": at}, "dur": 0.6, "blend": 0.3, "prop_end": ""})
+	if not st.is_empty():
+		st.append({"pose": "stand", "dur": 0.3, "blend": 0.3})
+	return st
+
+
+# --- panca pesi --------------------------------------------------------------------
+
+static func _bench_in(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var lx := f.to_local(s.global_position).x
+	var side := 1.0 if lx >= 0.0 else -1.0
+	var outv := f.rotate_local(Vector2(side, 0.0))
+	var stand := f.world_point(Vector3(side * 0.45, 0.0, 0.35))
+	var sit_pos := f.world_point(Vector3(0.0, 0.0, 0.35))
+	var yaw := _yaw_of(f)
+	var lie_h := float(a.adef.get("lie_h", 0.49))
+	var bar := func(): return f.global_transform * Vector3(0.0, 1.0, -0.5)
+	a.set_meta("bench", {"stand": stand, "sit": sit_pos, "yaw": yaw, "lie_h": lie_h, "side": side})
+	return [
+		_walk(s.position, stand, atan2(-outv.x, -outv.y)),
+		{"pose": "stand", "yaw": yaw + PI, "dur": 0.45},
+		{"pose": "sit", "seat": lie_h, "pos": sit_pos, "yaw": yaw + PI, "dur": 0.8, "blend": 0.8},
+		{"pose": "bench", "lie": lie_h, "pos": placement(f, a, -1), "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 1.2, "blend": 1.2},
+		{"pose": "bench", "dur": 0.4, "call": func(): f.set_active(true), "prop": "bilanciere"},
+	]
+
+
+static func _bench_out(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var g: Dictionary = a.get_meta("bench")
+	a.set_meta("exited", true)
+	var cell := _cell_center(s)
+	return [
+		{"pose": "bench", "dur": 0.4, "call": func():
+			s.body.set_prop("")
+			f.set_active(false)},
+		{"pose": "sit", "seat": g.lie_h, "pos": g.sit, "yaw": g.yaw + PI, "dur": 1.2, "blend": 1.2},
+		{"pose": "stand", "pos": g.stand, "dur": 0.85, "blend": 0.85},
+		_walk(g.stand, cell, _yaw_to(g.stand, cell) if g.stand.distance_to(cell) > 0.05 else g.yaw),
+	]
+
+
+# --- raccogliere da terra -------------------------------------------------------------
+
+## Si china e raccoglie qualcosa (giornale, libro, piatto) da terra.
+static func pickup(_s: Sim, n: Node3D, prop: String) -> Array:
+	var at := func(): return n.global_position + Vector3(0, 0.05, 0) if is_instance_valid(n) else Vector3.ZERO
+	var st: Dictionary = {"pose": "reach", "reach": {"side": 0, "at": at}, "dur": 0.9, "blend": 0.4}
+	if prop != "":
+		st["prop_end"] = prop
+	return [st, {"pose": "stand", "dur": 0.5, "blend": 0.5}]

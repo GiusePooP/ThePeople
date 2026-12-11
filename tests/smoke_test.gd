@@ -1242,20 +1242,25 @@ func _test_transitions() -> void:
 		return {}
 	var jobs := [["doccia", "doccia", "porta"], ["frigorifero", "spuntino", "sportello"], ["letto", "dormi", ""], ["tv", "guarda", ""],
 		["computer", "gioca", "sedia"], ["sedia", "siedi", "sedia"], ["divano", "siedi", ""], ["wc", "usa", "coperchio"],
-		["lavandino", "lava", ""], ["vasca", "bagno", ""], ["telefono", "ordina", ""], ["libreria", "leggi", ""]]
+		["lavandino", "lava", ""], ["vasca", "bagno", ""], ["telefono", "ordina", ""], ["libreria", "leggi", ""],
+		["panca_pesi", "pesi", ""], ["pianoforte", "suona", ""], ["cavalletto", "dipingi", ""], ["cassetta_posta", "posta", ""],
+		["divano", "pisolino", ""], ["stereo", "radio", ""]]
+	Game.money = maxi(Game.money, 50000)
 	for job in jobs:
 		var f: Furniture = fz.call(job[0])
 		if f == null:
-			for c in [Vector2i(6, 8), Vector2i(13, 8), Vector2i(6, 12), Vector2i(13, 12), Vector2i(3, 3), Vector2i(3, 6), Vector2i(17, 14)]:
-				for r in 4:
-					if f == null and main.lot.placement_error(job[0], c, r) == "":
-						f = main.lot.place_furniture(job[0], c, r)
+			for x in range(2, 22):
+				for y in range(2, 22):
+					for r in 4:
+						if f == null and main.lot.placement_error(job[0], Vector2i(x, y), r) == "":
+							f = main.lot.place_furniture(job[0], Vector2i(x, y), r)
 		if f == null:
 			check(false, "scenette: non c'è posto per %s nel lotto di prova" % job[0])
 			continue
 		if f == null:
 			check(false, "scenette: manca %s nel lotto di prova" % job[0])
 			continue
+		s.needs.energia = 90.0
 		s.enqueue(SimAction.use(f, act.call(f, job[1])))
 		var seen := []
 		var opened := 0.0
@@ -1293,6 +1298,18 @@ func _test_transitions() -> void:
 				break
 		s.cancel(0)
 		check(sh.part_open("porta") == 0.0 and s.current == null, "scenette: annullata a metà, la porta della doccia torna chiusa")
+	# porte di casa: chiuse, si aprono quando passa qualcuno
+	if not main.lot._doors.is_empty():
+		var d: Dictionary = main.lot._doors[0]
+		var keep := s.position
+		main.lot.update_doors(2.0)
+		var closed_before: bool = d.open == 0.0
+		s.global_position = (d.seg as Node3D).global_position + Vector3(0.3, 0, 0.3)
+		main.lot.update_doors(0.5)
+		var opened_now: bool = d.open > 0.9
+		s.position = keep
+		main.lot.update_doors(2.0)
+		check(closed_before and opened_now and d.open == 0.0, "porte di casa: chiuse, si aprono al passaggio e si richiudono")
 	# in emergenza niente scenette
 	var fr: Furniture = fz.call("frigorifero")
 	if fr:

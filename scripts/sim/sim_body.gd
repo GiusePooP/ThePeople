@@ -9,7 +9,7 @@ extends Node3D
 
 const HIP_Y := SimPoses.HIP_Y
 const ONE_SHOT := ["proud", "wave", "highfive", "slap"]
-const RIGHT_PROPS := ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere", "telecomando"]
+const RIGHT_PROPS := ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere", "telecomando", "pennello", "martello", "mangime"]
 const BALL := ["root_rot", "pelvis_rot", "spine", "head", "arm0", "arm1", "wrist0", "wrist1", "leg0", "leg1"]
 
 var pose: String = "stand"
@@ -557,6 +557,21 @@ func set_prop(name: String) -> void:
 			wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			drops.material_override = wm
 			_prop.add_child(drops)
+		"pennello":
+			_prop.rotation.x = 1.2
+			_part(_prop, MeshUtil.box(Vector3(0.015, 0.22, 0.015)), Vector3(0, -0.06, 0.04), Ps1.mat(Color("#c9a24a")))
+			_part(_prop, MeshUtil.box(Vector3(0.022, 0.05, 0.02)), Vector3(0, -0.19, 0.04), Ps1.mat(Color("#c93a34")))
+		"martello":
+			_prop.rotation.x = 1.3
+			_part(_prop, MeshUtil.box(Vector3(0.025, 0.26, 0.025)), Vector3(0, -0.08, 0.04), Ps1.mat(Color("#8a5a35")))
+			_part(_prop, MeshUtil.box(Vector3(0.11, 0.045, 0.045)), Vector3(0, -0.2, 0.04), Ps1.mat(Color("#5a5f66")))
+		"mangime":
+			_part(_prop, HorrorEntity.cyl(0.035, 0.035, 0.09, 8), Vector3(0, -0.04, 0.04), Ps1.mat(Color("#e8a23a")))
+		"lettera":
+			_part(_prop, MeshUtil.box(Vector3(0.16, 0.1, 0.006)), Vector3(0, -0.05, 0.04), Ps1.mat(Color("#f2efe4")))
+		"boccetta":
+			_part(_prop, HorrorEntity.cyl(0.025, 0.025, 0.08, 8), Vector3(0, -0.04, 0.04), Ps1.mat(Color("#d8822a")))
+			_part(_prop, HorrorEntity.cyl(0.027, 0.027, 0.02, 8), Vector3(0, 0.005, 0.04), Ps1.mat(Color("#f2f2f2")))
 		"telecomando":
 			_part(_prop, MeshUtil.box(Vector3(0.045, 0.16, 0.025)), Vector3(0, -0.05, 0.03), Ps1.mat(Color("#232326")))
 			_part(_prop, MeshUtil.box(Vector3(0.012, 0.012, 0.006)), Vector3(0, -0.11, 0.045), Ps1.mat(Color("#d63b2a")))

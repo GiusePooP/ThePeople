@@ -621,11 +621,11 @@ func _arrive() -> void:
 		# raccolto il libro da terra: si cerca una seduta, altrimenti si legge lì in piedi
 		var old: Node3D = a.get_meta("fetch_book")
 		a.remove_meta("fetch_book")
-		if is_instance_valid(old):
-			_face(old.global_position)
-			lot.remove_book(old)
-		if not _read_seated(a):
-			_read_standing(a)
+		_pickup_then(a, old, "libro", func():
+			if is_instance_valid(old):
+				lot.remove_book(old)
+			if not _read_seated(a):
+				_read_standing(a))
 		return
 	match a.kind:
 		"goto", "flee":
@@ -679,21 +679,22 @@ func _arrive() -> void:
 		"wash":
 			_wash_step(a)
 		"paper":
-			lot.remove_paper(a.plate)
-			if a.adef.get("special", "") == "trash":
-				_end()
-				return
-			# il giornale si legge seduti, se c'è una sedia libera; altrimenti in piedi
-			if not _read_seated(a):
-				_enter_do(a)
+			_pickup_then(a, a.plate, "giornale" if a.adef.get("special", "") != "trash" else "", func():
+				lot.remove_paper(a.plate)
+				if a.adef.get("special", "") == "trash":
+					_end()
+					return
+				# il giornale si legge seduti, se c'è una sedia libera; altrimenti in piedi
+				if not _read_seated(a):
+					_enter_do(a))
 		"book":
-			# libro trovato per terra: lo si riporta alla libreria
-			var shelf := lot.nearest_shelf(position)
-			_face(a.plate.global_position)
-			lot.remove_book(a.plate)
-			_end()
-			if shelf:
-				_push_book_return(shelf, a.autonomous)
+			# libro trovato per terra: lo si raccoglie e lo si riporta alla libreria
+			_pickup_then(a, a.plate, "libro", func():
+				var shelf := lot.nearest_shelf(position)
+				lot.remove_book(a.plate)
+				_end()
+				if shelf:
+					_push_book_return(shelf, a.autonomous))
 		"social":
 			var t: Sim = a.target_sim
 			if not is_instance_valid(t) or not t.available_for_social():
@@ -726,6 +727,21 @@ func _arrive() -> void:
 				a.pose = anims[0]
 			t.receive_social(self, a)
 			_enter_do(a)
+
+
+## Si china a raccogliere da terra (giornale, libro), poi continua.
+func _pickup_then(a: SimAction, n: Node3D, prop: String, cont: Callable) -> void:
+	if not visible or dead or n == null or not is_instance_valid(n):
+		cont.call()
+		return
+	a.state = "enter"
+	a.owner = self
+	_face(n.global_position)
+	_seq = Sequenza.new(self, Transizioni.pickup(self, n, prop), func():
+		_seq = null
+		if current == a:
+			cont.call())
+	_seq.start()
 
 
 ## Mette il Sim al suo posto per l'azione e la comincia.
@@ -785,7 +801,9 @@ func _enter_do(a: SimAction) -> void:
 	a.state = "do"
 	a.elapsed = 0.0
 	body.set_pose(a.pose, float(a.adef.get("seat", 0.45)), float(a.adef.get("lie_h", 0.0)))
-	body.set_prop(str(a.adef.get("prop", "")))
+	# se la scenetta ha già messo in mano qualcosa (pennello, martello...), resta
+	if a.adef.has("prop") or not a.has_meta("scene_prop"):
+		body.set_prop(str(a.adef.get("prop", "")))
 	if a.adef.has("undress"):
 		set_outfit(str(a.adef.undress))
 	if a.adef.get("piano", false) and is_instance_valid(a.furniture):

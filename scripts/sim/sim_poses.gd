@@ -123,6 +123,14 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 			_remote(b, p, t)
 		"step":
 			_step(b, p, t)
+		"kneel":
+			# in ginocchio (un ginocchio a terra), testa bassa, una mano sul viso
+			p.pelvis = Vector3(0.0, -0.42, 0.0)
+			p.spine.x = 0.25 + 0.03 * sin(t * 1.2)
+			p.head.x = 0.45
+			plant_feet(b, p, Vector3(-0.1, SOLE, 0.35), Vector3(0.1, 0.12, -0.32))
+			arm_ik(b, p, 1, head_point(p, Vector3(0.03, 0.12, 0.14)), Vector3(1.0, -1.0, 0.2))
+			arm_ik_rig(b, p, 0, Vector3(-0.12, 0.62, 0.38), Vector3(-1.0, -0.6, -0.3))
 		"dry":
 			# si scrolla le mani bagnate
 			_stand_base(b, p, t)

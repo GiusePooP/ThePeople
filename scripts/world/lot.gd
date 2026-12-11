@@ -23,6 +23,7 @@ const LEVEL_H := 3.0               # altezza di un piano (muro 2,7 + solaio)
 var level: int = 0               # piano: -1 scantinato, 0 terra, 1 e 2 piani di sopra
 var holes: Dictionary = {}       # Vector2i -> true: tromba delle scale che salgono dal piano di sotto
 var walls: Dictionary = {}       # Vector3i -> {"type": "wall"/"door"/"window", "color": int}
+var _doors: Array = []            # porte costruite: {seg, hinges, signs, open} — si aprono quando passa qualcuno
 var floors: Dictionary = {}      # Vector2i -> indice in Catalog.FLOORS
 var furniture: Array[Furniture] = []
 var occupied: Dictionary = {}    # Vector2i -> Furniture
@@ -1192,6 +1193,7 @@ func _wall_mat(idx: int) -> Material:
 
 
 func _rebuild_walls() -> void:
+	_doors.clear()
 	for ch in _walls_root.get_children():
 		_walls_root.remove_child(ch)
 		ch.queue_free()
@@ -1328,8 +1330,11 @@ func _door_detail(seg: Node3D, ow: float, v: int) -> void:
 		for side in [-1.0, 1.0]:
 			var hinge := Node3D.new()
 			hinge.position = Vector3(side * ow * 0.5, 0, 0)
-			hinge.rotation.y = deg_to_rad(100.0) * side * -1.0
 			seg.add_child(hinge)
+			if side < 0.0:
+				_doors.append({"seg": seg, "hinges": [], "signs": [], "open": 0.0})
+			_doors[_doors.size() - 1].hinges.append(hinge)
+			_doors[_doors.size() - 1].signs.append(-side)
 			var leaf := Node3D.new()
 			leaf.position = Vector3(-side * ow * 0.25, 0, 0)
 			hinge.add_child(leaf)
@@ -1337,8 +1342,8 @@ func _door_detail(seg: Node3D, ow: float, v: int) -> void:
 		return
 	var hinge := Node3D.new()
 	hinge.position = Vector3(-ow * 0.5, 0, 0.0)
-	hinge.rotation.y = deg_to_rad(-100.0)
 	seg.add_child(hinge)
+	_doors.append({"seg": seg, "hinges": [hinge], "signs": [-1.0], "open": 0.0})
 	var leaf := Node3D.new()
 	leaf.position = Vector3(ow * 0.5, 0, 0)
 	hinge.add_child(leaf)
@@ -1580,3 +1585,40 @@ func build_starter_house() -> void:
 	ensure_mailbox()
 	ensure_dumpster()
 	_mark_changed()
+
+
+## Le porte di casa stanno chiuse e si aprono quando un Sim ci passa vicino,
+## poi si richiudono dietro di lui.
+func _process(delta: float) -> void:
+	if _doors.is_empty() or Game.speed == 0 or Game.mode != "live":
+		return
+	update_doors(delta * minf(Game.SPEEDS[Game.speed], 2.5))
+
+
+func update_doors(dt: float) -> void:
+	var alive: Array = []
+	for d in _doors:
+		var seg = d.seg
+		if not is_instance_valid(seg) or not seg.is_inside_tree():
+			continue
+		alive.append(d)
+		var c: Vector3 = seg.global_position
+		var want := 0.0
+		for sm in Game.sims:
+			if is_instance_valid(sm) and sm.visible and sm.lot == self:
+				var gp: Vector3 = sm.global_position
+				if Vector2(gp.x - c.x, gp.z - c.z).length() < 1.15 and absf(gp.y - c.y) < 1.5:
+					want = 1.0
+					break
+		var o: float = d.open
+		o = move_toward(o, want, dt * 3.2)
+		if o == d.open and o == 0.0 and d.get("shown", false):
+			continue
+		d.open = o
+		d.shown = true
+		var e := smoothstep(0.0, 1.0, o)
+		for i in (d.hinges as Array).size():
+			var h: Node3D = d.hinges[i]
+			if is_instance_valid(h):
+				h.rotation.y = deg_to_rad(100.0) * float(d.signs[i]) * e
+	_doors = alive
