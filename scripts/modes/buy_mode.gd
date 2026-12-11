@@ -81,6 +81,8 @@ func sell_selected() -> void:
 	if selected.def_id in ["cassonetto", "cassetta_posta"]:
 		Game.notify("%s è del comune: non si può vendere." % selected.def.name)
 		return
+	if _has_tops(selected):
+		return
 	var snap := history.snapshot()
 	var refund := int(selected.price() * SELL_RATE)
 	Game.earn(refund)
@@ -106,7 +108,17 @@ func undo() -> void:
 	_refresh_hud()
 
 
+## Un mobile con sopra lampade o computer non si sposta né si vende: prima si tolgono quelli.
+func _has_tops(f: Furniture) -> bool:
+	if f.is_top_item() or lot.tops_on(f).is_empty():
+		return false
+	Game.notify("Sopra %s c'è qualcosa: toglilo prima." % str(f.def.name).to_lower())
+	return true
+
+
 func _pick_up(f: Furniture, snap: Dictionary) -> void:
+	if _has_tops(f):
+		return
 	_select(null)
 	moving = {"id": f.def_id, "anchor": f.anchor, "rot": f.rot, "snap": snap, "state": f.state_data()}
 	holding_id = f.def_id
@@ -203,6 +215,9 @@ func _on_motion(ev: InputEventMouseMotion) -> void:
 		"furniture":
 			if moved and is_instance_valid(_press_furn):
 				# trascinamento: l'oggetto si stacca e segue il cursore
+				if _has_tops(_press_furn):
+					_press = ""
+					return
 				_pick_up(_press_furn, _press_snap)
 				_press = "drag"
 				_dragging = true
@@ -265,6 +280,9 @@ func _orient_ghost_towards(pos: Vector2) -> void:
 func _rotate_selected(r: int, record: bool = false) -> void:
 	if selected == null or r == selected.rot:
 		return
+	if not selected.is_top_item() and not lot.tops_on(selected).is_empty():
+		hud.set_hint("Sopra c'è qualcosa: toglilo prima di girarlo")
+		return
 	var s: Vector2i = selected.def.size
 	var rs := s if r % 2 == 0 else Vector2i(s.y, s.x)
 	var c := selected.center()
@@ -299,6 +317,9 @@ func _update_ghost(a: Vector2i, force: bool = false) -> void:
 		var wr := lot.wall_item_rotation(a, gp if gp != null else Lot.cell_center(a))
 		if wr >= 0:
 			rot = wr
+	if _ghost.is_top_item():
+		var h: Furniture = lot.occupied.get(a)
+		_ghost.base_y = float(h.def.surface) if h != null and is_instance_valid(h) else 0.0
 	_ghost.set_placement(a, rot)
 	_ghost.visible = true
 	if _ghost.def.has("garden"):

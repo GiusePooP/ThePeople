@@ -68,7 +68,7 @@ func _run() -> void:
 	print("== Azioni proibite")
 	await fresh()
 	var g: Sim = Game.sims[0]
-	var pc: Furniture = main.lot.place_furniture("computer", Vector2i(2, 14), 0)
+	var pc: Furniture = _pc_setup()
 	var before := d.mal.level("hacker")
 	g.enqueue(SimAction.use(pc, pc.def.actions.filter(func(a): return a.id == "deepweb")[0]))
 	sim_minutes(70.0)
@@ -383,7 +383,7 @@ func _run() -> void:
 	await fresh()
 	var h: Hacker = d.hacker
 	var hs: Sim = Game.sims[0]
-	var pc2: Furniture = main.lot.place_furniture("computer", Vector2i(2, 14), 0)
+	var pc2: Furniture = _pc_setup()
 	var act := func(id: String) -> Dictionary: return pc2.def.actions.filter(func(a): return a.id == id)[0]
 	check(not d.action_ok(pc2, act.call("antivirus")) and not d.action_ok(pc2, act.call("traccia")), "senza hacker niente antivirus né tracciamento")
 	d.mal.set_phase("hacker", 1)
@@ -991,3 +991,15 @@ func _run() -> void:
 	main.load_game()
 	await get_tree().process_frame
 	check(d.active_id() == "doppelganger" and d.active.fake != null, "il sosia sopravvive al salvataggio")
+
+
+## Scrivania, sedia da ufficio davanti e computer sopra.
+func _pc_setup() -> Furniture:
+	if main.lot.furniture_at(Vector2i(2, 14)) == null:
+		main.lot.place_furniture("scrivania", Vector2i(2, 14), 0)
+	if main.lot.furniture_at(Vector2i(2, 15)) == null:
+		main.lot.place_furniture("sedia_ufficio", Vector2i(2, 15), 2)
+	var old: Furniture = main.lot.top_at(Vector2i(2, 14))
+	if old:
+		return old
+	return main.lot.place_furniture("computer", Vector2i(2, 14), 0)

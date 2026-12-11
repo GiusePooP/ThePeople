@@ -45,7 +45,7 @@ func _run() -> void:
 	var lucia: Sim = Game.sims[1]
 	print("== Casa di partenza")
 	check(lot.walls.size() > 30, "muri costruiti (%d)" % lot.walls.size())
-	check(lot.furniture.size() == 15, "oggetti piazzati, cassetta della posta e cassonetto compresi (%d)" % lot.furniture.size())
+	check(lot.furniture.size() == 16, "oggetti piazzati, cassetta della posta e cassonetto compresi (%d)" % lot.furniture.size())
 	check(Game.sims.size() == 2, "due Sim in famiglia")
 
 	print("== Navigazione")
@@ -90,11 +90,19 @@ func _run() -> void:
 
 	print("== Compra")
 	var money := Game.money
+	check(lot.placement_error("computer", Vector2i(2, 14), 0) != "", "il computer non si appoggia sul pavimento")
+	lot.place_furniture("scrivania", Vector2i(2, 14), 0)
+	lot.place_furniture("sedia_ufficio", Vector2i(2, 15), 2)
 	var err := lot.placement_error("computer", Vector2i(2, 14), 0)
-	check(err == "", "posto libero per il computer (%s)" % err)
-	Game.spend(1000)
+	check(err == "", "il computer si appoggia sulla scrivania (%s)" % err)
+	Game.spend(800)
 	var pc := lot.place_furniture("computer", Vector2i(2, 14), 0)
-	check(Game.money == money - 1000, "computer pagato")
+	check(Game.money == money - 800, "computer pagato")
+	check(absf(pc.position.y - float(Catalog.DEFS.scrivania.surface)) < 0.01, "il computer sta sul piano della scrivania (y %.2f)" % pc.position.y)
+	check(lot.pc_chair(pc) != null, "il computer ha la sua sedia davanti")
+	check(lot.placement_error("lampada_tavolo", Vector2i(2, 14), 0) != "", "una lampada non va sopra il computer")
+	check(lot.placement_error("lampada_tavolo", Vector2i(3, 14), 0) == "", "ma sull'altro lato della scrivania sì")
+	check(lot.placement_error("computer", Lot.STOP_CELL, 0) != "", "niente computer per terra")
 	check(lot.placement_error("sedia", Vector2i(2, 14), 0) != "", "non si piazza sopra un altro oggetto")
 	check(lot.placement_error("letto", Vector2i(5, 4), 1) != "", "un oggetto non può attraversare un muro")
 
@@ -208,7 +216,9 @@ func _run() -> void:
 	cook.needs.fame = 15.0
 	var stove: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "fornello")[0]
 	main.lot.place_furniture("sedia", Vector2i(13, 13), 2)
-	cook.enqueue(SimAction.use(stove, stove.def.actions[0]))
+	# "Cucina un pasto" ora si sceglie dal frigo: taglia sul piano, poi cuoce al fornello
+	var fridge0: Furniture = main.lot.furniture.filter(func(f): return f.def_id == "frigorifero")[0]
+	cook.enqueue(SimAction.use(fridge0, fridge0.def.actions.filter(func(a): return a.id == "cucina")[0]))
 	var saw_pan := false
 	var saw_ladle := false
 	var saw_plate := false
@@ -216,7 +226,7 @@ func _run() -> void:
 	for k in 160:
 		sim_minutes(0.5)
 		if cook.current and cook.current.pose == "cook":
-			saw_pan = saw_pan or stove._active_parts[0].visible
+			saw_pan = saw_pan or stove.has_meta("padella")
 			saw_ladle = saw_ladle or cook.body.prop_name == "mestolo"
 		if cook.current and cook.current.adef.get("id", "") == "mangia":
 			saw_plate = saw_plate or cook.body.prop_name == "piatto"
@@ -497,11 +507,11 @@ func _run() -> void:
 		s.interrupt()
 	check(Cucina.fresh_units() == Cucina.START_UNITS, "si parte col frigo pieno (%d porzioni)" % Cucina.fresh_units())
 	var fridge3: Furniture = lot3.furniture.filter(func(f): return f.def_id == "frigorifero")[0]
-	var stove3: Furniture = lot3.furniture.filter(func(f): return f.def_id == "fornello")[0]
+	var cook_ad: Dictionary = fridge3.def.actions.filter(func(a): return a.id == "cucina")[0]
 	check(lot3.furniture.any(func(f): return f.def_id == "cassonetto"), "il cassonetto è in strada")
 	var u0 := Cucina.fresh_units()
 	chef.needs.fame = 15.0
-	check(chef.enqueue(SimAction.use(stove3, stove3.def.actions[0])), "si può cucinare")
+	check(chef.enqueue(SimAction.use(fridge3, cook_ad)), "si può cucinare")
 	check(chef.queue.size() >= 3 and chef.queue[0].furniture == fridge3, "catena: prima gli ingredienti dal frigo")
 	check(chef.queue.any(func(q): return q.adef.get("id", "") == "taglia"), "poi si tagliano sul piano di lavoro")
 	sim_minutes(130.0)
@@ -518,7 +528,7 @@ func _run() -> void:
 	Cucina.refresh_stink(lot3)
 	check(Cucina.has_spoiled() and fridge3.has_stink(), "dopo 6 giorni il cibo è marcio e il frigo puzza")
 	check(Cucina.fresh_units() == 0, "il cibo marcio non si mangia")
-	check(not chef.enqueue(SimAction.use(stove3, stove3.def.actions[0])), "con il frigo vuoto non si cucina")
+	check(not chef.enqueue(SimAction.use(fridge3, cook_ad)), "con il frigo vuoto non si cucina")
 	var amb_bad := lot3.ambience_score()
 	var trash: Dictionary = fridge3.def.actions.filter(func(a): return a.id == "butta_cibo")[0]
 	check(chef.enqueue(SimAction.use(fridge3, trash)), "si butta il cibo andato a male")
@@ -566,7 +576,7 @@ func _run() -> void:
 	lot3.remove_furniture(lot3.furniture.filter(func(f): return f.def_id == "piano_cucina")[0])
 	Cucina.add("spesa", 4)
 	chef.needs.fame = 10.0
-	check(chef.enqueue(SimAction.use(stove3, stove3.def.actions[0])), "si cucina anche senza piano di lavoro")
+	check(chef.enqueue(SimAction.use(fridge3, cook_ad)), "si cucina anche senza piano di lavoro")
 	check(not chef.queue.any(func(q): return q.adef.get("id", "") == "taglia") and float(chef.queue[-1].adef.meal) < 2.0, "...ma il pasto sazia meno")
 	chef.interrupt()
 
@@ -1271,6 +1281,16 @@ func _test_transitions() -> void:
 		["panca_pesi", "pesi", ""], ["pianoforte", "suona", ""], ["cavalletto", "dipingi", ""], ["cassetta_posta", "posta", ""],
 		["divano", "pisolino", ""], ["stereo", "radio", ""]]
 	Game.money = maxi(Game.money, 50000)
+	# il computer va su una scrivania con la sedia da ufficio davanti
+	if fz.call("computer") == null:
+		var done := false
+		for x in range(2, 21):
+			for y in range(2, 20):
+				if not done and main.lot.placement_error("scrivania", Vector2i(x, y), 0) == "" and main.lot.placement_error("sedia_ufficio", Vector2i(x, y + 1), 2) == "":
+					main.lot.place_furniture("scrivania", Vector2i(x, y), 0)
+					main.lot.place_furniture("sedia_ufficio", Vector2i(x, y + 1), 2)
+					main.lot.place_furniture("computer", Vector2i(x, y), 0)
+					done = true
 	for job in jobs:
 		var f: Furniture = fz.call(job[0])
 		if f == null:
@@ -1285,6 +1305,8 @@ func _test_transitions() -> void:
 		if f == null:
 			check(false, "scenette: manca %s nel lotto di prova" % job[0])
 			continue
+		# il computer: la sedia che si scosta è la sua, davanti alla scrivania
+		var pf: Furniture = main.lot.pc_chair(f) if f.def.get("needs_chair", false) else f
 		s.needs.energia = 90.0
 		s.enqueue(SimAction.use(f, act.call(f, job[1])))
 		var seen := []
@@ -1294,7 +1316,7 @@ func _test_transitions() -> void:
 			if s.current and not seen.has(s.current.state):
 				seen.append(s.current.state)
 			if job[2] != "":
-				opened = maxf(opened, absf(f.part_open(job[2]) - f.part_rest(job[2])))
+				opened = maxf(opened, absf(pf.part_open(job[2]) - pf.part_rest(job[2])))
 			if s.current and s.current.state == "do":
 				break
 		var prop := s.body.prop_name
@@ -1306,13 +1328,13 @@ func _test_transitions() -> void:
 				exited = true
 			if s.current == null and s.queue.is_empty():
 				break
-		var closed: bool = job[2] == "" or f.part_open(job[2]) == f.part_rest(job[2])
+		var closed: bool = job[2] == "" or pf.part_open(job[2]) == pf.part_rest(job[2])
 		check(seen.has("enter") and seen.has("do") and s.current == null and closed and (job[2] == "" or opened > 0.95) and s.body.prop_name == "",
 			"scenette %s: entra, fa, esce (stati %s, uscita %s, aperto %.0f%%, poi chiuso %s)" % [job[1], seen, exited, opened * 100.0, closed])
 		if job[1] == "spuntino":
 			check(prop == "patatine", "frigo: il sacchetto preso dal frigo è in mano mentre mangia")
 		if job[1] == "dormi":
-			check(f.blanket_fold() == 0.0, "letto: la coperta torna stesa dopo che si è alzato")
+			check(f.blanket_fold() > 0.5, "letto: alzandosi lascia il letto disfatto (si rifà a parte)")
 	# annullata a metà dell'entrata: la porta torna chiusa
 	var sh: Furniture = fz.call("doccia")
 	if sh:

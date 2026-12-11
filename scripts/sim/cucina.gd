@@ -161,7 +161,8 @@ static func meal_chain(sim: Sim, a: SimAction) -> Array:
 	var counter: Furniture = _nearest(lot, sim, ["piano_cucina"])
 	var meal: float = float(a.adef.get("meal", 1.5))
 	if counter:
-		var chop := {"id": "taglia", "label": "Taglia gli ingredienti", "dur": 10.0 if what != "pasto" else 8.0, "fx": {}, "use": "near", "pose": "chop", "prop": "coltello", "lean": 0.28, "skill": "cucina", "skill_rate": 0.01}
+		var chop := {"id": "taglia", "label": "Taglia gli ingredienti", "dur": 10.0 if what != "pasto" else 8.0, "fx": {}, "use": "near", "pose": "chop", "prop": "coltello", "lean": 0.28, "skill": "cucina", "skill_rate": 0.01,
+			"chain": what, "meal": meal}
 		var c := SimAction.use(counter, chop, a.autonomous)
 		c.extra = counter
 		chain.append(c)
@@ -172,13 +173,21 @@ static func meal_chain(sim: Sim, a: SimAction) -> Array:
 		var plate := {"id": "impiatta", "label": "Prepara il piatto", "dur": 2.0, "fx": {}, "use": "near", "pose": "use", "special": "meal", "meal": meal, "no_counter": counter == null}
 		chain.append(SimAction.use(counter if counter else fridge, plate, a.autonomous))
 	else:
-		var cook: Dictionary = a.adef.duplicate()
-		cook.erase("chain")
-		cook.erase("expand")
+		# si cuoce sul fornello (o sul barbecue, per la grigliata)
+		var stove: Furniture = a.furniture if a.furniture and a.furniture.def_id == "barbecue" else _nearest(lot, sim, ["fornello"])
+		if stove == null:
+			Game.notify("Serve un fornello libero per cucinare un pasto.")
+			return []
+		var cook: Dictionary = {"id": "cucina", "label": "Cucina un pasto", "fx": {"divertimento": 0.15}, "use": "near", "pose": "cook", "prop": "mestolo",
+			"lean": 0.3, "special": "meal", "skill": "cucina", "skill_rate": 0.012}
+		if a.furniture and a.furniture.def_id == "barbecue":
+			cook = a.adef.duplicate()
+			cook.erase("chain")
+			cook.erase("expand")
 		cook.meal = meal
 		cook.no_counter = counter == null
 		cook.dur = 20.0
-		chain.append(SimAction.use(a.furniture, cook, a.autonomous))
+		chain.append(SimAction.use(stove, cook, a.autonomous))
 	for x in chain:
 		x.chain_id = cid
 	return chain
@@ -322,6 +331,25 @@ static func trash_chain(sim: Sim, fridge: Furniture) -> Array:
 
 
 ## Svuota il cestino di casa nel cassonetto.
+## Il giornale da buttare: nel cestino di casa più vicino, o nel cassonetto in strada.
+static func paper_trash_action(sim: Sim) -> SimAction:
+	var best: Furniture = null
+	var bd := INF
+	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
+		if f.def_id in ["cestino", "cassonetto"] and not Piani.access(f).is_empty():
+			if f.def_id == "cestino" and int(f.get_meta("fill", 0)) >= BIN_SIZE:
+				continue
+			var d := Vector2(sim.cell).distance_to(f.center()) + (0.0 if Piani.lot_of(f) == sim.lot else 8.0)
+			if d < bd:
+				bd = d
+				best = f
+	if best == null:
+		return null
+	var ad := {"id": "butta_giornale", "label": "Butta il giornale", "dur": 2.0, "fx": {}, "use": "near", "pose": "use",
+		"prop": "giornale_rotolo", "carry": "giornale_rotolo", "special": "drop_trash"}
+	return SimAction.use(best, ad, true)
+
+
 static func empty_bin_chain(sim: Sim, bin: Furniture) -> Array:
 	var dump: Furniture = null
 	for f in (Game.piani.lot(0).furniture if Game.piani else sim.lot.furniture):
@@ -331,7 +359,7 @@ static func empty_bin_chain(sim: Sim, bin: Furniture) -> Array:
 		Game.notify("Non c'è un cassonetto dove svuotarlo.")
 		return []
 	var take := {"id": "prendi_sacco", "label": "Togli il sacco dal cestino", "dur": 3.0, "fx": {}, "use": "near", "pose": "use", "special": "bin_out"}
-	var drop := {"id": "butta", "label": "Butta il sacco nel cassonetto", "dur": 2.0, "fx": {}, "use": "near", "pose": "use", "prop": "sacchetto", "carry": "sacchetto", "special": "drop_trash"}
+	var drop := {"id": "butta", "label": "Butta il sacco nel cassonetto", "dur": 2.0, "fx": {}, "use": "near", "pose": "use", "prop": "sacco", "carry": "sacco", "special": "drop_trash"}
 	var a := SimAction.use(bin, take)
 	var b := SimAction.use(dump, drop)
 	var cid := randi()

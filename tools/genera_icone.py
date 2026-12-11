@@ -81,6 +81,16 @@ def main():
             c = (196, 150, 96, 255) if (i + j) % 2 == 0 else (160, 116, 70, 255)
             d.polygon([(16 + (i - j) * 4, 8 + (i + j) * 3), (20 + (i - j) * 4, 11 + (i + j) * 3), (16 + (i - j) * 4, 14 + (i + j) * 3), (12 + (i - j) * 4, 11 + (i + j) * 3)], fill=c)
     save(im, "pavimento")
+    # terreno: quadranti di prato, terra, ghiaia e sabbia, con un pennello
+    im = new(); d = ImageDraw.Draw(im)
+    cols = [(80, 160, 70, 255), (120, 84, 48, 255), (150, 148, 140, 255), (214, 190, 128, 255)]
+    for i in range(4):
+        for j in range(4):
+            c = cols[(i * 3 + j * 2 + (i * j) % 3) % 4]
+            d.polygon([(16 + (i - j) * 4, 10 + (i + j) * 3), (20 + (i - j) * 4, 13 + (i + j) * 3), (16 + (i - j) * 4, 16 + (i + j) * 3), (12 + (i - j) * 4, 13 + (i + j) * 3)], fill=c)
+    d.line([20, 10, 27, 2], fill=WOOD2, width=2)
+    d.polygon([(17, 10), (21, 8), (22, 12), (18, 14)], fill=(120, 84, 48, 255), outline=INK)
+    save(im, "terreno")
     im = new(); d = ImageDraw.Draw(im)
     d.rectangle([6, 4, 24, 12], fill=(220, 90, 70, 255), outline=INK)
     d.rectangle([14, 12, 17, 16], fill=(180, 180, 180, 255), outline=INK)
@@ -156,9 +166,24 @@ def ui_icons():
     d.arc([10, 3, 22, 17], 180, 360, fill=INK, width=2)
     d.text((12, 14), "$", fill=GOLD)
     save(im, "modo_compra")
+    # Costruisci: una casetta con la gru che le cala sopra il tetto
     im = new(); d = ImageDraw.Draw(im)
-    d.line([8, 26, 20, 12], fill=WOOD2, width=4)
-    d.polygon([(14, 6), (26, 6), (28, 12), (22, 16), (14, 11)], fill=(160, 165, 175, 255), outline=INK)
+    YEL = (244, 188, 40, 255)
+    YEL2 = (196, 140, 20, 255)
+    d.rectangle([22, 5, 25, 29], fill=YEL, outline=INK)                 # torre
+    for y in range(8, 29, 4):
+        d.line([23, y, 24, y + 3], fill=YEL2)
+    d.rectangle([3, 3, 30, 6], fill=YEL, outline=INK)                   # braccio
+    for x in range(6, 22, 4):
+        d.line([x, 4, x + 2, 5], fill=YEL2)
+    d.rectangle([26, 7, 30, 10], fill=(110, 110, 120, 255), outline=INK)  # contrappeso
+    d.line([23, 1, 23, 3], fill=INK); d.line([18, 1, 28, 1], fill=INK)  # tiranti
+    d.line([8, 7, 8, 12], fill=INK)                                     # cavo e gancio
+    d.rectangle([6, 12, 10, 14], fill=(170, 60, 50, 255), outline=INK)
+    d.rectangle([3, 21, 18, 29], fill=WALL, outline=INK)                # casetta
+    d.polygon([(1, 22), (10, 15), (20, 22)], fill=(200, 70, 60, 255), outline=INK)
+    d.rectangle([9, 24, 12, 29], fill=WOOD, outline=INK)
+    d.rectangle([14, 23, 16, 25], fill=GLASS)
     save(im, "modo_costruisci")
     im = new(); d = ImageDraw.Draw(im)
     for y in (8, 15, 22):

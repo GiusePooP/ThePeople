@@ -60,6 +60,7 @@ func setup(world: Node3D) -> void:
 		p.bus = "Effetti"
 		p.stream = load("res://assets/audio/sfx/%s.wav" % n)
 		p.volume_db = -80.0
+		p.add_to_group("world_sound")
 		add_child(p)
 		_players[n] = p
 	_rain = _make_rain(2200, Vector3(40, 0.5, 40), 0.22)

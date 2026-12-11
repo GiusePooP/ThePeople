@@ -152,7 +152,7 @@ func on_special(sim: Sim, special: String) -> bool:
 				sim.die("è stato avvolto dalle fiamme mentre cercava di spegnerle.")
 				return true
 			extinguish(f)
-			if f.def_id in Hacker.BREAKABLE + ["computer"]:
+			if f.def_id in Hacker.BREAKABLE + ["computer", "fornello"]:
 				f.set_meta("guasto", true)
 			sim.needs.igiene = maxf(0.0, sim.needs.igiene - 20.0)
 			Game.notify("%s spegne il fuoco con una coperta bagnata e un secchio d'acqua. Tossisce, è nero di fumo, ma è vivo." % sim.sim_name)

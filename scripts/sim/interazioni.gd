@@ -3,7 +3,7 @@ extends RefCounted
 ## Azioni che coinvolgono più oggetti: mangiare seduti, guardare la TV dal
 ## divano, controllare la posta.
 
-const SEATS := ["sedia", "divano", "poltrona"]
+const SEATS := ["sedia", "sedia_ufficio", "divano", "poltrona"]
 
 const MAIL_PLAIN := [
 	"Un volantino: \"Pizzeria Da Gino, la 616 è in offerta\".",
@@ -46,7 +46,7 @@ static func find_seat(lot: Lot, sim: Sim, room_cell: Vector2i = Vector2i(-1, -1)
 	return best
 
 
-const DESKS := ["computer", "scacchiera", "banco_lavoro"]
+const DESKS := ["scrivania", "scacchiera", "banco_lavoro"]
 
 
 ## Il mobile davanti a una sedia (la cella verso cui è rivolta).
@@ -66,23 +66,24 @@ static func dining_seat(lot: Lot, sim: Sim) -> Dictionary:
 		var tier := -1
 		var ad := {}
 		var plate := Vector3.INF
-		if f.def_id == "sedia":
+		if f.def_id in ["sedia", "sedia_ufficio"]:
 			var t := facing(lot, f)
 			var sa := seat_adef(f)
 			ad = {"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO)}
-			if t and t.def_id == "tavolo":
+			var front := f.center() + f.rotate_local(Vector2(0, 1))
+			var busy: bool = t != null and lot.top_at(Vector2i(floori(front.x), floori(front.y))) != null
+			if t and busy:
+				tier = 2     # lì davanti c'è il computer o una lampada: niente piatto sul tavolo
+			elif t and t.def_id == "tavolo":
 				tier = 0
 			elif t and DESKS.has(t.def_id):
 				tier = 1
 			else:
 				tier = 2
 			if tier < 2:
-				var fw := f.center() + f.rotate_local(Vector2(0, 1)) * 0.72
-				plate = Vector3(fw.x, (t.def.height if t.def_id != "computer" else 0.77) + 0.02, fw.y)
-		elif f.def_id == "computer":
-			tier = 1
-			ad = {"seat": 0.47, "use_pos": Vector3(-0.45, 0, 0.3), "use_yaw": PI}
-			plate = f.world_point(Vector3(-0.15, 0.79, -0.35))
+				# il piatto vicino al bordo, davanti alla sedia, appoggiato sul piano
+				var fw := f.center() + f.rotate_local(Vector2(0, 1)) * 0.64
+				plate = Vector3(fw.x, float(t.def.surface) + 0.013, fw.y)
 		elif SEATS.has(f.def_id) or f.def_id == "poltrona":
 			var sa := seat_adef(f)
 			ad = {"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO)}

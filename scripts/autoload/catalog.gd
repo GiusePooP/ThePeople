@@ -45,18 +45,33 @@ var SOCIAL_ACTIONS: Array = [   # quelle che i Sim scelgono da soli (vedi Social
 	Socialita.action("chiacchiera"), Socialita.action("scherza"), Socialita.action("abbraccia"),
 ]
 
+## Pavimenti: dipingono i quadranti del terreno (style: 0 parquet, 1 piastrelle, 2 moquette, 3 cotto, 4 marmo).
 var FLOORS: Array = [
-	{"name": "Parquet", "price": 8, "a": Color("#b07a45"), "b": Color("#a26d3b")},
-	{"name": "Piastrelle", "price": 10, "a": Color("#e9eef2"), "b": Color("#cdd7df")},
-	{"name": "Moquette", "price": 6, "a": Color("#5d7fb8"), "b": Color("#5878b0")},
-	{"name": "Cotto", "price": 9, "a": Color("#c4673a"), "b": Color("#b65d33")},
-	{"name": "Marmo", "price": 20, "a": Color("#f2efe8"), "b": Color("#ddd7cc")},
+	{"name": "Parquet", "price": 8, "a": Color("#b07a45"), "b": Color("#a26d3b"), "style": 0},
+	{"name": "Piastrelle", "price": 10, "a": Color("#e9eef2"), "b": Color("#cdd7df"), "style": 1},
+	{"name": "Moquette", "price": 6, "a": Color("#5d7fb8"), "b": Color("#5878b0"), "style": 2},
+	{"name": "Cotto", "price": 9, "a": Color("#c4673a"), "b": Color("#b65d33"), "style": 3},
+	{"name": "Marmo", "price": 20, "a": Color("#f2efe8"), "b": Color("#ddd7cc"), "style": 4},
+	{"name": "Parquet scuro", "price": 12, "a": Color("#6e4428"), "b": Color("#5e3a22"), "style": 0},
+	{"name": "Piastrelle a scacchi", "price": 12, "a": Color("#f2efe8"), "b": Color("#2b2b30"), "style": 1},
+]
+
+## Terreni da dipingere fuori (0 = prato, il terreno di partenza).
+var TERRAINS: Array = [
+	{"name": "Prato", "price": 0, "a": Color("#3f7a2a")},
+	{"name": "Terra battuta", "price": 2, "a": Color("#6b4a2a")},
+	{"name": "Ghiaia", "price": 3, "a": Color("#8e8b84")},
+	{"name": "Sabbia", "price": 2, "a": Color("#c8b07a")},
+	{"name": "Lastricato", "price": 6, "a": Color("#7a7874")},
+	{"name": "Prato fiorito", "price": 3, "a": Color("#5a9a3a")},
 ]
 
 var WALL_COLORS: Array = [
 	Color("#efe3c8"), Color("#cfe2f3"), Color("#f4d6d6"), Color("#d8ecd2"),
 	Color("#ffffff"), Color("#c9b49a"), Color("#8fa7c8"), Color("#e8c26a"),
 ]
+
+const HOSTS := {"tavolo": "table", "scrivania": "table", "banco_lavoro": "table", "piano_cucina": "counter", "comodino": "low"}
 
 var CATEGORIES: Array = ["Sedute", "Superfici", "Cucina", "Camera", "Bagno", "Elettronica", "Hobby", "Decorazioni", "Illuminazione"]
 
@@ -65,6 +80,9 @@ var DEFS: Dictionary = {}
 
 func _init() -> void:
 	_build_defs()
+	# i mobili su cui si appoggiano lampade e computer ("table": ci si siede davanti)
+	for id in HOSTS:
+		DEFS[id]["host"] = HOSTS[id]
 
 
 func defs_in_category(cat: String) -> Array:
@@ -128,6 +146,17 @@ func _def(id: String, name: String, price: int, cat: String, size: Vector2i, par
 	for p in parts:
 		top = maxf(top, p.pos.y + p.size.y * 0.5)
 	d["height"] = top
+	# il piano d'appoggio: la cima delle parti più larghe (non il vaso di fiori sopra)
+	if not d.has("surface"):
+		var big := 0.0
+		for p in parts:
+			if p.get("shape", "box") == "box" and not p.has("hinge") and not p.has("slide"):
+				big = maxf(big, p.size.x * p.size.z)
+		var surf := 0.0
+		for p in parts:
+			if p.get("shape", "box") == "box" and not p.has("hinge") and not p.has("slide") and p.size.x * p.size.z >= big * 0.6:
+				surf = maxf(surf, p.pos.y + p.size.y * 0.5)
+		d["surface"] = surf if surf > 0.0 else top
 	DEFS[id] = d
 
 
@@ -160,6 +189,7 @@ func _build_defs() -> void:
 	], [
 		_a("spuntino", "Fai uno spuntino", 20, {"fame": 1.3}, {"pose": "eat", "prop": "patatine", "food_cost": 1}),
 		_a("pasto", "Prepara un pasto veloce", 15, {"fame": 0.1}, {"expand": "meal", "chain": "pasto", "meal": 1.5, "score_fx": {"fame": 1.6}}),
+		_a("cucina", "Cucina un pasto", 35, {"divertimento": 0.15}, {"expand": "meal", "chain": "cucina", "meal": 2.0, "score_fx": {"fame": 2.0}, "skill": "cucina"}),
 		_a("provviste", "Controlla le provviste", 2, {}, {"special": "pantry"}),
 		_a("butta_cibo", "Butta il cibo andato a male", 3, {}, {"expand": "trash_food"}),
 		_a("spesa", "Comprare provviste (a piedi)", 60, {}, {"expand": "shop"}),
@@ -174,20 +204,27 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.22, 0.02, 0.22), Vector3(0.22, 0.91, 0.15), "#555555"),
 		_p("box", Vector3(0.7, 0.45, 0.02), Vector3(0, 0.4, 0.41), "#333333"),
 		_p("cyl", Vector3(0.2, 0.02, 0.2), Vector3(-0.22, 0.925, 0.15), "#ff8a2a", {"active_only": true, "glow": true}),
-		_p("cyl", Vector3(0.3, 0.06, 0.3), Vector3(-0.22, 0.96, 0.15), "#3a3a3e", {"active_only": true}),
-		_p("cyl", Vector3(0.25, 0.02, 0.25), Vector3(-0.22, 0.985, 0.15), "#d9a441", {"active_only": true}),
-		_p("box", Vector3(0.28, 0.025, 0.04), Vector3(0.0, 0.965, 0.15), "#2b2b30", {"active_only": true}),
+		# la padella (resta sul fornello anche spento, col cibo dentro)
+		_p("cyl", Vector3(0.3, 0.06, 0.3), Vector3(-0.22, 0.96, 0.15), "#3a3a3e", {"when_meta": "padella"}),
+		_p("cyl", Vector3(0.25, 0.02, 0.25), Vector3(-0.22, 0.985, 0.15), "#d9a441", {"when_meta": "padella"}),
+		_p("box", Vector3(0.28, 0.025, 0.04), Vector3(0.0, 0.965, 0.15), "#2b2b30", {"when_meta": "padella"}),
+		# manopole sul frontale
+		_p("cyl", Vector3(0.05, 0.03, 0.05), Vector3(-0.3, 0.75, 0.41), "#2b2b2b", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.05, 0.03, 0.05), Vector3(-0.1, 0.75, 0.41), "#2b2b2b", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.05, 0.03, 0.05), Vector3(0.1, 0.75, 0.41), "#2b2b2b", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.05, 0.03, 0.05), Vector3(0.3, 0.75, 0.41), "#2b2b2b", {"rot": Vector3(PI * 0.5, 0, 0)}),
 	], [
-		_a("cucina", "Cucina un pasto", 35, {"divertimento": 0.15}, {"pose": "cook", "prop": "mestolo", "lean": 0.3, "special": "meal", "expand": "meal", "chain": "cucina", "meal": 2.0, "score_fx": {"fame": 2.0}, "skill": "cucina", "skill_rate": 0.012}),
+		_a("pulisci_fornello", "Pulisci", 15, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "straccio", "work": {"h": 0.93, "d": 0.5, "v": false}}),
+		_a("smanetta", "Smanetta", 30, {"divertimento": 0.25}, {"special": "tinker_stove", "skill": "manualita", "skill_rate": 0.03, "min_skill": {"manualita": 5}}),
 	], front)
 
 	_def("piano_cucina", "Piano di lavoro", 150, "Superfici", Vector2i(1, 1), [
 		_p("box", Vector3(0.95, 0.86, 0.9), Vector3(0, 0.43, -0.05), "#d9c4a3"),
 		_p("box", Vector3(0.98, 0.05, 0.95), Vector3(0, 0.885, -0.03), "#e8e6e1"),
 		_p("box", Vector3(0.4, 0.03, 0.02), Vector3(0, 0.7, 0.41), "#888888"),
-		_p("box", Vector3(0.42, 0.03, 0.3), Vector3(0, 0.925, 0.1), "#b98b55", {"active_only": true}),
-		_p("box", Vector3(0.08, 0.04, 0.05), Vector3(-0.08, 0.955, 0.12), "#d64a3a", {"active_only": true}),
-		_p("box", Vector3(0.06, 0.04, 0.06), Vector3(0.06, 0.955, 0.06), "#e8c84a", {"active_only": true}),
+		_p("box", Vector3(0.42, 0.03, 0.3), Vector3(0, 0.925, 0.1), "#b98b55", {"when_meta": "tagliere"}),
+		_p("box", Vector3(0.08, 0.04, 0.05), Vector3(-0.08, 0.955, 0.12), "#d64a3a", {"when_meta": "tagliere"}),
+		_p("box", Vector3(0.06, 0.04, 0.06), Vector3(0.06, 0.955, 0.06), "#e8c84a", {"when_meta": "tagliere"}),
 		_p("sph", Vector3(0.09, 0.07, 0.09), Vector3(0.1, 0.96, 0.16), "#5aa84a", {"active_only": true}),
 	], [], front, {"decor": 0.5})
 
@@ -218,6 +255,20 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.48, 0.5, 0.05), Vector3(0, 0.72, -0.21), "#a8734a"),
 	] + chair_legs, "sedia", Vector3(0, 0, -0.3)), [
 		_a("siedi", "Siediti", 45, {"comfort": 1.2}, {"use": "on", "pose": "sit", "seat": 0.47, "use_pos": Vector3(0, 0, 0.05)}),
+	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
+
+	_def("sedia_ufficio", "Sedia da ufficio", 140, "Sedute", Vector2i(1, 1), _slide([
+		_p("cyl", Vector3(0.46, 0.07, 0.46), Vector3(0, 0.46, 0.02), "#2b2b30"),
+		_p("box", Vector3(0.44, 0.46, 0.06), Vector3(0, 0.76, -0.21), "#2b2b30"),
+		_p("box", Vector3(0.05, 0.3, 0.04), Vector3(0, 0.55, -0.2), "#7a7a80"),
+		_p("cyl", Vector3(0.05, 0.38, 0.05), Vector3(0, 0.23, 0.02), "#7a7a80"),
+		_p("cyl", Vector3(0.52, 0.03, 0.52), Vector3(0, 0.05, 0.02), "#55555c", {"top": 0.3}),
+		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(0.22, 0.03, 0.02), "#1a1a1e"),
+		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(-0.22, 0.03, 0.02), "#1a1a1e"),
+		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(0, 0.03, 0.24), "#1a1a1e"),
+		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(0, 0.03, -0.2), "#1a1a1e"),
+	], "sedia", Vector3(0, 0, -0.3)), [
+		_a("siedi", "Siediti", 45, {"comfort": 1.3}, {"use": "on", "pose": "sit", "seat": 0.48, "use_pos": Vector3(0, 0, 0.05)}),
 	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
 
 	_def("poltrona", "Poltrona imbottita", 250, "Sedute", Vector2i(1, 1), [
@@ -252,6 +303,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.96, 0.08, 1.48), Vector3(0, 0.56, 0.22), "#3d6fd6", {"blanket": true}),
 	], [
 		_a("dormi", "Dormi", 600, {"energia": 0.263, "comfort": 0.1}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.53, "stop_when": "energia", "continuous": true}),
+		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
 	], [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(1, -0.5), Vector2(-1, -0.5)])
 
 	_def("letto_doppio", "Letto matrimoniale", 900, "Camera", Vector2i(2, 2), [
@@ -263,6 +315,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(1.96, 0.08, 1.48), Vector3(0, 0.58, 0.22), "#7a3fa0", {"blanket": true}),
 	], [
 		_a("dormi", "Dormi", 600, {"energia": 0.293, "comfort": 0.15}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.56, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
+		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
 	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)])
 
 	_def("letto_lusso", "Letto a baldacchino", 2600, "Camera", Vector2i(2, 2), [
@@ -281,6 +334,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.04, 1.2, 2.0), Vector3(0.98, 1.6, 0), "#7a1c2a"),
 	], [
 		_a("dormi", "Dormi", 600, {"energia": 0.333, "comfort": 0.25}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.62, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
+		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
 	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)], {"decor": 3.0})
 
 	var books := []
@@ -302,12 +356,12 @@ func _build_defs() -> void:
 
 	# --- Bagno ---
 	_def("wc", "WC", 300, "Bagno", Vector2i(1, 1), [
-		# piede, tazza, sedile e coperchio alzato, cassetta con il pulsante
-		_p("cyl", Vector3(0.26, 0.3, 0.32), Vector3(0, 0.15, 0.02), "#ffffff"),
-		_p("cyl", Vector3(0.42, 0.14, 0.52), Vector3(0, 0.34, 0.06), "#f6f6f2", {"top": 0.92}),
-		_p("cyl", Vector3(0.44, 0.03, 0.54), Vector3(0, 0.425, 0.07), "#e3e8ee", {"top": 1.0}),
-		_p("cyl", Vector3(0.3, 0.012, 0.38), Vector3(0, 0.43, 0.08), "#9fc8de", {"top": 1.0}),
-		_p("box", Vector3(0.42, 0.46, 0.03), Vector3(0, 0.66, -0.2), "#e3e8ee", {"rot": Vector3(-0.15, 0, 0), "hinge": "coperchio", "pivot": Vector3(0, 0.44, -0.17), "axis": Vector3.RIGHT, "angle": 1.705, "rest": 1.0}),
+		# piede e tazza ovali, sedile e coperchio in legno che seguono la tazza, cassetta con il pulsante
+		_p("cyl", Vector3(0.26, 0.3, 0.34), Vector3(0, 0.15, 0.02), "#ffffff", {"oval": true}),
+		_p("cyl", Vector3(0.4, 0.14, 0.5), Vector3(0, 0.34, 0.06), "#f6f6f2", {"top": 0.92, "oval": true}),
+		_p("ring", Vector3(0.41, 0.03, 0.51), Vector3(0, 0.425, 0.06), "#c08e58", {"oval": true, "inner": 0.58}),
+		_p("cyl", Vector3(0.24, 0.012, 0.32), Vector3(0, 0.415, 0.07), "#9fc8de", {"oval": true}),
+		_p("cyl", Vector3(0.41, 0.025, 0.51), Vector3(0, 0.7, -0.2), "#c99a62", {"oval": true, "rot": Vector3(-PI * 0.5 - 0.15, 0, 0), "hinge": "coperchio", "pivot": Vector3(0, 0.44, -0.17), "axis": Vector3.RIGHT, "angle": 1.705, "rest": 1.0}),
 		_p("box", Vector3(0.46, 0.42, 0.18), Vector3(0, 0.66, -0.36), "#f6f6f6"),
 		_p("box", Vector3(0.48, 0.04, 0.2), Vector3(0, 0.88, -0.36), "#ffffff"),
 		_p("cyl", Vector3(0.07, 0.015, 0.07), Vector3(0, 0.905, -0.36), "#c8ccd4"),
@@ -316,12 +370,12 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.14, 0.02, 0.02), Vector3(0.36, 0.71, -0.45), "#c8ccd4"),
 	], [
 		_a("usa", "Usa il WC", 12, {"vescica": 8.5}, {"use": "on", "pose": "sit", "seat": 0.44, "use_pos": Vector3(0, 0, 0.05), "undress": "gambe"}),
-		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
-		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "scopino", "work": {"h": 0.42, "d": 0.6, "v": false}}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015, "pose": "plunge", "prop": "sturalavandini", "work": {"h": 0.42, "d": 0.62}}),
 	], front)
 
 	_def("lavandino", "Lavandino", 180, "Bagno", Vector2i(1, 1), [
-		# colonna, catino, rubinetto con le manopole, specchietto e mensola
+		# colonna, catino, rubinetto con le manopole (lo specchio ora è un oggetto a parte)
 		_p("cyl", Vector3(0.2, 0.78, 0.18), Vector3(0, 0.39, -0.18), "#ffffff"),
 		_p("box", Vector3(0.62, 0.16, 0.46), Vector3(0, 0.86, -0.12), "#ffffff"),
 		_p("box", Vector3(0.48, 0.04, 0.3), Vector3(0, 0.92, -0.08), "#d8e6ee"),
@@ -331,56 +385,66 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.02, 0.14, 0.02), Vector3(0, 0.99, -0.18), "#bfe6ff", {"glass": true, "active_only": true}),
 		_p("cyl", Vector3(0.045, 0.04, 0.045), Vector3(-0.1, 0.98, -0.3), "#d84a3a"),
 		_p("cyl", Vector3(0.045, 0.04, 0.045), Vector3(0.1, 0.98, -0.3), "#3a7ad8"),
-		_p("box", Vector3(0.5, 0.6, 0.02), Vector3(0, 1.55, -0.46), "#9fd0e6", {"glass": true}),
-		_p("box", Vector3(0.54, 0.64, 0.015), Vector3(0, 1.55, -0.475), "#c8ccd4"),
-		_p("box", Vector3(0.5, 0.03, 0.1), Vector3(0, 1.2, -0.42), "#ffffff"),
-		_p("cyl", Vector3(0.05, 0.12, 0.05), Vector3(-0.15, 1.27, -0.42), "#5ab88a"),
-		_p("cyl", Vector3(0.04, 0.1, 0.04), Vector3(0.12, 1.26, -0.42), "#e8a0c0"),
 	], [
 		_a("lava", "Lavati le mani", 8, {"igiene": 1.6}, {"pose": "wash"}),
-		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
-		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "spugna", "work": {"h": 0.92, "d": 0.5, "v": false}}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015, "pose": "plunge", "prop": "sturalavandini", "work": {"h": 0.9, "d": 0.5}}),
 	], front)
 
+	_def("specchio_bagno", "Specchio da bagno con mensola", 120, "Bagno", Vector2i(1, 1), [
+		_p("box", Vector3(0.54, 0.64, 0.015), Vector3(0, 1.55, -0.422), "#c8ccd4"),
+		_p("box", Vector3(0.5, 0.6, 0.02), Vector3(0, 1.55, -0.41), "#cfe6ff", {"mirror": true}),
+		_p("box", Vector3(0.5, 0.03, 0.1), Vector3(0, 1.2, -0.38), "#ffffff"),
+		_p("cyl", Vector3(0.05, 0.12, 0.05), Vector3(-0.15, 1.27, -0.38), "#5ab88a"),
+		_p("cyl", Vector3(0.04, 0.1, 0.04), Vector3(0.12, 1.26, -0.38), "#e8a0c0"),
+		_p("cyl", Vector3(0.03, 0.11, 0.03), Vector3(0.02, 1.27, -0.38), "#4a8ad8"),
+	], [
+		_a("guardati", "Guardati allo specchio", 6, {"comfort": 0.4}, {"special": "horror:doppelganger"}),
+		_a("parla", "Esercitati a parlare", 30, {"divertimento": 0.15}, {"skill": "carisma", "skill_rate": 0.022, "voice": "chat", "voice_rate": 0.6}),
+		_a("parla_specchio", "Parla con il tuo riflesso", 60, {"sociale": 0.9, "divertimento": 0.1}, {"voice": "chat", "voice_rate": 0.8, "mirror_talk": true, "special": "mirror"}),
+	], [Vector2(0, 0)], {"decor": 1.0, "wall": true})
+
 	_def("doccia", "Doccia", 650, "Bagno", Vector2i(1, 1), [
-		_p("box", Vector3(0.96, 0.1, 0.96), Vector3(0, 0.05, 0), "#f4f8fc"),
-		_p("box", Vector3(0.96, 2.1, 0.05), Vector3(0, 1.15, -0.455), "#dfe9f2"),
-		_p("box", Vector3(0.04, 2.0, 0.92), Vector3(-0.46, 1.1, 0.02), "#a9dcff", {"glass": true}),
-		_p("box", Vector3(0.04, 2.0, 0.92), Vector3(0.46, 1.1, 0.02), "#a9dcff", {"glass": true}),
-		_p("box", Vector3(0.88, 2.0, 0.03), Vector3(0, 1.1, 0.465), "#a9dcff", {"glass": true, "hinge": "porta", "pivot": Vector3(-0.44, 1.1, 0.465), "angle": -1.75}),
-		_p("box", Vector3(0.03, 0.22, 0.04), Vector3(0.38, 1.05, 0.5), "#c9c9cf", {"hinge": "porta", "pivot": Vector3(-0.44, 1.1, 0.465), "angle": -1.75}),
-		_p("cyl", Vector3(0.15, 0.04, 0.15), Vector3(0, 2.0, -0.33), "#9aa5b1"),
+		# tutto dentro la cella al netto dei muri (spessi 0.07 per lato): niente compenetrazioni
+		_p("box", Vector3(0.84, 0.1, 0.84), Vector3(0, 0.05, 0), "#f4f8fc"),
+		_p("box", Vector3(0.84, 2.1, 0.03), Vector3(0, 1.15, -0.405), "#dfe9f2"),
+		_p("box", Vector3(0.03, 2.0, 0.78), Vector3(-0.405, 1.1, 0.0), "#a9dcff", {"glass": true}),
+		_p("box", Vector3(0.03, 2.0, 0.78), Vector3(0.405, 1.1, 0.0), "#a9dcff", {"glass": true}),
+		_p("box", Vector3(0.78, 2.0, 0.03), Vector3(0, 1.1, 0.405), "#a9dcff", {"glass": true, "hinge": "porta", "pivot": Vector3(-0.39, 1.1, 0.405), "angle": -1.75}),
+		_p("box", Vector3(0.03, 0.22, 0.04), Vector3(0.32, 1.05, 0.43), "#c9c9cf", {"hinge": "porta", "pivot": Vector3(-0.39, 1.1, 0.405), "angle": -1.75}),
+		_p("cyl", Vector3(0.15, 0.04, 0.15), Vector3(0, 2.0, -0.3), "#9aa5b1"),
+		_p("cyl", Vector3(0.025, 0.4, 0.025), Vector3(0, 2.0, -0.36), "#9aa5b1", {"rot": Vector3(PI * 0.5, 0, 0)}),
 	], [
 		_a("doccia", "Fai la doccia", 30, {"igiene": 3.5}, {"use": "on", "pose": "shower", "use_pos": Vector3(0, 0.1, 0), "undress": "nudo"}),
-		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
-		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "spugna", "work": {"h": 1.25, "d": 0.42, "v": true}}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015, "pose": "plunge", "prop": "sturalavandini", "work": {"h": 0.12, "d": 0.6}}),
 	], front)
 
 	_def("vasca", "Vasca da bagno", 850, "Bagno", Vector2i(1, 2), [
 		# guscio con il bordo arrotondato, la vasca interna, l'acqua, i piedini
-		_p("box", Vector3(0.9, 0.5, 1.9), Vector3(0, 0.3, 0), "#f6f6f2"),
-		_p("box", Vector3(0.96, 0.06, 1.96), Vector3(0, 0.57, 0), "#ffffff"),
-		_p("box", Vector3(0.72, 0.3, 1.66), Vector3(0, 0.45, 0.02), "#e4ecf2"),
-		_p("box", Vector3(0.7, 0.02, 1.62), Vector3(0, 0.46, 0.02), "#8fd3ff", {"glass": true}),
+		_p("box", Vector3(0.82, 0.5, 1.8), Vector3(0, 0.3, 0), "#f6f6f2"),
+		_p("box", Vector3(0.85, 0.06, 1.84), Vector3(0, 0.57, 0), "#ffffff"),
+		_p("box", Vector3(0.66, 0.3, 1.56), Vector3(0, 0.45, 0.02), "#e4ecf2"),
+		_p("box", Vector3(0.64, 0.02, 1.52), Vector3(0, 0.46, 0.02), "#8fd3ff", {"glass": true}),
 		_p("cyl", Vector3(0.24, 0.05, 0.24), Vector3(0, 0.6, 0.6), "#ffffff", {"rot": Vector3(0.5, 0, 0)}),
 		# rubinetto e soffione sulla testata
-		_p("box", Vector3(0.18, 0.05, 0.06), Vector3(0, 0.66, -0.88), "#c8ccd4"),
-		_p("cyl", Vector3(0.03, 0.14, 0.03), Vector3(0, 0.63, -0.86), "#c8ccd4"),
-		_p("box", Vector3(0.04, 0.03, 0.12), Vector3(0, 0.7, -0.8), "#c8ccd4"),
-		_p("cyl", Vector3(0.04, 0.04, 0.04), Vector3(-0.09, 0.7, -0.88), "#d84a3a"),
-		_p("cyl", Vector3(0.04, 0.04, 0.04), Vector3(0.09, 0.7, -0.88), "#3a7ad8"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(-0.38, 0.04, -0.85), "#c8a440"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(0.38, 0.04, -0.85), "#c8a440"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(-0.38, 0.04, 0.85), "#c8a440"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(0.38, 0.04, 0.85), "#c8a440"),
+		_p("box", Vector3(0.18, 0.05, 0.06), Vector3(0, 0.66, -0.82), "#c8ccd4"),
+		_p("cyl", Vector3(0.03, 0.14, 0.03), Vector3(0, 0.63, -0.8), "#c8ccd4"),
+		_p("box", Vector3(0.04, 0.03, 0.12), Vector3(0, 0.7, -0.74), "#c8ccd4"),
+		_p("cyl", Vector3(0.04, 0.04, 0.04), Vector3(-0.09, 0.7, -0.82), "#d84a3a"),
+		_p("cyl", Vector3(0.04, 0.04, 0.04), Vector3(0.09, 0.7, -0.82), "#3a7ad8"),
+		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(-0.34, 0.04, -0.8), "#c8a440"),
+		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(0.34, 0.04, -0.8), "#c8a440"),
+		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(-0.34, 0.04, 0.8), "#c8a440"),
+		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(0.34, 0.04, 0.8), "#c8a440"),
 		# tappetino e asciugamano sul bordo
 		_p("box", Vector3(0.5, 0.01, 0.35), Vector3(0.0, 0.005, 1.2), "#7ab8d8"),
-		_p("box", Vector3(0.3, 0.03, 0.4), Vector3(0.36, 0.6, -0.4), "#f2d0a8"),
+		_p("box", Vector3(0.2, 0.03, 0.4), Vector3(0.3, 0.61, -0.4), "#f2d0a8"),
 	], [
 		# seduto verso la testata (schiena al cuscino), le gambe verso il rubinetto
 		_a("bagno", "Fai un bagno rilassante", 45, {"igiene": 2.4, "comfort": 0.8}, {"use": "on", "pose": "sit", "seat": 0.35, "use_pos": Vector3(0, 0, 0.55), "use_yaw": PI, "undress": "nudo"}),
-		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
-		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
+		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "spugna", "work": {"h": 0.5, "d": 0.5, "v": false}}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015, "pose": "plunge", "prop": "sturalavandini", "work": {"h": 0.46, "d": 0.5}}),
 	], [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(1, -0.5), Vector2(-1, -0.5)])
 
 	# --- Elettronica ---
@@ -428,22 +492,19 @@ func _build_defs() -> void:
 	], [Vector2(0, 1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, 2)])
 
 	# scrivania (fila dietro) con la sua sedia (fila davanti): ci si siede per usarlo
-	_def("computer", "Scrivania con computer", 1000, "Elettronica", Vector2i(2, 2), [
-		_p("box", Vector3(1.9, 0.05, 0.85), Vector3(0, 0.74, -0.5), "#c9a274"),
-		_p("box", Vector3(0.06, 0.72, 0.8), Vector3(-0.9, 0.36, -0.5), "#a8834f"),
-		_p("box", Vector3(0.06, 0.72, 0.8), Vector3(0.9, 0.36, -0.5), "#a8834f"),
-		_p("box", Vector3(0.2, 0.22, 0.15), Vector3(-0.45, 0.87, -0.77), "#dddddd"),
-		_p("box", Vector3(0.55, 0.42, 0.05), Vector3(-0.45, 1.15, -0.75), "#e9e4d6"),
-		_p("box", Vector3(0.48, 0.34, 0.01), Vector3(-0.45, 1.15, -0.722), "#2b3c55", {"screen": true}),
-		_p("box", Vector3(0.45, 0.03, 0.15), Vector3(-0.45, 0.78, -0.42), "#dddddd"),
-		_p("box", Vector3(0.2, 0.45, 0.45), Vector3(0.6, 0.23, -0.6), "#d8d2c0"),
-	] + _slide([
-		# sedia da ufficio
-		_p("cyl", Vector3(0.45, 0.06, 0.45), Vector3(-0.45, 0.46, 0.4), "#2b2b30"),
-		_p("box", Vector3(0.44, 0.45, 0.06), Vector3(-0.45, 0.75, 0.64), "#2b2b30"),
-		_p("cyl", Vector3(0.05, 0.4, 0.05), Vector3(-0.45, 0.22, 0.4), "#7a7a80"),
-		_p("cyl", Vector3(0.5, 0.03, 0.5), Vector3(-0.45, 0.03, 0.4), "#7a7a80", {"top": 0.3}),
-	], "sedia", Vector3(0, 0, 0.32)), [
+	# il computer si appoggia su un tavolo o una scrivania, e serve una sedia davanti
+	_def("computer", "Computer", 800, "Elettronica", Vector2i(1, 1), [
+		_p("box", Vector3(0.2, 0.02, 0.15), Vector3(0, 0.01, -0.13), "#cfc9b8"),
+		_p("box", Vector3(0.05, 0.14, 0.04), Vector3(0, 0.08, -0.15), "#cfc9b8"),
+		_p("box", Vector3(0.52, 0.38, 0.06), Vector3(0, 0.33, -0.15), "#e9e4d6"),
+		_p("box", Vector3(0.46, 0.31, 0.01), Vector3(0, 0.335, -0.117), "#2b3c55", {"screen": true}),
+		_p("box", Vector3(0.44, 0.025, 0.14), Vector3(-0.02, 0.013, 0.3), "#dddddd"),
+		_p("box", Vector3(0.4, 0.008, 0.1), Vector3(-0.02, 0.029, 0.3), "#bdbdb6"),
+		_p("box", Vector3(0.05, 0.022, 0.08), Vector3(0.3, 0.011, 0.31), "#e2e2dc"),
+		_p("box", Vector3(0.17, 0.4, 0.38), Vector3(0.355, 0.2, -0.1), "#d8d2c0"),
+		_p("box", Vector3(0.03, 0.03, 0.01), Vector3(0.355, 0.32, 0.093), "#5a8a5a"),
+		_p("box", Vector3(0.12, 0.012, 0.01), Vector3(0.355, 0.24, 0.093), "#8a857a"),
+	], [
 		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}, _pc({"pose": "sit_game", "continuous": true, "hook": true, "incubo": true})),
 		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, _pc({"special": "horror:hacker", "deepweb": true, "continuous": true, "skill": "logica", "skill_rate": 0.012})),
 		_a("lavoro", "Cerca lavoro", 30, {}, _pc({"special": "job"})),
@@ -451,7 +512,16 @@ func _build_defs() -> void:
 		_a("antivirus", "Installa un antivirus", 60, {}, _pc({"special": "antivirus", "requires_curse": "hacker", "curse_min": 1, "curse_max": 2, "skill": "logica", "skill_rate": 0.015})),
 		_a("ripara_pc", "Ripara il computer", 60, {}, _pc({"special": "fix_pc", "skill": "manualita", "skill_rate": 0.02})),
 		_a("traccia", "Traccia la connessione", 45, {}, _pc({"special": "trace", "skill": "logica", "skill_rate": 0.02})),
-	], [Vector2(-0.5, 1.5), Vector2(0.5, 1.5), Vector2(-1.5, 0.5), Vector2(1.5, 0.5)])
+	], [Vector2(0, 1)], {"top": true, "top_kind": "table", "needs_chair": true})
+
+	_def("scrivania", "Scrivania", 180, "Superfici", Vector2i(2, 1), [
+		_p("box", Vector3(1.9, 0.05, 0.8), Vector3(0, 0.74, -0.02), "#c9a274"),
+		_p("box", Vector3(0.06, 0.72, 0.74), Vector3(-0.9, 0.36, -0.02), "#a8834f"),
+		_p("box", Vector3(0.06, 0.72, 0.74), Vector3(0.9, 0.36, -0.02), "#a8834f"),
+		_p("box", Vector3(1.78, 0.42, 0.03), Vector3(0, 0.48, -0.36), "#a8834f"),
+		_p("box", Vector3(0.42, 0.14, 0.03), Vector3(0.62, 0.64, 0.37), "#b8925e"),
+		_p("box", Vector3(0.1, 0.02, 0.02), Vector3(0.62, 0.64, 0.39), "#6a5236"),
+	], [], [Vector2(-0.5, 1), Vector2(0.5, 1), Vector2(-1.5, 0), Vector2(1.5, 0)], {"decor": 0.3})
 
 	_def("telefono", "Telefono", 80, "Elettronica", Vector2i(1, 1), [
 		# tavolinetto
@@ -828,15 +898,115 @@ func _build_defs() -> void:
 		_a("scendi", "Scendi al piano di sotto", 1, {}, {"stairs": -1}),
 	], [Vector2(0, 2)], {"stairs": true, "decor": 0.0})
 
+	# --- Illuminazione: paralumi traslucidi che si accendono con la loro luce e fanno ombra ---
 	_def("lampada", "Lampada da terra", 120, "Illuminazione", Vector2i(1, 1), [
 		_p("cyl", Vector3(0.36, 0.04, 0.36), Vector3(0, 0.02, 0), "#4b4b55"),
 		_p("cyl", Vector3(0.12, 0.06, 0.12), Vector3(0, 0.07, 0), "#5a5a66"),
-		_p("cyl", Vector3(0.035, 1.38, 0.035), Vector3(0, 0.74, 0), "#8a8a95"),
+		_p("cyl", Vector3(0.035, 1.3, 0.035), Vector3(0, 0.72, 0), "#8a8a95"),
 		_p("cyl", Vector3(0.06, 0.04, 0.06), Vector3(0, 0.9, 0), "#5a5a66"),
 		_p("box", Vector3(0.04, 0.03, 0.02), Vector3(0.03, 0.9, 0.03), "#c8a440"),
+		_p("sph", Vector3(0.08, 0.1, 0.08), Vector3(0, 1.42, 0), "#fff1c4", {"bulb": true}),
 		_p("cyl", Vector3(0.45, 0.35, 0.45), Vector3(0, 1.5, 0), "#ffd77a", {"top": 0.6, "lampshade": true}),
-		_p("cyl", Vector3(0.47, 0.02, 0.47), Vector3(0, 1.33, 0), "#d8b85a", {"lampshade": true}),
-	], [], around, {"decor": 1.0, "light": true, "light_pos": Vector3(0, 1.4, 0)})
+	], [], around, {"decor": 1.0, "light": true, "light_pos": Vector3(0, 1.45, 0)})
+
+	_def("lampada_arco", "Lampada ad arco", 260, "Illuminazione", Vector2i(1, 1), [
+		_p("box", Vector3(0.34, 0.1, 0.26), Vector3(0, 0.05, -0.15), "#e8e4dc"),
+		_p("cyl", Vector3(0.035, 1.32, 0.035), Vector3(0, 0.7, -0.22), "#b9b9c2"),
+		_p("cyl", Vector3(0.03, 0.227, 0.03), Vector3(0, 1.450, -0.193), "#b9b9c2", {"rot": Vector3(0.262, 0, 0)}),
+		_p("cyl", Vector3(0.03, 0.227, 0.03), Vector3(0, 1.623, -0.093), "#b9b9c2", {"rot": Vector3(0.785, 0, 0)}),
+		_p("cyl", Vector3(0.03, 0.227, 0.03), Vector3(0, 1.723, 0.080), "#b9b9c2", {"rot": Vector3(1.309, 0, 0)}),
+		_p("cyl", Vector3(0.03, 0.227, 0.03), Vector3(0, 1.723, 0.280), "#b9b9c2", {"rot": Vector3(1.833, 0, 0)}),
+		_p("cyl", Vector3(0.03, 0.227, 0.03), Vector3(0, 1.623, 0.453), "#b9b9c2", {"rot": Vector3(2.356, 0, 0)}),
+		_p("sph", Vector3(0.08, 0.1, 0.08), Vector3(0, 1.510, 0.546), "#fff1c4", {"bulb": true}),
+		_p("sph", Vector3(0.42, 0.28, 0.42), Vector3(0, 1.450, 0.556), "#d6d8dc", {"lampshade": true, "shade_opaque": true}),
+	], [], around, {"decor": 1.6, "light": true, "light_pos": Vector3(0, 1.470, 0.556), "light_energy": 1.6})
+
+	_def("lampada_carta", "Lanterna di carta", 160, "Illuminazione", Vector2i(1, 1), [
+		_p("box", Vector3(0.3, 0.03, 0.3), Vector3(0, 0.015, 0), "#3a2c22"),
+		_p("box", Vector3(0.025, 1.3, 0.025), Vector3(-0.13, 0.66, -0.13), "#3a2c22"),
+		_p("box", Vector3(0.025, 1.3, 0.025), Vector3(0.13, 0.66, -0.13), "#3a2c22"),
+		_p("box", Vector3(0.025, 1.3, 0.025), Vector3(-0.13, 0.66, 0.13), "#3a2c22"),
+		_p("box", Vector3(0.025, 1.3, 0.025), Vector3(0.13, 0.66, 0.13), "#3a2c22"),
+		_p("sph", Vector3(0.08, 0.1, 0.08), Vector3(0, 0.95, 0), "#fff1c4", {"bulb": true}),
+		_p("box", Vector3(0.25, 1.0, 0.25), Vector3(0, 0.8, 0), "#f4ead2", {"lampshade": true}),
+	], [], around, {"decor": 1.4, "light": true, "light_pos": Vector3(0, 0.95, 0), "light_energy": 1.4, "light_range": 5.0})
+
+	_def("lampada_tavolo", "Lampada da tavolo", 70, "Illuminazione", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.16, 0.03, 0.16), Vector3(0, 0.015, 0), "#7a5a3a"),
+		_p("cyl", Vector3(0.11, 0.16, 0.11), Vector3(0, 0.11, 0), "#c86a4a", {"top": 0.7}),
+		_p("cyl", Vector3(0.02, 0.14, 0.02), Vector3(0, 0.25, 0), "#c8a440"),
+		_p("sph", Vector3(0.06, 0.07, 0.06), Vector3(0, 0.33, 0), "#fff1c4", {"bulb": true}),
+		_p("cyl", Vector3(0.28, 0.2, 0.28), Vector3(0, 0.38, 0), "#f2e2b8", {"top": 0.62, "lampshade": true}),
+	], [], [Vector2(0, 1)], {"decor": 0.6, "top": true, "light": true, "light_pos": Vector3(0, 0.34, 0), "light_energy": 1.0, "light_range": 4.0})
+
+	_def("abat_jour", "Abat-jour colorata", 110, "Illuminazione", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.15, 0.025, 0.15), Vector3(0, 0.013, 0), "#5a4630"),
+		_p("cyl", Vector3(0.025, 0.3, 0.025), Vector3(0, 0.17, 0), "#5a4630"),
+		_p("sph", Vector3(0.06, 0.07, 0.06), Vector3(0, 0.33, 0), "#fff1c4", {"bulb": true}),
+		_p("sph", Vector3(0.34, 0.2, 0.34), Vector3(0, 0.38, 0), "#4f9a7a", {"lampshade": true}),
+	], [], [Vector2(0, 1)], {"decor": 1.0, "top": true, "light": true, "light_pos": Vector3(0, 0.34, 0), "light_energy": 0.9, "light_range": 3.6, "light_color": Color("#cfe8c8")})
+
+	_def("lampada_scrivania", "Lampada da scrivania", 60, "Illuminazione", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.15, 0.03, 0.15), Vector3(-0.1, 0.015, -0.1), "#2b2b30"),
+		_p("cyl", Vector3(0.02, 0.32, 0.02), Vector3(-0.1, 0.17, -0.1), "#2b2b30", {"rot": Vector3(-0.35, 0, 0)}),
+		_p("cyl", Vector3(0.02, 0.3, 0.02), Vector3(-0.1, 0.38, 0.02), "#2b2b30", {"rot": Vector3(1.1, 0, 0)}),
+		_p("sph", Vector3(0.05, 0.05, 0.05), Vector3(-0.1, 0.31, 0.12), "#fff1c4", {"bulb": true}),
+		_p("cyl", Vector3(0.16, 0.12, 0.16), Vector3(-0.1, 0.33, 0.13), "#c93a34", {"top": 0.35, "lampshade": true, "shade_opaque": true}),
+	], [], [Vector2(0, 1)], {"decor": 0.3, "top": true, "light": true, "light_pos": Vector3(-0.1, 0.27, 0.13), "light_energy": 0.9, "light_range": 3.0, "light_shadow": false})
+
+	_def("lampadario", "Lampadario a bracci", 450, "Illuminazione", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.14, 0.03, 0.14), Vector3(0, 2.685, 0), "#c8a440"),
+		_p("cyl", Vector3(0.015, 0.45, 0.015), Vector3(0, 2.45, 0), "#c8a440"),
+		_p("sph", Vector3(0.14, 0.18, 0.14), Vector3(0, 2.15, 0), "#c8a440"),
+		_p("sph", Vector3(0.06, 0.1, 0.06), Vector3(0, 2.02, 0), "#e8d8a0"),
+		_p("box", Vector3(0.3, 0.02, 0.02), Vector3(0.150, 2.12, 0.000), "#c8a440", {"rot": Vector3(0, -0.000, 0)}),
+		_p("cyl", Vector3(0.06, 0.03, 0.06), Vector3(0.300, 2.14, 0.000), "#c8a440"),
+		_p("cyl", Vector3(0.03, 0.1, 0.03), Vector3(0.300, 2.2, 0.000), "#f4efe2"),
+		_p("sph", Vector3(0.05, 0.08, 0.05), Vector3(0.300, 2.29, 0.000), "#ffe7a8", {"bulb": true}),
+		_p("box", Vector3(0.3, 0.02, 0.02), Vector3(0.046, 2.12, 0.143), "#c8a440", {"rot": Vector3(0, -1.257, 0)}),
+		_p("cyl", Vector3(0.06, 0.03, 0.06), Vector3(0.093, 2.14, 0.285), "#c8a440"),
+		_p("cyl", Vector3(0.03, 0.1, 0.03), Vector3(0.093, 2.2, 0.285), "#f4efe2"),
+		_p("sph", Vector3(0.05, 0.08, 0.05), Vector3(0.093, 2.29, 0.285), "#ffe7a8", {"bulb": true}),
+		_p("box", Vector3(0.3, 0.02, 0.02), Vector3(-0.121, 2.12, 0.088), "#c8a440", {"rot": Vector3(0, -2.513, 0)}),
+		_p("cyl", Vector3(0.06, 0.03, 0.06), Vector3(-0.243, 2.14, 0.176), "#c8a440"),
+		_p("cyl", Vector3(0.03, 0.1, 0.03), Vector3(-0.243, 2.2, 0.176), "#f4efe2"),
+		_p("sph", Vector3(0.05, 0.08, 0.05), Vector3(-0.243, 2.29, 0.176), "#ffe7a8", {"bulb": true}),
+		_p("box", Vector3(0.3, 0.02, 0.02), Vector3(-0.121, 2.12, -0.088), "#c8a440", {"rot": Vector3(0, -3.770, 0)}),
+		_p("cyl", Vector3(0.06, 0.03, 0.06), Vector3(-0.243, 2.14, -0.176), "#c8a440"),
+		_p("cyl", Vector3(0.03, 0.1, 0.03), Vector3(-0.243, 2.2, -0.176), "#f4efe2"),
+		_p("sph", Vector3(0.05, 0.08, 0.05), Vector3(-0.243, 2.29, -0.176), "#ffe7a8", {"bulb": true}),
+		_p("box", Vector3(0.3, 0.02, 0.02), Vector3(0.046, 2.12, -0.143), "#c8a440", {"rot": Vector3(0, -5.027, 0)}),
+		_p("cyl", Vector3(0.06, 0.03, 0.06), Vector3(0.093, 2.14, -0.285), "#c8a440"),
+		_p("cyl", Vector3(0.03, 0.1, 0.03), Vector3(0.093, 2.2, -0.285), "#f4efe2"),
+		_p("sph", Vector3(0.05, 0.08, 0.05), Vector3(0.093, 2.29, -0.285), "#ffe7a8", {"bulb": true}),
+	], [], [], {"decor": 3.0, "ceiling": true, "hang_low": 1.95, "light": true, "light_pos": Vector3(0, 2.1, 0), "light_energy": 2.0, "light_range": 7.5, "light_shadow": false})
+
+	_def("plafoniera", "Plafoniera", 140, "Illuminazione", Vector2i(1, 1), [
+		_p("cyl", Vector3(0.44, 0.03, 0.44), Vector3(0, 2.685, 0), "#e8e4dc"),
+		_p("sph", Vector3(0.42, 0.14, 0.42), Vector3(0, 2.66, 0), "#fbf6ea", {"bulb": true}),
+	], [], [], {"decor": 0.6, "ceiling": true, "hang_low": 2.5, "light": true, "light_pos": Vector3(0, 2.5, 0), "light_energy": 1.8, "light_range": 7.0, "light_shadow": false, "light_color": Color("#fff2dc")})
+
+	_def("applique", "Applique", 90, "Illuminazione", Vector2i(1, 1), [
+		_p("box", Vector3(0.1, 0.16, 0.03), Vector3(0, 1.62, -0.415), "#c8a440"),
+		_p("cyl", Vector3(0.02, 0.14, 0.02), Vector3(0, 1.62, -0.36), "#c8a440", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("sph", Vector3(0.05, 0.06, 0.05), Vector3(0, 1.68, -0.3), "#fff1c4", {"bulb": true}),
+		_p("cyl", Vector3(0.2, 0.16, 0.2), Vector3(0, 1.72, -0.3), "#f6e6c0", {"top": 1.5, "lampshade": true}),
+	], [], [Vector2(0, 0)], {"decor": 0.8, "wall": true, "light": true, "light_pos": Vector3(0, 1.66, -0.12), "light_energy": 0.55, "light_range": 4.0, "light_shadow": false})
+
+	_def("neon", "Tubo al neon", 110, "Illuminazione", Vector2i(1, 1), [
+		_p("box", Vector3(0.9, 0.06, 0.07), Vector3(0, 1.8, -0.4), "#d8dce0"),
+		_p("cyl", Vector3(0.035, 0.84, 0.035), Vector3(0, 1.77, -0.36), "#eef8ff", {"rot": Vector3(0, 0, PI * 0.5), "bulb": true}),
+	], [], [Vector2(0, 0)], {"decor": 0.0, "wall": true, "light": true, "light_pos": Vector3(0, 1.65, -0.1), "light_energy": 0.9, "light_range": 5.0, "light_shadow": false, "light_color": Color("#e4f2ff")})
+
+	_def("comodino", "Comodino", 90, "Camera", Vector2i(1, 1), [
+		_p("box", Vector3(0.5, 0.52, 0.46), Vector3(0, 0.3, 0), "#8a5a35"),
+		_p("box", Vector3(0.54, 0.03, 0.5), Vector3(0, 0.575, 0), "#a8734a"),
+		_p("box", Vector3(0.44, 0.18, 0.02), Vector3(0, 0.42, 0.235), "#9a6a40"),
+		_p("box", Vector3(0.1, 0.02, 0.02), Vector3(0, 0.42, 0.25), "#c8a440"),
+		_p("box", Vector3(0.44, 0.18, 0.02), Vector3(0, 0.2, 0.235), "#9a6a40"),
+		_p("box", Vector3(0.1, 0.02, 0.02), Vector3(0, 0.2, 0.25), "#c8a440"),
+	], [], front, {"decor": 0.4})
+
 	_build_garden(around)
 
 

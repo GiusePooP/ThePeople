@@ -16,12 +16,16 @@ var seat_users: Dictionary = {}        # posto -> Sim, per gli oggetti con più 
 var ghost: bool = false
 var lamp_on: bool = false
 var label_text: String = ""
+var _body: StaticBody3D
+var base_y: float = 0.0                # appoggiato su un piano (lampada da tavolo, computer): l'altezza del piano
 
 var _meshes: Array[MeshInstance3D] = []
 var _screens: Array[MeshInstance3D] = []
 var _screen_mat: StandardMaterial3D
-var _shade_mat: StandardMaterial3D
+var _shade_mats: Array[StandardMaterial3D] = []
+var _bulb_mats: Array[StandardMaterial3D] = []
 var _light: OmniLight3D
+var _light_fill: OmniLight3D          # la luce che passa attraverso il paralume (senza ombre)
 var _active_parts: Array[MeshInstance3D] = []
 var _blanket: MeshInstance3D
 var _blanket_rest: Transform3D
@@ -49,7 +53,7 @@ func set_placement(a: Vector2i, r: int) -> void:
 	anchor = a
 	rot = posmod(r, 4)
 	var c := center()
-	position = Vector3(c.x, 0.0, c.y)
+	position = Vector3(c.x, base_y, c.y)
 	rotation.y = rot * PI * 0.5
 
 
@@ -186,7 +190,7 @@ func state_data() -> Dictionary:
 
 
 ## Stati degli eventi salvati con l'oggetto (guasti, sanitari sporchi, pesci...).
-const SAVED_META := ["guasto", "sporco", "intasato", "fed_at", "pesci", "in_fiamme", "fuoco_controllato", "bambola", "nata"]
+const SAVED_META := ["guasto", "sporco", "intasato", "fed_at", "pesci", "in_fiamme", "fuoco_controllato", "bambola", "nata", "tagliere", "padella"]
 
 
 func apply_state(d: Dictionary) -> void:
@@ -203,6 +207,9 @@ func apply_state(d: Dictionary) -> void:
 			set_meta(k, d[k])
 	if has_meta("pesci"):
 		set_fish(str(get_meta("pesci")))
+	refresh_meta_parts()
+	if has_meta("padella") and bool((get_meta("padella") as Dictionary).get("on", false)):
+		set_active(true)
 	if def.has("garden"):
 		update_plant()
 
@@ -307,6 +314,14 @@ var _door_pivot: Node3D
 var _hinges: Dictionary = {}       # nome -> {node, axis, angle, open}: sportelli e porte che si aprono
 var _blanket_fold := 0.0          # 0 = coperta stesa, 1 = rimboccata verso i piedi
 var _idle_parts: Array = []        # visibili solo quando nessuno usa l'oggetto (il bilanciere sul supporto)
+var _meta_parts: Array = []        # [mesh, meta]: visibili quando il mobile ha quel meta (la padella, il tagliere)
+
+
+## Le parti legate a uno stato (padella sul fuoco, tagliere sul piano) si vedono o no.
+func refresh_meta_parts() -> void:
+	for e in _meta_parts:
+		if is_instance_valid(e[0]):
+			(e[0] as Node3D).visible = has_meta(e[1])
 
 
 func set_active(on: bool) -> void:
@@ -342,8 +357,7 @@ func close_parts() -> void:
 	for n in _hinges:
 		if float(_hinges[n].open) != float(_hinges[n].rest):
 			set_part(n, float(_hinges[n].rest))
-	if _blanket_fold > 0.0:
-		set_blanket_fold(0.0)
+	# la coperta no: il letto resta disfatto finché qualcuno non lo rifà
 
 
 ## La posizione "a riposo" di una parte (il coperchio del WC sta chiuso).
@@ -397,6 +411,24 @@ var _blanket_color := Color.WHITE
 var _sleepers: Array = []           # posizioni x (locali) di chi ci dorme sotto
 
 
+var _sleeper_roll: Dictionary = {}
+
+
+## Chi dorme si è girato su un fianco: la coperta prende la forma nuova.
+func set_sleeper_roll(sim_x: float, roll: float) -> void:
+	if _blanket == null or _sleepers.is_empty():
+		return
+	var best: float = _sleepers[0]
+	for x in _sleepers:
+		if absf(x - sim_x) < absf(best - sim_x):
+			best = x
+	if absf(float(_sleeper_roll.get(best, 0.0)) - roll) < 0.2:
+		return
+	_sleeper_roll[best] = roll
+	_blanket.mesh = _blanket_mesh(_sleepers)
+	set_blanket_fold(_blanket_fold)
+
+
 func set_covered(on: bool, sim_x: float = 0.0) -> void:
 	if _blanket == null:
 		return
@@ -409,6 +441,7 @@ func set_covered(on: bool, sim_x: float = 0.0) -> void:
 			if absf(x - sim_x) < absf(best - sim_x):
 				best = x
 		_sleepers.erase(best)
+		_sleeper_roll.erase(best)
 	_blanket.mesh = _blanket_mesh(_sleepers)
 	set_blanket_fold(_blanket_fold)
 
@@ -438,10 +471,15 @@ func _blanket_mesh(sleepers: Array) -> ArrayMesh:
 			for sx in sleepers:
 				# il corpo sotto: busto alto, gambe più basse, i piedi che alzano la punta
 				# (abbastanza alto da coprire davvero il corpo: spalle, braccia e piedi sotto)
-				var prof := 0.26 * smoothstep(-L * 0.56, -L * 0.36, z) * (1.0 - smoothstep(L * 0.05, L * 0.45, z) * 0.4)
-				prof += 0.16 * exp(-pow((z - L * 0.4) / 0.1, 2.0))
-				# sezione piatta in alto e larga: copre anche le braccia lungo i fianchi
-				y += prof * exp(-pow((x - float(sx)) / 0.36, 4.0))
+				var r := float(_sleeper_roll.get(sx, 0.0))
+				var side := absf(r) / 1.25
+				var prof := 0.26 * (1.0 + 0.3 * side) * smoothstep(-L * 0.56, -L * 0.36, z) * (1.0 - smoothstep(L * 0.05, L * 0.45, z) * (0.4 - 0.2 * side))
+				# i piedi (più in su quando ha le gambe raccolte sul fianco): ben coperti fino in fondo
+				var fz := lerpf(L * 0.41, L * 0.3, side)
+				prof += lerpf(0.24, 0.12, side) * exp(-pow((z - fz) / 0.16, 2.0))
+				# sezione piatta in alto e larga: copre anche le braccia lungo i fianchi; sul fianco è più stretta e alta
+				var cx := float(sx) + signf(r) * 0.06 * side
+				y += prof * exp(-pow((x - cx) / lerpf(0.36, 0.28, side), 4.0))
 			y += sin(x * 9.0 + z * 4.0) * 0.006            # pieghe
 			row.append(Vector3(x, y, z))
 		pts.append(row)
@@ -475,6 +513,24 @@ func is_wall_item() -> bool:
 	return def.get("wall", false)
 
 
+## Si appoggia sopra un tavolo, una scrivania o un piano (non occupa il pavimento).
+func is_top_item() -> bool:
+	return def.get("top", false)
+
+
+func set_meshes_visible(v: bool) -> void:
+	for mi in _meshes:
+		if is_instance_valid(mi):
+			mi.visible = v
+	if _body:
+		_body.collision_layer = LAYER_FURNITURE if v else 0
+
+
+## Appeso al soffitto (lampadari, plafoniere): non occupa il pavimento.
+func is_ceiling_item() -> bool:
+	return def.get("ceiling", false)
+
+
 ## Contorno sottile quando ci si passa sopra col mouse.
 static var _outline: ShaderMaterial
 
@@ -500,8 +556,12 @@ func set_lamp(on: bool) -> void:
 	lamp_on = on and _light != null
 	if _light:
 		_light.visible = on
-	if _shade_mat:
-		_shade_mat.emission_enabled = on
+	if _light_fill:
+		_light_fill.visible = on
+	for m in _shade_mats:
+		m.emission_enabled = on
+	for m in _bulb_mats:
+		m.emission_enabled = on
 
 
 func set_ghost_valid(ok: bool) -> void:
@@ -663,6 +723,9 @@ func _build() -> void:
 		mi.mesh = _mesh_for(p)
 		mi.position = p.pos
 		mi.rotation = p.get("rot", Vector3.ZERO)
+		if p.get("oval", false) and p.shape != "box":
+			# cilindri e anelli ovali: allungati lungo la profondità
+			mi.scale.z = float(p.size.z) / maxf(float(p.size.x), 0.001)
 		if ghost:
 			mi.material_override = _ghost_ok
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -700,11 +763,26 @@ func _build() -> void:
 			mi.mesh = q
 			mi.material_override = _canvas_mat
 		elif p.get("lampshade", false):
-			_shade_mat = StandardMaterial3D.new()
-			_shade_mat.albedo_color = p.color
-			_shade_mat.emission = Color("#ffcf73")
-			_shade_mat.emission_energy_multiplier = 1.5
-			mi.material_override = _shade_mat
+			# paralume: traslucido (o di metallo), acceso dalla sua stessa luce
+			var sm := StandardMaterial3D.new()
+			var opaque: bool = p.get("shade_opaque", false)
+			sm.albedo_color = p.color
+			sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			sm.roughness = 0.6 if opaque else 0.9
+			if not opaque:
+				sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				sm.albedo_color.a = 0.82
+			sm.emission = p.color.lerp(Color("#ffd27a"), 0.45)
+			sm.emission_energy_multiplier = 0.35 if opaque else 0.75
+			mi.material_override = sm
+			_shade_mats.append(sm)
+		elif p.get("bulb", false) and not ghost:
+			var bm := StandardMaterial3D.new()
+			bm.albedo_color = p.color.darkened(0.15)
+			bm.emission = p.color
+			bm.emission_energy_multiplier = 3.0
+			mi.material_override = bm
+			_bulb_mats.append(bm)
 		else:
 			mi.material_override = _mat_for(p)
 		add_child(mi)
@@ -722,6 +800,9 @@ func _build() -> void:
 		if p.get("active_only", false) and not ghost:
 			mi.visible = false
 			_active_parts.append(mi)
+		if p.has("when_meta") and not ghost:
+			mi.visible = has_meta(p.when_meta)
+			_meta_parts.append([mi, p.when_meta])
 		if (p.has("hinge") or p.has("slide")) and not ghost:
 			# parte mobile: ruota attorno a un perno (sportello, porta, coperchio)
 			# o scorre (la sedia che si scosta dal tavolo)
@@ -769,6 +850,7 @@ func _build() -> void:
 	if ghost:
 		return
 	var body := StaticBody3D.new()
+	_body = body
 	body.collision_layer = LAYER_FURNITURE
 	body.collision_mask = 0
 	body.set_meta("furniture", self)
@@ -783,28 +865,58 @@ func _build() -> void:
 		# appeso: si clicca solo l'oggetto sul muro, non tutta la cella
 		shape.size = Vector3(0.75, 0.8, 0.25)
 		cs.position = Vector3(0, 1.45, -0.33)
+	elif def.get("ceiling", false):
+		# appeso al soffitto: si clicca solo il lampadario, lassù
+		var lo: float = float(def.get("hang_low", h - 0.5))
+		shape.size = Vector3(0.7, h - lo, 0.7)
+		cs.position.y = (h + lo) * 0.5
 	body.add_child(cs)
 	add_child(body)
 
 	if def.get("light", false):
 		_light = OmniLight3D.new()
 		_light.position = def.light_pos
-		_light.light_color = Color("#ffd9a0")
-		_light.light_energy = 1.8
-		_light.omni_range = 6.5
-		_light.shadow_enabled = true      # ombre dinamiche di Sim e oggetti
+		_light.light_color = def.get("light_color", Color("#ffd9a0"))
+		_light.light_energy = _light_energy()
+		_light.omni_range = float(def.get("light_range", 6.5))
+		_light.shadow_enabled = def.get("light_shadow", true)    # ombre dinamiche di Sim e oggetti
 		_light.shadow_bias = 0.05
 		_light.visible = false
 		add_child(_light)
-		# il paralume e il palo non fanno ombra alla loro stessa luce (niente macchia scura sotto)
-		for mi in _meshes:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var translucent := false
+		for p in def.parts:
+			if p.get("lampshade", false) and not p.get("shade_opaque", false):
+				translucent = true
+		if translucent:
+			# il paralume fa ombra (sopra e sotto esce la luce piena), ma un po' di luce lo attraversa
+			_light_fill = OmniLight3D.new()
+			_light_fill.position = def.light_pos
+			_light_fill.light_color = _light.light_color
+			_light_fill.light_energy = _light_energy() * 0.4
+			_light_fill.omni_range = _light.omni_range * 0.7
+			_light_fill.shadow_enabled = false
+			_light_fill.visible = false
+			add_child(_light_fill)
+		# il palo, la base e la lampadina non fanno ombra alla loro stessa luce;
+		# il paralume sì (e la fa anche col sole)
+		var i := 0
+		for p in def.parts:
+			if i < _meshes.size():
+				var shade: bool = p.get("lampshade", false) and def.get("light_shadow", true)
+				_meshes[i].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shade else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			i += 1
+
+
+func _light_energy() -> float:
+	return float(def.get("light_energy", 1.8))
 
 
 ## Intensità della luce (1 = normale): usata per farla tremolare quando passa il fantasma.
 func set_light_level(k: float) -> void:
 	if _light:
-		_light.light_energy = 1.8 * k
+		_light.light_energy = _light_energy() * k
+	if _light_fill:
+		_light_fill.light_energy = _light_energy() * 0.4 * k
 
 
 func has_light() -> bool:
@@ -812,7 +924,7 @@ func has_light() -> bool:
 
 
 static func _mesh_for(p: Dictionary) -> Mesh:
-	var key := "%s|%s|%s" % [p.shape, p.size, p.get("top", 1.0)]
+	var key := "%s|%s|%s|%s" % [p.shape, p.size, p.get("top", 1.0), p.get("inner", 0.6)]
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var m: Mesh
@@ -825,6 +937,13 @@ static func _mesh_for(p: Dictionary) -> Mesh:
 			c.height = s.y
 			c.radial_segments = 20
 			m = c
+		"ring":
+			var tr := TorusMesh.new()
+			tr.outer_radius = s.x * 0.5
+			tr.inner_radius = s.x * 0.5 * float(p.get("inner", 0.6))
+			tr.rings = 24
+			tr.ring_segments = 8
+			m = tr
 		"sph":
 			var sp := SphereMesh.new()
 			sp.radius = s.x * 0.5

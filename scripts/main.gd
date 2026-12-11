@@ -534,6 +534,7 @@ func _simulate(dm: float) -> void:
 				Game.notify("Qualcosa nel frigo è andato a male. Si sente l'odore da qui.")
 			Cucina.refresh_stink(lot)
 			Cucina.tick_deliveries()
+			CucinaStato.tick(lot, 10.0)
 			Giardino.tick(lot, 10.0)
 			meteo.tick(10.0)
 		for s in Game.sims.duplicate():

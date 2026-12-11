@@ -146,6 +146,12 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 				var sg := -1.0 if sd == 0 else 1.0
 				arm_ik(b, p, sd, Vector3(sg * 0.16, 0.05 + 0.03 * sin(t * 22.0 + sd), 0.28), Vector3(sg, -1.0, -0.3))
 				orient_hand(b, p, sd, Vector3(sg * 0.2, -0.9 + 0.3 * sin(t * 22.0), 0.3), Vector3(0, 0, 1))
+		"scrub":
+			_scrub(b, p, t)
+		"plunge":
+			_plunge(b, p, t)
+		"mop":
+			_mop(b, p, t)
 		"stretch":
 			_stand_base(b, p, t)
 			_gesture(b, p, "stiracchia", clampf(t * 1.6, 0.0, 2.8))
@@ -429,6 +435,86 @@ static func _use(b: SimBody, p: BodyPose, t: float) -> void:
 		var c := Vector3(sg * (0.1 + 0.1 * rnd(seg, 10.0 + s)), 0.0 + 0.1 * rnd(seg, 20.0 + s), 0.33 + 0.06 * rnd(seg, 30.0 + s))
 		arm_ik(b, p, s, a.lerp(c, u), Vector3(sg, -1.0, -0.3))
 		orient_hand(b, p, s, Vector3(0.0, -0.4, 1.0), Vector3(0.0, 1.0, 0.4))
+
+
+## Piegamento per arrivare a un'altezza: più è in basso, più si china e piega le ginocchia.
+static func _bend_to(b: SimBody, p: BodyPose, t: float, h: float) -> void:
+	_stand_base(b, p, t, false)
+	var low := clampf((0.85 - h) / 0.45, 0.0, 1.0)
+	var high := clampf((h - 1.15) / 0.4, 0.0, 1.0)
+	p.pelvis.y -= 0.2 * low
+	p.pelvis.z -= 0.06 * low
+	p.spine.x += 0.18 + 0.42 * low - 0.2 * high
+	p.head.x += 0.3 + 0.15 * low - 0.35 * high
+	plant_feet(b, p, Vector3(-0.11, SOLE, 0.02), Vector3(0.11, SOLE, 0.06))
+
+
+## Pulisce un sanitario o un piano: la mano con spugna, straccio o scopino strofina
+## in tondo il punto di lavoro (orizzontale o verticale), l'altra si appoggia.
+static func _scrub(b: SimBody, p: BodyPose, t: float) -> void:
+	var h: float = float(b.work.get("h", 0.9))
+	var d: float = float(b.work.get("d", 0.45))
+	var vert: bool = b.work.get("v", false)
+	_bend_to(b, p, t, h)
+	var a := t * 6.5
+	# ogni tanto sposta la zona su cui strofina
+	var zone := Vector3(0.12 * sin(t * 0.37 + b.rseed), 0.0, 0.0)
+	var c := rig_point(b, h, d) + zone
+	var circ := Vector3(0.06 * cos(a), 0.05 * sin(a), 0.0) if vert else Vector3(0.06 * cos(a), 0.0, 0.04 * sin(a))
+	if b.prop_name == "scopino":
+		# lo scopino va giù nella tazza: la mano sta sopra il bordo
+		c = rig_point(b, h + 0.3, d - 0.05) + zone * 0.4
+		circ = Vector3(0.05 * cos(a), 0.03 * sin(a * 2.0), 0.04 * sin(a))
+	arm_ik_rig(b, p, 1, c + circ, Vector3(1.0, -1.0, -0.3))
+	if b.prop_name == "scopino":
+		orient_hand(b, p, 1, Vector3(0.0, -1.0, 0.25), Vector3(-1.0, 0.0, 0.0))
+	elif vert:
+		orient_hand(b, p, 1, Vector3(0.0, 1.0, 0.3), Vector3(0.0, 0.0, 1.0))
+	else:
+		orient_hand(b, p, 1, Vector3(0.0, -0.3, 1.0), Vector3(0.0, -1.0, 0.2))
+	# l'altra mano: appoggiata al bordo se il piano è basso, altrimenti sul fianco
+	if h < 1.1 and not vert:
+		arm_ik_rig(b, p, 0, rig_point(b, h + 0.02, d - 0.08) + Vector3(-0.22, 0.0, 0.0), Vector3(-1.0, -1.0, -0.3))
+		orient_hand(b, p, 0, Vector3(0.0, -0.2, 1.0), Vector3(0.0, -1.0, 0.0))
+	else:
+		# la mano libera sul fianco
+		arm_ik_rig(b, p, 0, pelvis_point(p, Vector3(-0.17, 0.02, 0.06)), Vector3(-1.0, 0.0, -1.0))
+
+
+## Stura con la ventosa: tutte e due le mani sul manico, pompa su e giù.
+static func _plunge(b: SimBody, p: BodyPose, t: float) -> void:
+	var h: float = float(b.work.get("h", 0.42))
+	var d: float = float(b.work.get("d", 0.45))
+	_bend_to(b, p, t, h + 0.25)
+	var k := pow(absf(sin(t * 4.2)), 0.7)
+	var cup := rig_point(b, h - 0.04, d)
+	var grip := cup + Vector3(0.0, (0.45 + 0.07 * k) / b.height_scale(), -0.04)
+	p.pelvis.y -= 0.03 * k
+	p.spine.x += 0.06 * k
+	arm_ik_rig(b, p, 0, grip + Vector3(0, 0.03, 0), Vector3(-1.0, -1.0, -0.3))
+	orient_hand(b, p, 0, Vector3(0.0, -1.0, 0.1), Vector3(1.0, 0.0, 0.0))
+	arm_ik_rig(b, p, 1, grip + Vector3(0, 0.1, 0), Vector3(1.0, -1.0, -0.3))
+	orient_hand(b, p, 1, Vector3(0.0, -1.0, 0.1), Vector3(-1.0, 0.0, 0.0))
+
+
+## Passa il mocio: la sinistra in alto sul manico, la destra più in basso, la testa
+## del mocio va avanti e indietro sul pavimento.
+static func _mop(b: SimBody, p: BodyPose, t: float) -> void:
+	_stand_base(b, p, t, false)
+	var sw := sin(t * 2.6)
+	p.spine.x += 0.22
+	p.spine.y = 0.12 * sw
+	p.head.x += 0.35
+	plant_feet(b, p, Vector3(-0.13, SOLE, -0.02), Vector3(0.12, SOLE, 0.12))
+	var head := rig_point(b, 0.0, 0.78 + 0.16 * sw) + Vector3(0.18 * cos(t * 1.3), 0.0, 0.0)
+	var top := rig_point(b, 1.02, 0.3 + 0.06 * sw) + Vector3(-0.03, 0.0, 0.0)
+	var dir := (head - top).normalized()
+	top = head - dir * (1.13 / b.height_scale())
+	arm_ik_rig(b, p, 0, top, Vector3(-1.0, -1.0, -0.3))
+	var cb := chest_xf(p).basis.inverse()
+	orient_hand(b, p, 0, cb * dir, cb * Vector3(1.0, 0.0, 0.0))
+	arm_ik_rig(b, p, 1, top + dir * 0.4, Vector3(1.0, -1.0, -0.3))
+	orient_hand(b, p, 1, cb * dir, cb * Vector3(-1.0, 0.0, 0.0))
 
 
 ## Lava al lavandino: chino, le mani si strofinano in tondo.
@@ -857,15 +943,39 @@ static func _lie(b: SimBody, p: BodyPose, t: float) -> void:
 	p.elbow0 = -0.12
 	p.elbow1 = -0.12
 	p.spine.x = 0.012 * sin(t * 1.2 + b.rseed)          # respiro lento
-	var cyc := fposmod(t + b.rseed * 13.0, 26.0)
-	var turn := smoothstep(15.0, 17.0, cyc) * (1.0 - smoothstep(22.0, 24.0, cyc))
 	p.head.x = -0.15
-	p.head.y = lerpf(-0.12, 0.35, turn)
 	p.leg0.z = -0.03
 	p.leg1.z = 0.03
-	p.knee0 = 0.06 + 0.1 * turn
-	p.ankle0 = 0.5
-	p.ankle1 = 0.5
+	p.ankle0 = 0.2
+	p.ankle1 = 0.2
+	# nel sonno ci si gira: supini, su un fianco, di nuovo supini, sull'altro fianco
+	var roll := 0.0
+	if not b.lie_curl:
+		var cyc := fposmod(t + b.rseed * 31.0, 96.0)
+		var to_a := smoothstep(26.0, 29.0, cyc) * (1.0 - smoothstep(50.0, 53.0, cyc))
+		var to_b := smoothstep(74.0, 77.0, cyc) * (1.0 - smoothstep(92.0, 95.0, cyc))
+		roll = 1.25 * to_a - 1.25 * to_b
+		# mentre si gira: un piccolo sussulto, le gambe che si sistemano
+		var shuffle := sin(clampf((cyc - 26.0) / 3.0, 0.0, 1.0) * PI) + sin(clampf((cyc - 50.0) / 3.0, 0.0, 1.0) * PI) \
+			+ sin(clampf((cyc - 74.0) / 3.0, 0.0, 1.0) * PI) + sin(clampf((cyc - 92.0) / 3.0, 0.0, 1.0) * PI)
+		var side := absf(roll) / 1.25
+		var sg := signf(roll)
+		var lying := Basis.from_euler(Vector3(-PI * 0.5, 0.0, 0.0)) * Basis(Vector3.UP, roll)
+		p.pelvis_rot = lying.get_euler()
+		# su un fianco: gambe un po' raccolte, la mano sotto il cuscino, l'altra davanti
+		p.leg0 = Vector3(-0.45 * side - 0.1 * shuffle, 0.0, -0.03 + 0.1 * side * sg)
+		p.leg1 = Vector3(-0.6 * side, 0.0, 0.03 + 0.12 * side * sg)
+		p.knee0 = 0.06 + 0.75 * side + 0.2 * shuffle
+		p.knee1 = 0.06 + 0.95 * side
+		p.head.y = 0.12 * (1.0 - side) * sin(t * 0.13 + b.rseed) + 0.25 * shuffle
+		p.head.z = -0.2 * sg * side
+		var under := 0 if sg > 0.0 else 1
+		var over := 1 - under
+		p.set_arm(under, Vector3(-1.9 * side, 0.0, (-0.03 if under == 0 else 0.03)))
+		p.set_elbow(under, -0.12 - 1.6 * side)
+		p.set_arm(over, Vector3(-0.7 * side - 0.15 * shuffle, 0.0, (-0.03 if over == 0 else 0.03)))
+		p.set_elbow(over, -0.12 - 0.9 * side)
+	b.sleep_roll = roll
 	if b.lie_curl:
 		# sul divano: testa appoggiata al bracciolo, gambe piegate per starci dentro
 		p.head.x = -0.55
@@ -963,6 +1073,13 @@ static func _walk(b: SimBody, p: BodyPose) -> void:
 		# si porta l'oggetto davanti, senza farlo dondolare
 		arm_ik(b, p, ps, Vector3((-1.0 if ps == 0 else 1.0) * 0.11, 0.02, 0.32), Vector3(-1.0 if ps == 0 else 1.0, -1.0, -0.3))
 		orient_hand(b, p, ps, Vector3(0.0, 0.0, 1.0), Vector3(0.0, 1.0, 0.0))
+	if ps >= 0 and b.prop_name == "sacco":
+		# il sacco pesa: braccio teso lungo il fianco, il busto si piega dall'altra parte
+		var sg := -1.0 if ps == 0 else 1.0
+		p.set_arm(ps, Vector3(0.05 * cos(b.walk_phase), 0.0, sg * 0.22))
+		p.set_elbow(ps, -0.05)
+		p.spine.z = sg * 0.12
+		p.head.z = -sg * 0.06
 
 
 # --- pose rimaste come prima (verranno rifatte) -----------------------------------------

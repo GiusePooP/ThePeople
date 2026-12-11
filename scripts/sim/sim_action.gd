@@ -102,7 +102,8 @@ static func clean(c: Vector2i, auto: bool = false) -> SimAction:
 	a.label = "Pulisci la pozzanghera"
 	a.target_cell = c
 	a.dur = 10.0
-	a.pose = "use"
+	a.pose = "mop"
+	a.adef = {"prop": "mocio"}
 	a.autonomous = auto
 	return a
 

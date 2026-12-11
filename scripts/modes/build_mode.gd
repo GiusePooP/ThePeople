@@ -8,6 +8,7 @@ extends Node
 ##  window   clic su un muro per metterci una finestra (param = modello)
 ##  floor    trascina un rettangolo di celle (param = tipo di pavimento)
 ##  paint    clic su un muro per dipingerlo (param = colore)
+##  terrain  trascina un rettangolo di celle per dipingere il terreno (param = tipo, 0 = prato)
 ##  Ctrl + strumento = demolisci: Muro toglie i muri (con porte e finestre),
 ##  Porta solo le porte, Finestra solo le finestre, Pavimento i pavimenti.
 ##  Ctrl+Z annulla l'ultima modifica.
@@ -108,6 +109,7 @@ func set_tool(t: String, p: int = 0) -> void:
 		"window": "Clic su un muro per metterci una finestra (%s) · Ctrl: togli la finestra" % Game.format_money(Catalog.WINDOW_PRICE),
 		"floor": "Trascina per stendere il pavimento · Shift: tutta la stanza · Ctrl: togli il pavimento",
 		"paint": "Clic su un muro per dipingerne il lato · Shift: tutta la stanza",
+		"terrain": "Trascina per dipingere il terreno (terra, ghiaia, sabbia...) · Ctrl: torna prato",
 	}
 	hud.set_hint(hints.get(t, ""))
 
@@ -229,6 +231,8 @@ func _apply_commit(gp: Vector3) -> void:
 				_demolish_raw(Lot.edges_on_line(_start_v, Lot.vertex_at(gp)), [])
 			"floor":
 				_demolish_raw([], _rect_cells(_start_c, Lot.cell_at(gp)))
+			"terrain":
+				lot.set_terrain(_rect_cells(_start_c, Lot.cell_at(gp)), 0)
 		return
 	match tool:
 		"wall":
@@ -251,6 +255,13 @@ func _apply_commit(gp: Vector3) -> void:
 				return
 			if Game.spend(todo.size() * int(Catalog.FLOORS[param].price)):
 				lot.set_floors(todo, param)
+		"terrain":
+			var tcells := _rect_cells(_start_c, Lot.cell_at(gp))
+			var ttodo: Array = tcells.filter(func(c): return int(lot.terrain.get(c, 0)) != param)
+			if ttodo.is_empty():
+				return
+			if Game.spend(ttodo.size() * int(Catalog.TERRAINS[param].price)):
+				lot.set_terrain(ttodo, param)
 
 
 ## Demolisce muri (con porte e finestre) e pavimenti, rimborsando metà del prezzo.
@@ -490,6 +501,20 @@ func _update_preview(gp: Vector3) -> void:
 				_preview.add_child(mi)
 			if param >= 0:
 				hud.set_hint("%d celle · %s" % [cells.size(), Game.format_money(cells.size() * int(Catalog.FLOORS[param].price))])
+		"terrain":
+			var tc := _rect_cells(_start_c, Lot.cell_at(gp))
+			for c in tc:
+				var mi := MeshInstance3D.new()
+				var b := BoxMesh.new()
+				b.size = Vector3(0.96, 0.02, 0.96)
+				mi.mesh = b
+				mi.material_override = _mat_bad if _del else _mat_ok
+				mi.position = Lot.cell_center(c) + Vector3(0, 0.03, 0)
+				_preview.add_child(mi)
+			if _del:
+				hud.set_hint("%d celle tornano prato" % tc.size())
+			else:
+				hud.set_hint("%d celle di %s · %s" % [tc.size(), str(Catalog.TERRAINS[param].name).to_lower(), Game.format_money(tc.size() * int(Catalog.TERRAINS[param].price))])
 
 
 func _preview_edge(e: Vector3i) -> void:

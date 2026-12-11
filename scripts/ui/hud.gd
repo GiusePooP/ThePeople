@@ -582,7 +582,7 @@ func _build_build() -> Control:
 	var tools := HBoxContainer.new()
 	var group := ButtonGroup.new()
 	for t in [["wall", "Muro", "muro"], ["door", "Porta", "porta"], ["window", "Finestra", "finestra"], ["floor", "Pavimento", "pavimento"],
-			["paint", "Pittura muri", "pittura"], ["stairs", "Scale", "scale"], ["roof", "Tetto", "tetto_due"], ["plant", "Giardino", "giardino"]]:
+			["paint", "Pittura muri", "pittura"], ["terrain", "Terreno", "terreno"], ["stairs", "Scale", "scale"], ["roof", "Tetto", "tetto_due"], ["plant", "Giardino", "giardino"]]:
 		var b := _icon_button(t[2], t[1], func(): _choose_tool(t[0]))
 		b.toggle_mode = true
 		b.button_group = group
@@ -1210,6 +1210,11 @@ func _choose_tool(t: String) -> void:
 				var f: Dictionary = Catalog.FLOORS[i]
 				_swatches.add_child(_swatch(f.a, "%s %s" % [f.name, Game.format_money(f.price)], func(): tool_chosen.emit("floor", i)))
 			tool_chosen.emit("floor", 0)
+		"terrain":
+			for i in Catalog.TERRAINS.size():
+				var tr: Dictionary = Catalog.TERRAINS[i]
+				_swatches.add_child(_swatch(tr.a, "%s %s" % [tr.name, Game.format_money(tr.price)], func(): tool_chosen.emit("terrain", i)))
+			tool_chosen.emit("terrain", 1)
 		"plant":
 			for i in Giardino.IDS.size():
 				var d: Dictionary = Catalog.DEFS[Giardino.IDS[i]]

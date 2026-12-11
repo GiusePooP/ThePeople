@@ -82,7 +82,49 @@ func _timbre_buses() -> void:
 
 ## Col declino del mondo la musica di Compra e Costruisci si guasta: rallenta,
 ## si stona, salta come un nastro rovinato.
+## Gli effetti del mondo seguono il tempo del gioco: in pausa si fermano, più veloce
+## va il tempo più vanno veloci e acuti. L'interfaccia e la musica no.
+const SPEED_PITCH := [1.0, 1.0, 1.25, 1.5]
+var _warp_t := 0.0
+
+
+func world_pitch() -> float:
+	if Game.dreaming:
+		return 1.0
+	return SPEED_PITCH[clampi(Game.speed, 0, 3)]
+
+
+func world_paused() -> bool:
+	return Game.speed == 0 and not Game.dreaming
+
+
+func _apply_warp(force: bool = false) -> void:
+	var paused := world_paused()
+	var pitch := 1.0 if Game.dreaming else world_pitch()
+	for p in _pool:
+		if p.get_meta("ui", false):
+			continue
+		_warp_player(p, paused, pitch)
+	for p in get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false):
+		if not p.get_meta("realtime", false):
+			_warp_player(p, paused, pitch)
+	for p in get_tree().get_nodes_in_group("world_sound"):
+		if p is AudioStreamPlayer:
+			_warp_player(p, paused, pitch)
+
+
+func _warp_player(p: Node, paused: bool, pitch: float) -> void:
+	if not p.has_meta("base_pitch"):
+		p.set_meta("base_pitch", p.pitch_scale)
+	p.pitch_scale = float(p.get_meta("base_pitch")) * pitch
+	p.stream_paused = paused
+
+
 func _process(delta: float) -> void:
+	_warp_t += delta
+	if _warp_t > 0.2:
+		_warp_t = 0.0
+		_apply_warp()
 	if not _mode_track or not _music.playing:
 		return
 	var k := Game.distortion()
@@ -129,7 +171,10 @@ func sfx(name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 		player = _pool[0]
 	player.stream = s
 	player.volume_db = volume_db
-	player.pitch_scale = pitch
+	player.set_meta("ui", name.begins_with("ui_") or _ui_call)
+	player.set_meta("base_pitch", pitch)
+	player.pitch_scale = pitch if player.get_meta("ui") else pitch * world_pitch()
+	player.stream_paused = false
 	player.play()
 
 
@@ -157,7 +202,8 @@ func sfx_at(parent: Node, pos: Vector3, name: String, volume_db: float = 0.0, pi
 	if parent == null or not parent.is_inside_tree():
 		return
 	var p := player_3d(name, volume_db)
-	p.pitch_scale = pitch
+	p.set_meta("base_pitch", pitch)
+	p.pitch_scale = pitch * world_pitch()
 	parent.add_child(p)
 	p.global_position = pos
 	p.finished.connect(p.queue_free)
@@ -165,13 +211,18 @@ func sfx_at(parent: Node, pos: Vector3, name: String, volume_db: float = 0.0, pi
 
 
 ## Suoni dell'interfaccia, con una leggera variazione di intonazione.
+var _ui_call := false
+
+
 func ui(name: String) -> void:
 	if name == "ui_hover":
 		var now := Time.get_ticks_msec()
 		if now - _last_hover < 45:
 			return
 		_last_hover = now
+	_ui_call = true
 	sfx(name, 0.0, randf_range(0.96, 1.04))
+	_ui_call = false
 
 
 ## Collega i suoni di passaggio e clic a un pulsante.

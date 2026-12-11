@@ -9,7 +9,7 @@ extends Node3D
 
 const HIP_Y := SimPoses.HIP_Y
 const ONE_SHOT := ["proud", "wave", "highfive", "slap", "handshake"]
-const RIGHT_PROPS := ["mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere", "telecomando", "pennello", "martello", "mangime"]
+const RIGHT_PROPS := ["spugna", "scopino", "straccio", "mestolo", "coltello", "forchetta", "annaffiatoio", "bilanciere", "telecomando", "pennello", "martello", "mangime"]
 const BALL := ["root_rot", "pelvis_rot", "spine", "head", "arm0", "arm1", "wrist0", "wrist1", "leg0", "leg1"]
 
 var pose: String = "stand"
@@ -31,6 +31,10 @@ var stair_up: bool = true
 var lie_curl: bool = false
 ## Il bilanciere sta tra le due mani (lo mette la posa della panca).
 var bar_hands: bool = false
+## Quanto è girato su un fianco mentre dorme (−1.25 … 1.25): la coperta lo segue.
+var sleep_roll: float = 0.0
+## Pulizie: altezza e distanza del punto su cui si lavora, piano orizzontale o verticale.
+var work := {"h": 0.9, "d": 0.45, "v": false}
 var rseed: float = 0.0
 var shoulder_w: float = 0.2
 var hip_w: float = 0.095
@@ -560,6 +564,35 @@ func set_prop(name: String) -> void:
 			_prop.rotation.x = 1.3
 			_part(_prop, MeshUtil.box(Vector3(0.012, 0.16, 0.012)), Vector3(0, -0.07, 0.04), Ps1.mat(Color("#c9c9cf")))
 			_part(_prop, MeshUtil.box(Vector3(0.03, 0.04, 0.006)), Vector3(0, -0.16, 0.04), Ps1.mat(Color("#c9c9cf")))
+		"spugna":
+			_part(_prop, MeshUtil.box(Vector3(0.09, 0.05, 0.06)), Vector3(0, -0.04, 0.04), Ps1.mat(Color("#f2d24a")))
+			_part(_prop, MeshUtil.box(Vector3(0.09, 0.015, 0.06)), Vector3(0, -0.072, 0.04), Ps1.mat(Color("#3f9a52")))
+		"straccio":
+			var cl := _part(_prop, MeshUtil.box(Vector3(0.12, 0.02, 0.1)), Vector3(0, -0.05, 0.04), Ps1.mat(Color("#d8e4ee")))
+			cl.rotation.z = 0.2
+		"scopino":
+			# lo scopino del WC: manico bianco e setole grigie in fondo
+			_part(_prop, HorrorEntity.cyl(0.012, 0.012, 0.34, 6), Vector3(0, -0.15, 0.03), Ps1.mat(Color("#f2f2ee")))
+			_part(_prop, HorrorEntity.sphere(0.045, 0.07), Vector3(0, -0.34, 0.03), Ps1.mat(Color("#8f959c")))
+		"sturalavandini":
+			# manico di legno lungo le dita, ventosa rossa in fondo
+			_part(_prop, HorrorEntity.cyl(0.014, 0.014, 0.45, 6), Vector3(0, -0.22, 0.03), Ps1.mat(Color("#9a6a3c")))
+			_part(_prop, HorrorEntity.cyl(0.035, 0.07, 0.07, 10), Vector3(0, -0.47, 0.03), Ps1.mat(Color("#b8262a")))
+		"mocio":
+			# manico lungo (1.15) e frange in fondo, dove arriva il pavimento
+			_part(_prop, HorrorEntity.cyl(0.013, 0.013, 1.15, 6), Vector3(0, -0.5, 0.03), Ps1.mat(Color("#3d7fd0")))
+			var head := _part(_prop, HorrorEntity.cyl(0.11, 0.07, 0.1, 10), Vector3(0, -1.1, 0.03), Ps1.mat(Color("#ece6d4")))
+			head.scale = Vector3(1.0, 1.0, 0.8)
+		"sacco":
+			# il sacco della spazzatura, grosso e pesante: pende dalla mano fino al ginocchio
+			var sack := _part(_prop, HorrorEntity.sphere(0.2, 0.28), Vector3(0, -0.3, 0.02), Ps1.mat(Color("#1d1d22")))
+			sack.scale = Vector3(1.0, 1.3, 0.85)
+			_part(_prop, MeshUtil.box(Vector3(0.07, 0.1, 0.04)), Vector3(0, -0.05, 0.02), Ps1.mat(Color("#1d1d22")))
+			_part(_prop, MeshUtil.box(Vector3(0.05, 0.03, 0.05)), Vector3(0, 0.0, 0.02), Ps1.mat(Color("#e8c84a")))
+		"giornale_rotolo":
+			var roll := _part(_prop, HorrorEntity.cyl(0.04, 0.04, 0.3, 8), Vector3(0, -0.04, 0.04), Ps1.mat(Color("#e9e2cf")))
+			roll.rotation.z = PI * 0.5
+			_part(_prop, HorrorEntity.cyl(0.043, 0.043, 0.05, 8), Vector3(0, -0.04, 0.04), Ps1.mat(Color("#b8312a"))).rotation.z = PI * 0.5
 		"sacchetto":
 			var bag := _part(_prop, HorrorEntity.sphere(0.13, 0.16), Vector3(0, -0.16, 0.04), Ps1.mat(Color("#2a2a2e")))
 			bag.scale = Vector3(1.0, 1.25, 0.9)

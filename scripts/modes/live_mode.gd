@@ -29,6 +29,16 @@ func handle_input(event: InputEvent) -> bool:
 	var sim: Sim = Game.selected_sim
 	# i piatti prima di tutto: stanno sopra tavoli e scrivanie, che altrimenti li "coprono"
 	var ph := camera.pick(pos, Lot.LAYER_PLATES)
+	if not ph.is_empty() and ph.collider.has_meta("plate") and CucinaStato.is_half(ph.collider.get_meta("plate")):
+		var hp: Node3D = ph.collider.get_meta("plate")
+		hud.show_pie(pos, "Piatto lasciato a metà", ["Continua a mangiare", "Butta e lava il piatto"], func(i):
+			if sim:
+				var w := SimAction.wash(hp)
+				if i == 0:
+					w.label = "Continua a mangiare"
+					w.adef = w.adef.merged({"resume_eat": true}, true)
+				sim.enqueue(w))
+		return true
 	if not ph.is_empty() and ph.collider.has_meta("plate"):
 		var pl: Node3D = ph.collider.get_meta("plate")
 		var n := lot.plate_stack(pl).size()
@@ -50,6 +60,11 @@ func handle_input(event: InputEvent) -> bool:
 			return true
 		if col.has_meta("newspaper"):
 			var paper: Node3D = col.get_meta("newspaper")
+			if bool(paper.get_meta("rot", false)):
+				hud.show_pie(pos, "Giornale fradicio", ["Buttalo via"], func(_i):
+					if sim:
+						sim.enqueue(SimAction.paper(paper, "trash")))
+				return true
 			hud.show_pie(pos, "Giornale", ["Leggi il giornale", "Cerca lavoro", "Buttalo via"], func(i):
 				if sim:
 					sim.enqueue(SimAction.paper(paper, ["newspaper", "job", "trash"][i])))
@@ -155,6 +170,16 @@ func _special_action(kind: String, label: String, target: Sim) -> SimAction:
 	return a
 
 
+## Azioni che richiedono un'abilità minima (smanettare col fornello: Manualità 5).
+static func _skill_ok(sim: Sim, ad: Dictionary) -> bool:
+	if sim == null or not ad.has("min_skill"):
+		return true
+	for k in ad.min_skill:
+		if float(sim.skills.get(k, 0.0)) < float(ad.min_skill[k]):
+			return false
+	return true
+
+
 func _click_furniture(f: Furniture, pos: Vector2) -> void:
 	var sim: Sim = Game.selected_sim
 	var acts: Array = []
@@ -166,7 +191,13 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 			continue
 		if Game.director and not Game.director.action_ok(f, ad):
 			continue
+		if not _skill_ok(sim, ad):
+			continue
+		if ad.get("special", "") == "make_bed" and (f.blanket_fold() < 0.3 or not f.occupants().is_empty()):
+			continue      # il letto è già fatto (o c'è qualcuno dentro)
 		acts.append(ad)
+	if over.is_empty():
+		acts = CucinaStato.extra_actions(f) + acts
 	if f.def.has("garden"):
 		acts = Giardino.menu(f)
 	if f.def_id == "frigorifero" and not Cucina.has_spoiled():

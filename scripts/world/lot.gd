@@ -23,6 +23,7 @@ const LEVEL_H := 3.0               # altezza di un piano (muro 2,7 + solaio)
 var level: int = 0               # piano: -1 scantinato, 0 terra, 1 e 2 piani di sopra
 var holes: Dictionary = {}       # Vector2i -> true: tromba delle scale che salgono dal piano di sotto
 var walls: Dictionary = {}       # Vector3i -> {"type": "wall"/"door"/"window", "color": int}
+var terrain: Dictionary = {}     # Vector2i -> indice in Catalog.TERRAINS (solo al piano terra; 0 = prato, non salvato)
 var _doors: Array = []            # porte costruite: {seg, hinges, signs, open} — si aprono quando passa qualcuno
 var floors: Dictionary = {}      # Vector2i -> indice in Catalog.FLOORS
 var furniture: Array[Furniture] = []
@@ -42,6 +43,8 @@ var version: int = 0             # cresce a ogni modifica: i Sim ricalcolano i p
 var astar := AStar2D.new()
 var _nav_dirty := true
 var _ground_mat: ShaderMaterial
+var _cell_img: Image
+var _cell_tex: ImageTexture
 var _floor_mi: MeshInstance3D
 var _floor_mat: ShaderMaterial
 var _walls_root: Node3D
@@ -276,6 +279,10 @@ func access_cells_for(f: Furniture) -> Array:
 func placement_error(id: String, a: Vector2i, r: int, ignore: Furniture = null) -> String:
 	if Catalog.DEFS[id].get("wall", false):
 		return wall_item_error(id, a, r, ignore)
+	if Catalog.DEFS[id].get("top", false):
+		return top_item_error(id, a, ignore)
+	if Catalog.DEFS[id].get("ceiling", false):
+		return ceiling_item_error(id, a, ignore)
 	if Catalog.DEFS[id].get("stairs", false) and level >= 2:
 		return "Sopra non c'è un altro piano"
 	if level != 0 and (Catalog.DEFS[id].get("garden", false) or Giardino.is_tree(id)):
@@ -307,6 +314,69 @@ func placement_error(id: String, a: Vector2i, r: int, ignore: Furniture = null) 
 			if floors.has(c) or room_of(c) != room_of(STOP_CELL):
 				return "Gli alberi si piantano solo all'aperto"
 	return ""
+
+
+## Il mobile su cui si può appoggiare un oggetto nella cella (null se non c'è).
+## kind "table": solo tavoli e scrivanie (dove ci si siede davanti), non il piano della cucina.
+func host_at(c: Vector2i, kind: String = "") -> Furniture:
+	var h: Furniture = occupied.get(c)
+	if h == null or not is_instance_valid(h):
+		return null
+	var hk: String = h.def.get("host", "")
+	if hk == "" or (kind == "table" and hk != "table"):
+		return null
+	return h
+
+
+## L'oggetto appoggiato sopra il mobile in quella cella.
+func top_at(c: Vector2i, ignore: Furniture = null) -> Furniture:
+	for f in furniture:
+		if f != ignore and is_instance_valid(f) and f.is_top_item() and f.anchor == c:
+			return f
+	return null
+
+
+## Gli oggetti appoggiati sopra un mobile (lampade, computer).
+func tops_on(h: Furniture) -> Array:
+	var cs := h.cells()
+	return furniture.filter(func(f): return is_instance_valid(f) and f != h and f.is_top_item() and cs.has(f.anchor))
+
+
+func top_item_error(id: String, a: Vector2i, ignore: Furniture = null) -> String:
+	if not in_bounds(a):
+		return "Fuori dal lotto"
+	var kind: String = Catalog.DEFS[id].get("top_kind", "")
+	if host_at(a, kind) == null:
+		if kind == "table":
+			return "Va su un tavolo o una scrivania, con una sedia davanti"
+		return "Va appoggiato su un tavolo, una scrivania o un mobile"
+	if top_at(a, ignore) != null:
+		return "Lì sopra c'è già qualcosa"
+	return ""
+
+
+func ceiling_item_error(_id: String, a: Vector2i, ignore: Furniture = null) -> String:
+	if not in_bounds(a):
+		return "Fuori dal lotto"
+	if not floors.has(a) or room_of(a) == room_of(STOP_CELL):
+		return "Va appeso al soffitto di una stanza"
+	for f in furniture:
+		if f != ignore and is_instance_valid(f) and f.is_ceiling_item() and f.anchor == a:
+			return "Lì c'è già un lampadario"
+	return ""
+
+
+## La sedia davanti al computer: guarda verso la sua cella, e il computer guarda lei.
+func pc_chair(pc: Furniture) -> Furniture:
+	var fw := pc.rotate_local(Vector2(0, 1)).round()
+	var cc := pc.anchor + Vector2i(int(fw.x), int(fw.y))
+	var ch: Furniture = occupied.get(cc)
+	if ch == null or not ch.has_part("sedia"):
+		return null
+	var w := ch.center() + ch.rotate_local(Vector2(0, 1))
+	if Vector2i(floori(w.x), floori(w.y)) != pc.anchor:
+		return null
+	return ch
 
 
 ## Oggetti da appendere (foto, armadietto): serve un muro dietro, non occupano il pavimento.
@@ -346,13 +416,16 @@ func wall_item_rotation(a: Vector2i, p: Vector3) -> int:
 func place_furniture(id: String, a: Vector2i, r: int) -> Furniture:
 	var f := Furniture.new()
 	f.name = id
+	if Catalog.DEFS[id].get("top", false):
+		var h: Furniture = occupied.get(a)
+		f.base_y = float(h.def.surface) if h != null else 0.0
 	_furn_root.add_child(f)
 	f.setup(id, a, r)
 	furniture.append(f)
-	if not f.is_wall_item() and not f.def.get("no_block", false):
+	if _blocks(f):
 		for c in f.cells():
 			occupied[c] = f
-	elif f.is_wall_item():
+	elif f.is_wall_item() or f.is_ceiling_item():
 		_update_wall_items()
 	_mark_changed()
 	return f
@@ -364,6 +437,9 @@ func _update_wall_items() -> void:
 		if is_instance_valid(f) and f.is_wall_item():
 			var e := f.wall_edge()
 			f.visible = walls.has(e) and wall_height(e) > WALL_LOW + 0.01
+		elif is_instance_valid(f) and f.is_ceiling_item():
+			# lampadari: con i muri abbassati spariscono (ma la luce resta)
+			f.set_meshes_visible(wall_mode == "up")
 
 
 ## Sposta o ruota un oggetto senza ricrearlo.
@@ -371,17 +447,28 @@ func move_furniture(f: Furniture, a: Vector2i, r: int) -> void:
 	for c in f.cells():
 		if occupied.get(c) == f:
 			occupied.erase(c)
+	if f.is_top_item():
+		var h: Furniture = occupied.get(a)
+		f.base_y = float(h.def.surface) if h != null else 0.0
 	f.set_placement(a, r)
-	if not f.is_wall_item() and not f.def.get("no_block", false):
+	if _blocks(f):
 		for c in f.cells():
 			occupied[c] = f
 	_mark_changed()
+
+
+## Occupa il pavimento? (No: appesi al muro o al soffitto, appoggiati sopra un mobile.)
+func _blocks(f: Furniture) -> bool:
+	return not f.is_wall_item() and not f.is_top_item() and not f.is_ceiling_item() and not f.def.get("no_block", false)
 
 
 func remove_furniture(f: Furniture) -> void:
 	# quello che c'era appoggiato sopra (piatti) se ne va col mobile: niente oggetti a mezz'aria
 	for n in items_on(f):
 		remove_plate(n)
+	if not f.is_top_item():
+		for t in tops_on(f):
+			remove_furniture(t)
 	for c in f.cells():
 		if occupied.get(c) == f:
 			occupied.erase(c)
@@ -434,9 +521,17 @@ func ambience_score() -> float:
 	s -= puddles.size() * 25.0
 	s -= plates.size() * 6.0
 	s -= maxf(0.0, papers.size() - 1.0) * 4.0
+	for n in plates:
+		if is_instance_valid(n) and bool(n.get_meta("rot", false)):
+			s -= 14.0
+	for n in papers:
+		if is_instance_valid(n) and bool(n.get_meta("rot", false)):
+			s -= 6.0
 	for f in furniture:
 		if f.has_stink():
 			s -= 22.0
+		if f.has_blanket() and f.blanket_fold() > 0.5 and f.occupants().is_empty():
+			s -= 3.0     # letto disfatto
 	return clampf(s, 0.0, 100.0)
 
 
@@ -572,11 +667,54 @@ func add_plate(pos: Vector3, full: bool = false) -> Node3D:
 	n.add_child(body)
 	_puddle_root.add_child(n)
 	body.collision_layer = LAYER_PLATES
+	n.set_meta("t", Game.minutes)
 	if not full:
 		plates.append(n)
 	else:
 		body.collision_layer = 0   # mentre si mangia non si può "lavare"
+		n.set_meta("eating", true)
 	return n
+
+
+## Piatti pieni lasciati a metà (si possono finire).
+func full_plates() -> Array:
+	var out: Array = []
+	for n in _puddle_root.get_children():
+		if n.has_meta("left") and not plates.has(n):
+			out.append(n)
+	return out
+
+
+## Il piatto marcio: il cibo rimasto diventa verdastro, girano le mosche.
+func set_plate_rot(n: Node3D, on: bool) -> void:
+	if not is_instance_valid(n):
+		return
+	n.set_meta("rot", on)
+	var cr: Node3D = n.get_node_or_null("Briciole")
+	if cr:
+		for c in cr.get_children():
+			if c is MeshInstance3D:
+				(c as MeshInstance3D).material_override = pulled_mat(Color("#4f5a2a") if on else Color("#6b5a3a"))
+				c.scale = Vector3(1.6, 0.7, 1.6) if on else Vector3(1, 0.5, 1)
+	var flies: Node3D = n.get_node_or_null("Mosche")
+	if on and flies == null:
+		flies = Mosche.new()
+		flies.name = "Mosche"
+		n.add_child(flies)
+	elif not on and flies:
+		flies.queue_free()
+	_mark_changed()
+
+
+## Il giornale lasciato sul prato più di un giorno: ingiallito, fradicio, da buttare.
+func set_paper_rot(n: Node3D) -> void:
+	if not is_instance_valid(n):
+		return
+	n.set_meta("rot", true)
+	for c in n.get_children():
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).material_override = Ps1.mat(Color("#9c8d5e") if c.get_index() == 0 else Color("#6e3b2c"))
+	_mark_changed()
 
 
 ## I piatti impilati con questo (stessa colonna, stessa superficie).
@@ -594,10 +732,15 @@ func set_plate_food(n: Node3D, full: bool) -> void:
 		return
 	n.get_node("Cibo").visible = full
 	n.get_node("Briciole").visible = not full
+	n.remove_meta("eating")
 	for c in n.get_children():
 		if c is StaticBody3D:
-			c.collision_layer = 0 if full else LAYER_PLATES
-	if not full and not plates.has(n):
+			c.collision_layer = 0 if (full and not n.has_meta("left")) else LAYER_PLATES
+	if full:
+		plates.erase(n)
+		_mark_changed()
+	elif not plates.has(n):
+		n.set_meta("t", Game.minutes)
 		plates.append(n)
 		_mark_changed()
 
@@ -644,13 +787,14 @@ func add_paper(pos: Vector3) -> Node3D:
 	n.add_child(body)
 	_puddle_root.add_child(n)
 	papers.append(n)
+	n.set_meta("t", Game.minutes)
 	return n
 
 
 ## Un libro lasciato a terra quando la lettura viene interrotta. owner = chi lo leggeva.
 func add_book(pos: Vector3, owner: String, color: Color = Color("#7a2a2a")) -> Node3D:
 	var n := Node3D.new()
-	n.position = Vector3(pos.x, 0.04, pos.z)
+	n.position = Vector3(pos.x, 0.02, pos.z)
 	n.rotation.y = randf() * TAU
 	n.set_meta("owner", owner)
 	var cover := MeshInstance3D.new()
@@ -727,24 +871,21 @@ const STACK_MAX := 5
 
 
 func plate_spot(near: Vector3) -> Vector3:
-	var best := Vector3(near.x, 0.038, near.z)
+	var best := Vector3(near.x, 0.015, near.z)
 	var bd := 1.8
 	for f in furniture:
-		if f.def_id == "computer":
-			# sul piano della scrivania, a destra della tastiera (non sopra la sedia)
-			var top: Vector3 = f.to_global(Vector3(0.3 + randf_range(-0.08, 0.08), 0.77, -0.42))
-			var dd := Vector2(top.x, top.z).distance_to(Vector2(near.x, near.z))
-			if dd < bd:
-				bd = dd
-				best = top
-			continue
-		if f.def_id in ["tavolo", "piano_cucina"]:
+		if f.def.get("host", "") in ["table", "counter"]:
 			for c in f.cells():
+				if top_at(c) != null:
+					continue    # lì sopra c'è il computer o una lampada
 				var p := cell_center(c)
 				var d := Vector2(p.x, p.z).distance_to(Vector2(near.x, near.z))
 				if d < bd:
 					bd = d
-					best = Vector3(p.x + randf_range(-0.2, 0.2), f.def.height + 0.03 if f.def_id != "computer" else 0.79, p.z + randf_range(-0.2, 0.2))
+					# verso il bordo più vicino a chi lo posa, appoggiato sul piano
+					var to := Vector2(near.x - p.x, near.z - p.z)
+					var off := to.limit_length(0.3) if to.length() > 0.01 else Vector2.ZERO
+					best = Vector3(p.x + off.x + randf_range(-0.06, 0.06), float(f.def.surface) + 0.013, p.z + off.y + randf_range(-0.06, 0.06))
 	return stack_spot(best)
 
 
@@ -772,6 +913,21 @@ func plate_goals(n: Node3D) -> Array:
 		for x in free_neighbors(cc):
 			if not g.has(x):
 				g.append(x)
+	# di sbieco (a 45°): gli angoli liberi attorno al mobile
+	for cc in src:
+		for d in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+			var x: Vector2i = cc + d
+			if not g.has(x) and not src.has(x) and is_walkable(x) and Vector2(x).distance_to(Vector2(n.position.x - 0.5, n.position.z - 0.5)) < 1.9:
+				g.append(x)
+	# dietro una sedia accostata: si scosta la sedia e si allunga la mano
+	if f:
+		for cc in src:
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var ch: Furniture = occupied.get(cc + d, null)
+				if ch and ch != f and ch.def_id == "sedia" and ch.occupants().is_empty():
+					for x in free_neighbors(cc + d):
+						if not g.has(x) and not src.has(x):
+							g.append(x)
 	if is_walkable(c):
 		g.append(c)
 	g.sort_custom(func(a, b): return cell_center(a).distance_to(n.position) < cell_center(b).distance_to(n.position))
@@ -831,7 +987,7 @@ func add_puddle(c: Vector2i, dark: bool = false) -> void:
 	if dark:
 		mi.set_meta("dark", true)
 		mi.scale = Vector3(1.15, 1.0, 1.15)
-	mi.position = cell_center(c) + Vector3(0, 0.035, 0)
+	mi.position = cell_center(c) + Vector3(0, 0.012, 0)
 	if not dark:
 		mi.scale = Vector3(1.0, 1.0, 0.7)
 	_puddle_root.add_child(mi)
@@ -1073,6 +1229,22 @@ func _build_ground() -> void:
 	_ground_mat = ShaderMaterial.new()
 	_ground_mat.shader = load("res://shaders/ground.gdshader")
 	_ground_mat.set_shader_parameter("lot_size", Vector2(SIZE))
+	var fa := PackedVector3Array()
+	var fb := PackedVector3Array()
+	var fs := PackedInt32Array()
+	for i in 12:
+		var f: Dictionary = Catalog.FLOORS[mini(i, Catalog.FLOORS.size() - 1)]
+		var ca: Color = Color(f.a).srgb_to_linear()
+		var cb: Color = Color(f.b).srgb_to_linear()
+		fa.append(Vector3(ca.r, ca.g, ca.b))
+		fb.append(Vector3(cb.r, cb.g, cb.b))
+		fs.append(int(f.get("style", 0)))
+	_ground_mat.set_shader_parameter("floor_a", fa)
+	_ground_mat.set_shader_parameter("floor_b", fb)
+	_ground_mat.set_shader_parameter("floor_style", fs)
+	_cell_img = Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_R8)
+	_cell_tex = ImageTexture.create_from_image(_cell_img)
+	_ground_mat.set_shader_parameter("cell_map", _cell_tex)
 	ground.material_override = _ground_mat
 	add_child(ground)
 
@@ -1102,7 +1274,37 @@ func _add_box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	return mi
 
 
+## Al piano terra pavimenti e terreni sono colori dei quadranti del terreno stesso.
+func _update_ground_map() -> void:
+	if _cell_img == null:
+		return
+	_cell_img.fill(Color(0, 0, 0))
+	for c in terrain:
+		if in_bounds(c) and int(terrain[c]) > 0:
+			_cell_img.set_pixel(c.x, c.y, Color((32 + int(terrain[c])) / 255.0, 0, 0))
+	for c in floors:
+		if in_bounds(c):
+			_cell_img.set_pixel(c.x, c.y, Color((int(floors[c]) + 1) / 255.0, 0, 0))
+	_cell_tex.update(_cell_img)
+
+
+func set_terrain(cells: Array, t: int) -> void:
+	for c in cells:
+		if not in_bounds(c):
+			continue
+		if t <= 0:
+			terrain.erase(c)
+		else:
+			terrain[c] = t
+	_update_ground_map()
+	_mark_changed()
+
+
 func _rebuild_floors() -> void:
+	_update_ground_map()
+	if level == 0 and holes.is_empty():
+		_floor_mi.mesh = null     # il pavimento è dipinto sul terreno
+		return
 	if floors.is_empty() and holes.is_empty():
 		_floor_mi.mesh = null
 		return
@@ -1117,13 +1319,12 @@ func _rebuild_floors() -> void:
 			st.set_uv(Vector2(v.x, v.z) * 0.5)
 			st.add_vertex(v)
 	for c in floors:
-		if holes.has(c):
+		if holes.has(c) or level == 0:
 			continue
-		if level > 0:
-			_slab(st, c)
+		_slab(st, c)
 		var f: Dictionary = Catalog.FLOORS[floors[c]]
 		var col: Color = f.a if (c.x + c.y) % 2 == 0 else f.b
-		var y := 0.035
+		var y := 0.004       # appena sopra il solaio: i mobili poggiano a 0, niente compenetrazioni
 		var inset := 0.0
 		var p0 := Vector3(c.x + inset, y, c.y + inset)
 		var p1 := Vector3(c.x + 1 - inset, y, c.y + inset)
@@ -1141,7 +1342,7 @@ func _rebuild_floors() -> void:
 ## Solaio sotto un pavimento dei piani di sopra: il soffitto del piano di sotto.
 func _slab(st: SurfaceTool, c: Vector2i) -> void:
 	var y0 := -(LEVEL_H - WALL_H) - 0.02
-	var y1 := 0.03
+	var y1 := 0.0
 	var col := Color("#d8d2c4")
 	var x0 := float(c.x)
 	var x1 := float(c.x + 1)
@@ -1505,6 +1706,9 @@ func serialize() -> Dictionary:
 	var fl: Array = []
 	for c in floors:
 		fl.append([c.x, c.y, floors[c]])
+	var te: Array = []
+	for c in terrain:
+		te.append([c.x, c.y, terrain[c]])
 	var fu: Array = []
 	for f in furniture:
 		fu.append(f.serialize())
@@ -1513,12 +1717,15 @@ func serialize() -> Dictionary:
 		pu.append([c.x, c.y, 1 if puddles[c].has_meta("dark") else 0])
 	var pl: Array = []
 	for n in plates:
-		pl.append([n.position.x, n.position.y, n.position.z, 1 if n.has_meta("no_count") else 0])
+		pl.append([n.position.x, n.position.y, n.position.z, 1 if n.has_meta("no_count") else 0, float(n.get_meta("t", Game.minutes)), 1 if n.get_meta("rot", false) else 0])
+	var hp: Array = []
+	for n in full_plates():
+		hp.append([n.position.x, n.position.y, n.position.z, float(n.get_meta("left")), float(n.get_meta("meal", 1.5)), float(n.get_meta("t", Game.minutes))])
 	var bk: Array = []
 	for n in books:
 		if is_instance_valid(n):
 			bk.append([n.position.x, n.position.z, str(n.get_meta("owner", ""))])
-	return {"walls": w, "floors": fl, "furniture": fu, "puddles": pu, "plates": pl, "books": bk}
+	return {"walls": w, "floors": fl, "terrain": te, "furniture": fu, "puddles": pu, "plates": pl, "books": bk, "half_plates": hp}
 
 
 func clear_all() -> void:
@@ -1542,6 +1749,7 @@ func clear_all() -> void:
 	books.clear()
 	walls.clear()
 	floors.clear()
+	terrain.clear()
 	_rebuild_walls()
 	_rebuild_floors()
 	_mark_changed()
@@ -1553,9 +1761,14 @@ func deserialize(d: Dictionary) -> void:
 		walls[Vector3i(int(w[0]), int(w[1]), int(w[2]))] = {"type": str(w[3]), "color": int(w[4]), "color2": int(w[5]) if w.size() > 5 else int(w[4]), "variant": int(w[6]) if w.size() > 6 else 0}
 	for fl in d.get("floors", []):
 		floors[Vector2i(int(fl[0]), int(fl[1]))] = int(fl[2])
+	for te in d.get("terrain", []):
+		terrain[Vector2i(int(te[0]), int(te[1]))] = int(te[2])
 	_rebuild_walls()
 	_rebuild_floors()
-	for f in d.get("furniture", []):
+	# prima i mobili, poi quello che ci va appoggiato sopra
+	var furn: Array = d.get("furniture", []).filter(func(f): return Catalog.DEFS.has(str(f[0])) and not Catalog.DEFS[str(f[0])].get("top", false))
+	furn.append_array(d.get("furniture", []).filter(func(f): return Catalog.DEFS.has(str(f[0])) and Catalog.DEFS[str(f[0])].get("top", false)))
+	for f in furn:
 		if Catalog.DEFS.has(str(f[0])):
 			var fu := place_furniture(str(f[0]), Vector2i(int(f[1]), int(f[2])), int(f[3]))
 			if f.size() > 4 and str(f[4]) != "":
@@ -1571,6 +1784,19 @@ func deserialize(d: Dictionary) -> void:
 		var pn := add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])))
 		if p.size() > 3 and int(p[3]) == 1 and pn:
 			pn.set_meta("no_count", true)
+		if p.size() > 5 and pn:
+			pn.set_meta("t", float(p[4]))
+			if int(p[5]) == 1:
+				set_plate_rot(pn, true)
+	for p in d.get("half_plates", []):
+		var hn := add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])), true)
+		hn.remove_meta("eating")
+		hn.set_meta("left", float(p[3]))
+		hn.set_meta("meal", float(p[4]))
+		hn.set_meta("t", float(p[5]))
+		for c in hn.get_children():
+			if c is StaticBody3D:
+				c.collision_layer = LAYER_PLATES
 	for b in d.get("books", []):
 		add_book(Vector3(float(b[0]), 0, float(b[1])), str(b[2]))
 	ensure_mailbox()
@@ -1600,7 +1826,7 @@ func build_starter_house() -> void:
 	# porta d'ingresso e finestre
 	walls[Vector3i(10, z1, 0)] = {"type": "door", "color": 0}
 	for e in [Vector3i(8, z1, 0), Vector3i(13, z1, 0), Vector3i(x0, 6, 1), Vector3i(x0, 9, 1),
-			Vector3i(x1, 10, 1), Vector3i(8, z0, 0), Vector3i(14, z0, 0)]:
+			Vector3i(x1, 10, 1), Vector3i(8, z0, 0), Vector3i(13, z0, 0)]:
 		walls[e] = {"type": "window", "color": 0}
 	for x in range(x0, x1):
 		for z in range(z0, z1):
@@ -1613,6 +1839,7 @@ func build_starter_house() -> void:
 	place_furniture("piano_cucina", Vector2i(11, 4), 0)
 	place_furniture("wc", Vector2i(13, 4), 0)
 	place_furniture("lavandino", Vector2i(14, 4), 0)
+	place_furniture("specchio_bagno", Vector2i(14, 4), 0)
 	place_furniture("doccia", Vector2i(15, 4), 0)
 	place_furniture("tv", Vector2i(9, 7), 0)
 	place_furniture("divano", Vector2i(9, 10), 2)

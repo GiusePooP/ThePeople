@@ -17,6 +17,11 @@ static func choose(sim: Sim) -> void:
 			continue
 		if f.def_id == "computer" and Game.director and Game.director.hacker and Game.director.hacker.pc_blocked:
 			continue
+		if f.def.get("needs_chair", false):
+			var pl: Lot = Piani.lot_of(f)
+			var ch: Furniture = pl.pc_chair(f) if pl else null
+			if ch == null or not ch.is_free_for(sim):
+				continue
 		var fl: Lot = Piani.lot_of(f)
 		var dl := 0
 		if fl != null and fl != sim.lot:
@@ -33,6 +38,10 @@ static func choose(sim: Sim) -> void:
 			if ad.get("no_auto", false) or (Game.director and not Game.director.action_ok(f, ad)):
 				continue
 			if ad.has("food_cost") and Cucina.fresh_units() < int(ad.food_cost):
+				continue
+			if not LiveMode._skill_ok(sim, ad):
+				continue
+			if ad.get("special", "") == "make_bed" and (f.blanket_fold() < 0.3 or not f.occupants().is_empty() or randf() > 0.15):
 				continue
 			if ad.has("min_need") and ad.min_need.keys().any(func(k): return float(sim.needs.get(k, 100.0)) < float(ad.min_need[k])):
 				continue
@@ -66,6 +75,22 @@ static func choose(sim: Sim) -> void:
 				best_score = s
 				best = SimAction.social(other, ad, true)
 
+	# fame: prima si finisce il piatto lasciato a metà, poi si riprende quel che si stava cucinando
+	if float(sim.needs.get("fame", 100.0)) < 60.0:
+		for n in sim.lot.full_plates():
+			if CucinaStato.is_half(n) and not Game.sims.any(func(o): return o != sim and is_instance_valid(o) and o.current and o.current.plate == n):
+				var w := SimAction.wash(n, true)
+				w.label = "Finisce di mangiare"
+				w.adef = {"resume_eat": true}
+				sim.enqueue(w)
+				return
+		for f in sim.lot.furniture:
+			if (CucinaStato.board_ok(f) or (f.has_meta("padella") and not bool((f.get_meta("padella") as Dictionary).get("rot", false)))) \
+					and f.is_free_for(sim) and not Game.sims.any(func(o): return o != sim and is_instance_valid(o) and o.current and o.current.furniture == f):
+				var r := SimAction.use(f, CucinaStato.RESUME_COOK.merged({"expand": "resume"}, true), true)
+				sim.enqueue(r)
+				return
+
 	# buste della spesa davanti alla porta: qualcuno le porta in frigo
 	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
 		if f.def_id == "pacco_spesa" and f.is_free_for(sim) and not Game.sims.any(func(o): return o != sim and is_instance_valid(o) and o.current and o.current.furniture == f):
@@ -82,6 +107,15 @@ static func choose(sim: Sim) -> void:
 		var order := _order_action(sim)
 		if order:
 			sim.enqueue(order)
+			return
+
+	# casa sporca (piatti marci, giornali vecchi, pozzanghere): se non ha bisogni urgenti
+	# ci pensa anche se avrebbe altro da fare, prima le cose che marciscono
+	var chore := _chore(sim)
+	if chore != null:
+		var urgent := float(sim.needs.get("fame", 100.0)) < 25.0 or float(sim.needs.get("vescica", 100.0)) < 20.0 or float(sim.needs.get("energia", 100.0)) < 18.0
+		if not urgent and (best == null or randf() < clampf(_mess(sim.lot) * 0.12, 0.0, 0.7)):
+			sim.enqueue(chore)
 			return
 
 	# se va tutto bene, pulisce le pozzanghere e lava i piatti
@@ -122,6 +156,8 @@ static func _order_action(sim: Sim) -> SimAction:
 	var best: SimAction = null
 	var bd := INF
 	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
+		if f.def.get("needs_chair", false) and (Piani.lot_of(f) == null or Piani.lot_of(f).pc_chair(f) == null):
+			continue
 		if not f.is_free_for(sim) or f.has_meta("guasto"):
 			continue
 		if f.def_id == "computer" and Game.director and Game.director.hacker and Game.director.hacker.pc_blocked:
@@ -147,3 +183,46 @@ static func _score(sim: Sim, fx: Dictionary) -> float:
 		var deficit := 100.0 - v
 		s += deficit * gain * (2.5 if v < 30.0 else 1.0)
 	return s
+
+
+## Quanto è in disordine la casa (pesa di più quello che marcisce).
+static func _mess(lot: Lot) -> float:
+	var m := lot.puddles.size() * 3.0
+	for n in lot.plates:
+		if is_instance_valid(n):
+			m += 2.5 if bool(n.get_meta("rot", false)) else 1.0
+	for n in lot.papers:
+		if is_instance_valid(n) and bool(n.get_meta("rot", false)):
+			m += 1.5
+	return m
+
+
+## La faccenda più utile: piatto marcio, giornale marcio, pozzanghera, piatto sporco
+## (che nessun altro stia già facendo).
+static func _chore(sim: Sim) -> SimAction:
+	var lot: Lot = sim.lot
+	if _mess(lot) < 2.5:
+		return null
+	var taken := func(n) -> bool:
+		return Game.sims.any(func(o): return o != sim and is_instance_valid(o) and (o.current and o.current.plate == n or o.queue.any(func(q): return q.plate == n)))
+	var best: Node3D = null
+	var bd := INF
+	for n in lot.plates:
+		if is_instance_valid(n) and bool(n.get_meta("rot", false)) and not taken.call(n):
+			var d := Vector2(sim.position.x, sim.position.z).distance_to(Vector2(n.position.x, n.position.z))
+			if d < bd:
+				bd = d
+				best = n
+	if best:
+		return SimAction.wash(best, true)
+	for n in lot.papers:
+		if is_instance_valid(n) and bool(n.get_meta("rot", false)) and not taken.call(n):
+			var pa := SimAction.paper(n, "trash")
+			pa.autonomous = true
+			return pa
+	if not lot.puddles.is_empty():
+		return SimAction.clean(lot.puddles.keys()[0], true)
+	for n in lot.plates:
+		if is_instance_valid(n) and not taken.call(n):
+			return SimAction.wash(n, true)
+	return null
