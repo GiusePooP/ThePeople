@@ -12,6 +12,7 @@ extends RefCounted
 ##   pos: dove si trova il Sim alla fine del passo (mondo); ci va gradualmente
 ##   yaw: verso dove guarda alla fine del passo
 ##   reach: {"side", "at": Callable -> Vector3, "base"} la mano segue quel punto
+##   foot: {"side", "from": Vector3, "to": Vector3, "lift"} un piede scavalca (posa "step")
 ##   part: [mobile, nome, da, a]          sportello / porta
 ##   blanket: [mobile, da, a]             coperta rimboccata
 ##   prop / prop_end: oggetto in mano all'inizio / alla fine
@@ -78,7 +79,7 @@ func abort() -> void:
 			if tp[1] == "#coperta":
 				f.set_blanket_fold(0.0)
 			else:
-				f.set_part(tp[1], 0.0)
+				f.set_part(tp[1], f.part_rest(tp[1]))
 	sim.body.set_prop("")
 
 
@@ -98,6 +99,9 @@ func _next() -> void:
 	if st.has("reach"):
 		var r: Dictionary = st.reach
 		sim.body.reach = {"side": int(r.get("side", 1)), "at": (r.at as Callable).call(), "base": str(r.get("base", "stand"))}
+	if st.has("foot"):
+		sim.body.set_pose("step", sim.body.seat_h, sim.body.lie_h, false, float(st.get("blend", 0.3)))
+		sim.body.reach = {"side": int(st.foot.get("side", 1)), "at": st.foot.from, "base": "stand"}
 	if st.has("prop"):
 		sim.body.set_prop(st.prop)
 	if st.has("part"):
@@ -118,6 +122,9 @@ func _apply(st: Dictionary, k: float) -> void:
 		sim.rotation.y = lerp_angle(_from_yaw, float(st.yaw), e)
 	if st.has("reach"):
 		sim.body.reach.at = (st.reach.at as Callable).call()
+	if st.has("foot"):
+		var ft: Dictionary = st.foot
+		sim.body.reach.at = (ft.from as Vector3).lerp(ft.to, e) + Vector3(0, float(ft.get("lift", 0.25)) * sin(PI * k), 0)
 	if st.has("part"):
 		var f = st.part[0]
 		if is_instance_valid(f):

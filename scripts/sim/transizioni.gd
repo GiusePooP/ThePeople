@@ -22,6 +22,23 @@ static func enter(s: Sim, a: SimAction, seat: int) -> Array:
 		return _tv_button(s, f, true)
 	if f.def_id.begins_with("letto") and a.pose == "lie":
 		return _bed_in(s, f, a, seat)
+	if f.def_id == "wc" and id == "usa":
+		return _wc_in(s, f, a)
+	if f.def_id == "lavandino" and id == "lava":
+		return _sink(s, f, true)
+	if f.def_id == "vasca" and id == "bagno":
+		return _tub_in(s, f, a)
+	if f.def_id == "telefono" and a.pose == "phone":
+		return _phone_in(s, f)
+	if f.def_id == "libreria" and a.adef.get("book", false) and not a.has_meta("book_in_hand"):
+		return _shelf(s, f, str(a.adef.get("prop", "libro")), true)
+	if id == "rimetti_libro":
+		return _shelf(s, f, "", false)
+	if _seat_kind(f) != "" and a.adef.get("use", "") == "on" and a.pose != "lie":
+		var st := _seat_in(s, f, a, seat)
+		if f.def_id == "computer":
+			st.append_array(_pc_power(s, f, true))
+		return st
 	return []
 
 
@@ -40,6 +57,23 @@ static func exit(s: Sim, a: SimAction) -> Array:
 		return _tv_button(s, f, false)
 	if f.def_id.begins_with("letto") and a.pose == "lie" and a.has_meta("bed"):
 		return _bed_out(s, f, a)
+	if f.def_id == "wc" and id == "usa":
+		return _wc_out(s, f, a)
+	if f.def_id == "lavandino" and id == "lava":
+		return _sink(s, f, false)
+	if f.def_id == "vasca" and id == "bagno" and a.has_meta("tub"):
+		return _tub_out(s, f, a)
+	if f.def_id == "telefono" and a.pose == "phone":
+		return _phone_out(s, f)
+	if _seat_kind(f) != "" and a.adef.get("use", "") == "on" and a.pose != "lie" and a.has_meta("seat_geo"):
+		# se la prossima azione è sulla stessa seduta, resta seduto
+		if not s.queue.is_empty() and (s.queue[0] as SimAction).furniture == f and (s.queue[0] as SimAction).adef.get("use", "") == "on":
+			return []
+		var st: Array = []
+		if f.def_id == "computer":
+			st.append_array(_pc_power(s, f, false))
+		st.append_array(_seat_out(s, f, a))
+		return st
 	return []
 
 
@@ -148,8 +182,8 @@ static func _tv_seated_in(s: Sim, a: SimAction, seat: int) -> Array:
 	var yaw := _yaw_of(f, float(a.adef.get("use_yaw", 0.0)))
 	var sh := float(a.adef.get("seat", 0.47))
 	var aim := func(): return _tv_point(tv)
-	return [
-		{"pose": "sit", "seat": sh, "pos": pos, "yaw": yaw, "dur": 0.9, "blend": 0.9},
+	var st: Array = _seat_in(s, f, a, seat) if _seat_kind(f) != "" else [{"pose": "sit", "seat": sh, "pos": pos, "yaw": yaw, "dur": 0.9, "blend": 0.9}]
+	return st + [
 		{"pose": "remote", "seat": sh, "reach": {"at": aim}, "prop": "telecomando", "dur": 0.8, "blend": 0.45},
 		{"dur": 0.45, "call": func(): tv.set_active(true)},
 		{"pose": "sit_tv", "seat": sh, "dur": 0.5, "blend": 0.45, "prop_end": ""},
@@ -164,11 +198,15 @@ static func _tv_seated_out(s: Sim, a: SimAction) -> Array:
 		var others := Game.sims.filter(func(o): return o != s and o.current and o.current.extra == tv)
 		if others.is_empty() and tv.user == null:
 			tv.set_active(false)
-	return [
+	var st: Array = [
 		{"pose": "remote", "seat": sh, "reach": {"at": aim}, "prop": "telecomando", "dur": 0.8, "blend": 0.45},
 		{"dur": 0.45, "call": off},
 		{"pose": "sit", "seat": sh, "dur": 0.45, "blend": 0.4, "prop_end": ""},
 	]
+	var f: Furniture = a.furniture
+	if a.has_meta("seat_geo") and not (not s.queue.is_empty() and (s.queue[0] as SimAction).furniture == f):
+		st.append_array(_seat_out(s, f, a))
+	return st
 
 
 ## In piedi davanti alla TV: preme il tasto sul televisore.
@@ -250,3 +288,209 @@ static func _bed_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 		st.append({"pose": "reach", "reach": {"side": 1, "at": corner}, "blanket": [f, 1.0, 0.0], "dur": 1.1, "blend": 0.35})
 	st.append(_walk(g.stand, back, _yaw_to(g.stand, back) if g.stand.distance_to(back) > 0.05 else g.y_out))
 	return st
+
+
+# --- sedute: sedie (si scostano), divani e poltrone ---------------------------------
+
+static func _seat_kind(f: Furniture) -> String:
+	if f.has_part("sedia"):
+		return "chair"
+	if f.def_id in ["divano", "poltrona"]:
+		return "sofa"
+	return ""
+
+
+static func _seat_geo(s: Sim, f: Furniture, a: SimAction, seat: int) -> Dictionary:
+	var pos := placement(f, a, seat)
+	var uy := float(a.adef.get("use_yaw", 0.0))
+	var yaw := _yaw_of(f, uy)
+	var fw := Vector3(sin(yaw), 0.0, cos(yaw))
+	var rt := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var g := {"pos": pos, "yaw": yaw, "fw": fw, "rt": rt, "seat": float(a.adef.get("seat", 0.47)), "kind": _seat_kind(f)}
+	if g.kind == "chair":
+		var mv: Vector3 = f._hinges.sedia.move
+		var mv2 := f.rotate_local(Vector2(mv.x, mv.z))
+		var pulled := pos + Vector3(mv2.x, 0.0, mv2.y)
+		var side := 1.0 if (s.position - pos).dot(rt) >= 0.0 else -1.0
+		g.pulled = pulled
+		g.spot = pulled + rt * side * 0.52 - fw * 0.05
+		var up: Vector3 = a.adef.get("use_pos", Vector3.ZERO)
+		var back_local := up - Vector3(sin(uy), 0.0, cos(uy)) * 0.24 + Vector3(0, 0.9, 0)
+		g.back_local = back_local
+	else:
+		g.front = pos + fw * 0.5
+	a.set_meta("seat_geo", g)
+	return g
+
+
+static func _seat_in(s: Sim, f: Furniture, a: SimAction, seat: int) -> Array:
+	var g := _seat_geo(s, f, a, seat)
+	if g.kind == "chair":
+		var back := func(): return f.part_point("sedia", g.back_local)
+		return [
+			_walk(s.position, g.spot, _yaw_to(g.spot, g.pulled)),
+			{"pose": "reach", "reach": {"side": 1, "at": back}, "part": [f, "sedia", 0.0, 1.0], "dur": 0.8, "blend": 0.3},
+			_walk(g.spot, g.pulled + g.fw * 0.14, g.yaw).merged({"dur": 0.7}, true),
+			{"pose": "sit", "seat": g.seat, "pos": g.pulled, "dur": 0.8, "blend": 0.8},
+			{"pose": "sit", "seat": g.seat, "pos": g.pos, "part": [f, "sedia", 1.0, 0.0], "dur": 0.6},
+		]
+	return [
+		_walk(s.position, g.front, g.yaw + PI),
+		{"pose": "stand", "yaw": g.yaw, "dur": 0.5},
+		{"pose": "sit", "seat": g.seat, "pos": g.pos, "dur": 0.85, "blend": 0.85},
+	]
+
+
+static func _seat_out(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var g: Dictionary = a.get_meta("seat_geo")
+	a.set_meta("exited", true)
+	var cell := _cell_center(s)
+	if g.kind == "chair":
+		var back := func(): return f.part_point("sedia", g.back_local)
+		return [
+			{"pose": "sit", "seat": g.seat, "pos": g.pulled, "part": [f, "sedia", 0.0, 1.0], "dur": 0.6},
+			{"pose": "stand", "pos": g.pulled + g.fw * 0.14, "dur": 0.8, "blend": 0.8},
+			_walk(g.pulled + g.fw * 0.14, g.spot, _yaw_to(g.spot, g.pulled)).merged({"dur": 0.7}, true),
+			{"pose": "reach", "reach": {"side": 1, "at": back}, "part": [f, "sedia", 1.0, 0.0], "dur": 0.8, "blend": 0.3},
+			_walk(g.spot, cell, _yaw_to(g.spot, cell) if g.spot.distance_to(cell) > 0.05 else g.yaw),
+		]
+	return [
+		{"pose": "stand", "pos": g.front, "dur": 0.8, "blend": 0.8},
+		_walk(g.front, cell, _yaw_to(g.front, cell) if g.front.distance_to(cell) > 0.05 else g.yaw),
+	]
+
+
+## Il computer si accende (e si spegne) col tasto sotto lo schermo.
+static func _pc_power(s: Sim, f: Furniture, on: bool) -> Array:
+	var btn := func(): return f.global_transform * Vector3(-0.25, 0.98, -0.72)
+	var sw := func():
+		if on:
+			f.set_active(true)
+		elif f.occupants().filter(func(o): return o != s).is_empty():
+			f.set_active(false)
+	return [
+		{"pose": "reach", "reach": {"side": 1, "at": btn, "base": "sit"}, "dur": 0.6, "blend": 0.3},
+		{"dur": 0.2, "call": sw},
+		{"pose": "sit", "dur": 0.35, "blend": 0.3},
+	]
+
+
+# --- bagno -----------------------------------------------------------------------
+
+static func _wc_in(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var front := f.world_point(Vector3(0.0, 0.0, 0.72))
+	var y_in := _yaw_of(f, PI)
+	var pos := placement(f, a, -1)
+	var lid := func(): return f.part_point("coperchio", Vector3(0.0, 0.4, -0.05))
+	return [
+		_walk(s.position, front, y_in),
+		{"pose": "reach", "reach": {"side": 1, "at": lid}, "part": [f, "coperchio", 1.0, 0.0], "dur": 0.8, "blend": 0.3},
+		{"pose": "stand", "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 0.5},
+		{"pose": "sit", "seat": float(a.adef.get("seat", 0.44)), "pos": pos, "dur": 0.8, "blend": 0.8},
+	]
+
+
+static func _wc_out(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var front := f.world_point(Vector3(0.0, 0.0, 0.72))
+	var y_in := _yaw_of(f, PI)
+	var lid := func(): return f.part_point("coperchio", Vector3(0.0, 0.4, -0.05))
+	var btn := func(): return f.global_transform * Vector3(0.0, 0.91, -0.36)
+	var cell := _cell_center(s)
+	a.set_meta("exited", true)
+	return [
+		{"pose": "stand", "pos": front, "dur": 0.8, "blend": 0.8, "call": func(): s.set_outfit(s.base_outfit)},
+		{"pose": "stand", "yaw": y_in, "dur": 0.5},
+		{"pose": "reach", "reach": {"side": 1, "at": btn}, "dur": 0.6, "blend": 0.3},
+		{"pose": "reach", "reach": {"side": 1, "at": lid}, "part": [f, "coperchio", 0.0, 1.0], "dur": 0.8, "blend": 0.3},
+		_walk(front, cell, _yaw_to(front, cell) if front.distance_to(cell) > 0.05 else y_in),
+	]
+
+
+## Lavandino: apre il rubinetto, si lava, lo chiude e si scrolla le mani.
+static func _sink(s: Sim, f: Furniture, on: bool) -> Array:
+	var spot := f.world_point(Vector3(0.0, 0.0, 0.6))
+	var knob := func(): return f.global_transform * Vector3(0.1, 0.99, -0.3)
+	var st: Array = []
+	if on:
+		st.append(_walk(s.position, spot, _yaw_of(f, PI)))
+	st.append({"pose": "reach", "reach": {"side": 1, "at": knob}, "dur": 0.6, "blend": 0.3})
+	st.append({"dur": 0.2, "call": func(): f.set_active(on)})
+	if not on:
+		st.append({"pose": "dry", "dur": 0.9, "blend": 0.3})
+	st.append({"pose": "stand", "dur": 0.3, "blend": 0.3})
+	return st
+
+
+## Vasca: si spoglia, scavalca il bordo un piede alla volta, si siede nell'acqua.
+static func _tub_geo(s: Sim, f: Furniture) -> Dictionary:
+	var lx := f.to_local(s.global_position).x
+	var side := 1.0 if lx >= 0.0 else -1.0
+	var outv := f.rotate_local(Vector2(side, 0.0))
+	var y_in := atan2(-outv.x, -outv.y)
+	return {"side": side, "out": f.world_point(Vector3(side * 0.82, 0.0, 0.15)), "rim": f.world_point(Vector3(side * 0.6, 0.0, 0.15)),
+		"inside": f.world_point(Vector3(side * 0.05, 0.3, 0.15)), "y_in": y_in, "y_out": y_in + PI,
+		"foot_out": f.global_transform * Vector3(side * 0.72, 0.06, 0.15), "foot_in": f.global_transform * Vector3(side * 0.12, 0.36, 0.15)}
+
+
+static func _tub_in(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var g := _tub_geo(s, f)
+	a.set_meta("tub", g)
+	var lead := 1 if g.side < 0.0 else 0          # il piede più vicino alla vasca va per primo
+	var lift := 0.62
+	return [
+		_walk(s.position, g.out, g.y_in),
+		{"dur": 0.3, "call": func(): s.set_outfit(str(a.adef.get("undress", "nudo")))},
+		{"foot": {"side": lead, "from": g.foot_out, "to": g.foot_in, "lift": lift}, "pos": g.rim, "dur": 1.0},
+		{"foot": {"side": 1 - lead, "from": g.foot_out, "to": g.foot_in, "lift": lift}, "pos": g.inside, "dur": 1.0},
+		{"pose": "stand", "dur": 0.35, "blend": 0.3},
+		{"pose": "sit", "seat": float(a.adef.get("seat", 0.35)), "pos": placement(f, a, -1), "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 1.1, "blend": 1.1},
+	]
+
+
+static func _tub_out(s: Sim, f: Furniture, a: SimAction) -> Array:
+	var g: Dictionary = a.get_meta("tub")
+	a.set_meta("exited", true)
+	var lead := 0 if g.side < 0.0 else 1
+	var cell := _cell_center(s)
+	return [
+		{"pose": "stand", "pos": g.inside, "yaw": g.y_out, "dur": 1.1, "blend": 1.1},
+		{"foot": {"side": lead, "from": g.foot_in, "to": g.foot_out, "lift": 0.35}, "pos": g.rim, "dur": 1.0},
+		{"foot": {"side": 1 - lead, "from": g.foot_in, "to": g.foot_out, "lift": 0.35}, "pos": g.out, "dur": 1.0},
+		{"pose": "dry", "dur": 1.0, "blend": 0.3, "call_end": func(): s.set_outfit(s.base_outfit)},
+		_walk(g.out, cell, _yaw_to(g.out, cell) if g.out.distance_to(cell) > 0.05 else g.y_out),
+	]
+
+
+# --- telefono e libreria ------------------------------------------------------------
+
+## Solleva la cornetta, compone il numero (poi l'azione la porta all'orecchio).
+static func _phone_in(s: Sim, f: Furniture) -> Array:
+	var cradle := func(): return f.global_transform * Vector3(0.0, 0.88, -0.11)
+	var dial := func(): return f.global_transform * Vector3(0.0, 0.86, 0.0)
+	return [
+		{"pose": "reach", "reach": {"side": 0, "at": cradle}, "dur": 0.6, "blend": 0.3,
+			"call_end": func():
+				f.set_active(true)
+				s.body.set_prop("cornetta")},
+		{"pose": "reach", "reach": {"side": 1, "at": dial, "base": "phone"}, "dur": 1.2, "blend": 0.35},
+	]
+
+
+static func _phone_out(s: Sim, f: Furniture) -> Array:
+	var cradle := func(): return f.global_transform * Vector3(0.0, 0.88, -0.11)
+	return [
+		{"pose": "reach", "reach": {"side": 0, "at": cradle}, "dur": 0.7, "blend": 0.35,
+			"call_end": func():
+				s.body.set_prop("")
+				f.set_active(false)},
+		{"pose": "stand", "dur": 0.3},
+	]
+
+
+## Sfila un libro dallo scaffale (o ce lo rimette).
+static func _shelf(s: Sim, f: Furniture, prop: String, take: bool) -> Array:
+	var h := 0.75 + 0.55 * (float(absi(hash(s.sim_name)) % 3) * 0.5)
+	var spot := func(): return f.global_transform * Vector3(-0.15, h, -0.2)
+	var st: Dictionary = {"pose": "reach", "reach": {"side": 0, "at": spot}, "dur": 0.9, "blend": 0.3}
+	st["prop_end"] = prop if take else ""
+	return [st, {"pose": "stand", "dur": 0.3, "blend": 0.3}]

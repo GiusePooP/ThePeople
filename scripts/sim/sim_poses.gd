@@ -121,6 +121,15 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 			_reach(b, p, t)
 		"remote":
 			_remote(b, p, t)
+		"step":
+			_step(b, p, t)
+		"dry":
+			# si scrolla le mani bagnate
+			_stand_base(b, p, t)
+			for sd in 2:
+				var sg := -1.0 if sd == 0 else 1.0
+				arm_ik(b, p, sd, Vector3(sg * 0.16, 0.05 + 0.03 * sin(t * 22.0 + sd), 0.28), Vector3(sg, -1.0, -0.3))
+				orient_hand(b, p, sd, Vector3(sg * 0.2, -0.9 + 0.3 * sin(t * 22.0), 0.3), Vector3(0, 0, 1))
 		"stretch":
 			_stand_base(b, p, t)
 			_gesture(b, p, "stiracchia", clampf(t * 1.6, 0.0, 2.8))
@@ -433,6 +442,8 @@ static func _reach(b: SimBody, p: BodyPose, t: float) -> void:
 	match base:
 		"sit":
 			_sit(b, p, t, false)
+		"phone":
+			_phone(b, p, t)
 		"bed_sit":
 			_assign(p, bed_sit(b, t))
 		_:
@@ -458,6 +469,29 @@ static func _reach(b: SimBody, p: BodyPose, t: float) -> void:
 		arm_ik_rig(b, p, s, tgt + off, Vector3(sg * 0.7, -1.0, -0.3))
 		var dir := (loc - Vector3(sg * b.shoulder_w, SHOULDER_Y, 0.0)).normalized()
 		orient_hand(b, p, s, dir, Vector3(-sg * 0.6, 0.2, 0.0) if absf(dir.y) < 0.8 else Vector3(0, 0, 1))
+
+
+## Scavalca qualcosa (il bordo della vasca): un piede va verso b.reach.at,
+## l'altro resta a terra; il busto si sbilancia un po' per tenersi in equilibrio.
+static func _step(b: SimBody, p: BodyPose, t: float) -> void:
+	_stand_base(b, p, t, false)
+	var side: int = b.reach.get("side", 1)
+	var sg := -1.0 if side == 0 else 1.0
+	var tgt := b.rig_local(b.reach.at)
+	var lift := clampf((tgt.y - SOLE) * 0.5, 0.0, 0.2)
+	p.pelvis.y -= 0.03 + lift * 0.3
+	p.pelvis.x = -sg * 0.03
+	p.spine.x += 0.08 + lift * 0.4
+	p.spine.z = sg * 0.05
+	leg_ik(b, p, 1 - side, Vector3(-sg * 0.1, SOLE, 0.0), Vector3(-sg * 0.08, 0.0, 1.0))
+	_flat_ankle(p, 1 - side, 0.0)
+	leg_ik(b, p, side, tgt, Vector3(sg * 0.08, 0.0, 1.0))
+	_flat_ankle(p, side, 0.0)
+	# le braccia si aprono un po' per l'equilibrio
+	p.arm0 = Vector3(-0.2, 0.0, -0.3)
+	p.arm1 = Vector3(-0.2, 0.0, 0.3)
+	p.elbow0 = -0.4
+	p.elbow1 = -0.4
 
 
 ## Seduto, punta il telecomando verso la TV e preme il tasto.

@@ -97,6 +97,11 @@ static func _p(shape: String, size: Vector3, pos: Vector3, color: String, extra:
 	return d
 
 
+## Parti che scorrono insieme (la sedia che si scosta dal tavolo).
+static func _slide(parts: Array, name: String, move: Vector3) -> Array:
+	return parts.map(func(p): return (p as Dictionary).merged({"slide": name, "move": move}, true))
+
+
 ## Uso del computer: seduti sulla sedia, rivolti verso lo schermo.
 static func _pc(extra: Dictionary = {}) -> Dictionary:
 	var d := {"use": "on", "pose": "sit_type", "seat": 0.47, "use_pos": Vector3(-0.45, 0, 0.3), "use_yaw": PI}
@@ -208,10 +213,10 @@ func _build_defs() -> void:
 	for sx in [-0.2, 0.2]:
 		for sz in [-0.2, 0.2]:
 			chair_legs.append(_p("cyl", Vector3(0.04, 0.44, 0.04), Vector3(sx, 0.22, sz), "#8a5a35"))
-	_def("sedia", "Sedia di legno", 90, "Sedute", Vector2i(1, 1), [
+	_def("sedia", "Sedia di legno", 90, "Sedute", Vector2i(1, 1), _slide([
 		_p("box", Vector3(0.48, 0.06, 0.48), Vector3(0, 0.45, 0.02), "#a8734a"),
 		_p("box", Vector3(0.48, 0.5, 0.05), Vector3(0, 0.72, -0.21), "#a8734a"),
-	] + chair_legs, [
+	] + chair_legs, "sedia", Vector3(0, 0, -0.3)), [
 		_a("siedi", "Siediti", 45, {"comfort": 1.2}, {"use": "on", "pose": "sit", "seat": 0.47, "use_pos": Vector3(0, 0, 0.05)}),
 	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
 
@@ -302,7 +307,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.42, 0.14, 0.52), Vector3(0, 0.34, 0.06), "#f6f6f2", {"top": 0.92}),
 		_p("cyl", Vector3(0.44, 0.03, 0.54), Vector3(0, 0.425, 0.07), "#e3e8ee", {"top": 1.0}),
 		_p("cyl", Vector3(0.3, 0.012, 0.38), Vector3(0, 0.43, 0.08), "#9fc8de", {"top": 1.0}),
-		_p("box", Vector3(0.42, 0.46, 0.03), Vector3(0, 0.66, -0.2), "#e3e8ee", {"rot": Vector3(-0.15, 0, 0)}),
+		_p("box", Vector3(0.42, 0.46, 0.03), Vector3(0, 0.66, -0.2), "#e3e8ee", {"rot": Vector3(-0.15, 0, 0), "hinge": "coperchio", "pivot": Vector3(0, 0.44, -0.17), "axis": Vector3.RIGHT, "angle": 1.42, "rest": 1.0}),
 		_p("box", Vector3(0.46, 0.42, 0.18), Vector3(0, 0.66, -0.36), "#f6f6f6"),
 		_p("box", Vector3(0.48, 0.04, 0.2), Vector3(0, 0.88, -0.36), "#ffffff"),
 		_p("cyl", Vector3(0.07, 0.015, 0.07), Vector3(0, 0.905, -0.36), "#c8ccd4"),
@@ -323,6 +328,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.05, 0.01, 0.05), Vector3(0, 0.9, -0.06), "#7a8088"),
 		_p("cyl", Vector3(0.035, 0.16, 0.035), Vector3(0, 1.0, -0.3), "#c8ccd4"),
 		_p("box", Vector3(0.03, 0.03, 0.13), Vector3(0, 1.07, -0.24), "#c8ccd4"),
+		_p("cyl", Vector3(0.02, 0.14, 0.02), Vector3(0, 0.99, -0.18), "#bfe6ff", {"glass": true, "active_only": true}),
 		_p("cyl", Vector3(0.045, 0.04, 0.045), Vector3(-0.1, 0.98, -0.3), "#d84a3a"),
 		_p("cyl", Vector3(0.045, 0.04, 0.045), Vector3(0.1, 0.98, -0.3), "#3a7ad8"),
 		_p("box", Vector3(0.5, 0.6, 0.02), Vector3(0, 1.55, -0.46), "#9fd0e6", {"glass": true}),
@@ -331,7 +337,7 @@ func _build_defs() -> void:
 		_p("cyl", Vector3(0.05, 0.12, 0.05), Vector3(-0.15, 1.27, -0.42), "#5ab88a"),
 		_p("cyl", Vector3(0.04, 0.1, 0.04), Vector3(0.12, 1.26, -0.42), "#e8a0c0"),
 	], [
-		_a("lava", "Lavati le mani", 8, {"igiene": 1.6}),
+		_a("lava", "Lavati le mani", 8, {"igiene": 1.6}, {"pose": "wash"}),
 		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005}),
 		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015}),
 	], front)
@@ -431,12 +437,13 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.48, 0.34, 0.01), Vector3(-0.45, 1.15, -0.722), "#2b3c55", {"screen": true}),
 		_p("box", Vector3(0.45, 0.03, 0.15), Vector3(-0.45, 0.78, -0.42), "#dddddd"),
 		_p("box", Vector3(0.2, 0.45, 0.45), Vector3(0.6, 0.23, -0.6), "#d8d2c0"),
+	] + _slide([
 		# sedia da ufficio
 		_p("cyl", Vector3(0.45, 0.06, 0.45), Vector3(-0.45, 0.46, 0.4), "#2b2b30"),
 		_p("box", Vector3(0.44, 0.45, 0.06), Vector3(-0.45, 0.75, 0.64), "#2b2b30"),
 		_p("cyl", Vector3(0.05, 0.4, 0.05), Vector3(-0.45, 0.22, 0.4), "#7a7a80"),
 		_p("cyl", Vector3(0.5, 0.03, 0.5), Vector3(-0.45, 0.03, 0.4), "#7a7a80", {"top": 0.3}),
-	], [
+	], "sedia", Vector3(0, 0, 0.32)), [
 		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}, _pc({"pose": "sit_game", "continuous": true, "hook": true, "incubo": true})),
 		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, _pc({"special": "horror:hacker", "deepweb": true, "continuous": true, "skill": "logica", "skill_rate": 0.012})),
 		_a("lavoro", "Cerca lavoro", 30, {}, _pc({"special": "job"})),

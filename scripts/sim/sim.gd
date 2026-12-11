@@ -939,7 +939,7 @@ static func _sit_def(f: Furniture) -> Dictionary:
 
 ## Rimettere il libro nella libreria (azione breve, col libro in mano mentre si cammina).
 func _push_book_return(shelf: Furniture, auto: bool) -> void:
-	var ad := {"id": "rimetti_libro", "label": "Rimetti a posto il libro", "dur": 2.0, "fx": {}, "use": "near", "pose": "use", "carry": "libro", "prop": "libro"}
+	var ad := {"id": "rimetti_libro", "label": "Rimetti a posto il libro", "dur": 2.0, "fx": {}, "use": "near", "pose": "use", "carry": "libro", "prop": ""}
 	var r := SimAction.use(shelf, ad, auto)
 	r.set_meta("book_from", shelf)
 	queue.push_front(r)
@@ -1324,7 +1324,7 @@ func _end_now() -> void:
 			lot.set_plate_food(a.plate, false)   # resta il piatto sporco sul tavolo
 		else:
 			lot.remove_plate(a.plate)
-	elif a.adef.get("leave_plate", false) and a.state == "do" and a.elapsed > 2.0:
+	elif a.adef.get("leave_plate", false) and a.state in ["do", "exit"] and a.elapsed > 2.0:
 		lot.add_plate(lot.plate_spot(global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.5))
 	if a.furniture and is_instance_valid(a.furniture) and a.furniture.occupants().has(self):
 		a.furniture.release(self)
@@ -1350,7 +1350,7 @@ func _end_now() -> void:
 		if _voice:
 			_voice.stop()
 		_shout_until = 0.0
-	var hold := a.on_object and a.pose in ["sit", "sit_tv", "sit_eat", "doze", "sit_read"] and is_instance_valid(a.furniture) and not dead
+	var hold := a.on_object and a.pose in ["sit", "sit_tv", "sit_eat", "doze", "sit_read"] and is_instance_valid(a.furniture) and not dead and not a.has_meta("exited")
 	if a.on_object and not hold:
 		teleport(_stand_cell)
 	elif hold:

@@ -330,16 +330,25 @@ func set_part(name: String, amount: float) -> void:
 	var h: Dictionary = _hinges[name]
 	h.open = clampf(amount, 0.0, 1.0)
 	var n: Node3D = h.node
-	n.transform.basis = Basis((h.axis as Vector3).normalized(), float(h.angle) * smoothstep(0.0, 1.0, h.open))
+	var e := smoothstep(0.0, 1.0, h.open)
+	if h.slide:
+		n.position = (h.base as Vector3) + (h.move as Vector3) * e
+	else:
+		n.transform.basis = Basis((h.axis as Vector3).normalized(), float(h.angle) * e)
 
 
 ## Chiude di colpo tutto quello che è rimasto aperto (azione finita male).
 func close_parts() -> void:
 	for n in _hinges:
-		if float(_hinges[n].open) > 0.0:
-			set_part(n, 0.0)
+		if float(_hinges[n].open) != float(_hinges[n].rest):
+			set_part(n, float(_hinges[n].rest))
 	if _blanket_fold > 0.0:
 		set_blanket_fold(0.0)
+
+
+## La posizione "a riposo" di una parte (il coperchio del WC sta chiuso).
+func part_rest(name: String) -> float:
+	return float(_hinges[name].rest) if _hinges.has(name) else 0.0
 
 
 func part_open(name: String) -> float:
@@ -713,19 +722,22 @@ func _build() -> void:
 		if p.get("active_only", false) and not ghost:
 			mi.visible = false
 			_active_parts.append(mi)
-		if p.has("hinge") and not ghost:
-			# parte mobile (sportello, porta, anta): ruota attorno a un perno
-			var hn: String = p.hinge
+		if (p.has("hinge") or p.has("slide")) and not ghost:
+			# parte mobile: ruota attorno a un perno (sportello, porta, coperchio)
+			# o scorre (la sedia che si scosta dal tavolo)
+			var hn: String = p.get("hinge", p.get("slide", ""))
 			if not _hinges.has(hn):
 				var hp := Node3D.new()
-				hp.name = "Cerniera_" + hn
-				hp.position = p.pivot
+				hp.name = "Parte_" + hn
+				hp.position = p.get("pivot", Vector3.ZERO)
 				add_child(hp)
-				_hinges[hn] = {"node": hp, "axis": p.get("axis", Vector3.UP), "angle": float(p.get("angle", -1.6)), "open": 0.0}
+				_hinges[hn] = {"node": hp, "axis": p.get("axis", Vector3.RIGHT if p.has("slide") else Vector3.UP),
+					"angle": float(p.get("angle", -1.6)), "move": p.get("move", Vector3.ZERO),
+					"slide": p.has("slide"), "base": hp.position, "open": 0.0, "rest": float(p.get("rest", 0.0))}
 			var hnode: Node3D = _hinges[hn].node
 			remove_child(mi)
 			hnode.add_child(mi)
-			mi.position = p.pos - p.pivot
+			mi.position = p.pos - p.get("pivot", Vector3.ZERO)
 		if p.get("door_swing", false) and not ghost:
 			_door_pivot = Node3D.new()
 			_door_pivot.position = p.pos - Vector3(p.size.x * 0.5, 0, 0)
@@ -750,6 +762,8 @@ func _build() -> void:
 			mi.position = p.pos - p.swing
 			_swing.append(pivot)
 
+	for hn in _hinges:
+		set_part(hn, float(_hinges[hn].rest))
 	if def.has("garden"):
 		Giardino.refresh_visual(self)
 	if ghost:

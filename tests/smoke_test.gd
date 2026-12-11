@@ -1240,12 +1240,19 @@ func _test_transitions() -> void:
 			if a.id == id:
 				return a
 		return {}
-	var jobs := [["doccia", "doccia", "porta"], ["frigorifero", "spuntino", "sportello"], ["letto", "dormi", ""], ["tv", "guarda", ""]]
+	var jobs := [["doccia", "doccia", "porta"], ["frigorifero", "spuntino", "sportello"], ["letto", "dormi", ""], ["tv", "guarda", ""],
+		["computer", "gioca", "sedia"], ["sedia", "siedi", "sedia"], ["divano", "siedi", ""], ["wc", "usa", "coperchio"],
+		["lavandino", "lava", ""], ["vasca", "bagno", ""], ["telefono", "ordina", ""], ["libreria", "leggi", ""]]
 	for job in jobs:
 		var f: Furniture = fz.call(job[0])
 		if f == null:
-			main.lot.place_furniture(job[0], Vector2i(3, 3), 0)
-			f = fz.call(job[0])
+			for c in [Vector2i(6, 8), Vector2i(13, 8), Vector2i(6, 12), Vector2i(13, 12), Vector2i(3, 3), Vector2i(3, 6), Vector2i(17, 14)]:
+				for r in 4:
+					if f == null and main.lot.placement_error(job[0], c, r) == "":
+						f = main.lot.place_furniture(job[0], c, r)
+		if f == null:
+			check(false, "scenette: non c'è posto per %s nel lotto di prova" % job[0])
+			continue
 		if f == null:
 			check(false, "scenette: manca %s nel lotto di prova" % job[0])
 			continue
@@ -1257,7 +1264,7 @@ func _test_transitions() -> void:
 			if s.current and not seen.has(s.current.state):
 				seen.append(s.current.state)
 			if job[2] != "":
-				opened = maxf(opened, f.part_open(job[2]))
+				opened = maxf(opened, absf(f.part_open(job[2]) - f.part_rest(job[2])))
 			if s.current and s.current.state == "do":
 				break
 		var prop := s.body.prop_name
@@ -1267,10 +1274,10 @@ func _test_transitions() -> void:
 			sim_minutes(0.05)
 			if s.current and s.current.state == "exit":
 				exited = true
-			if s.current == null:
+			if s.current == null and s.queue.is_empty():
 				break
-		var closed: bool = job[2] == "" or f.part_open(job[2]) == 0.0
-		check(seen.has("enter") and seen.has("do") and s.current == null and closed and (job[2] == "" or opened > 0.95),
+		var closed: bool = job[2] == "" or f.part_open(job[2]) == f.part_rest(job[2])
+		check(seen.has("enter") and seen.has("do") and s.current == null and closed and (job[2] == "" or opened > 0.95) and s.body.prop_name == "",
 			"scenette %s: entra, fa, esce (stati %s, uscita %s, aperto %.0f%%, poi chiuso %s)" % [job[1], seen, exited, opened * 100.0, closed])
 		if job[1] == "spuntino":
 			check(prop == "patatine", "frigo: il sacchetto preso dal frigo è in mano mentre mangia")

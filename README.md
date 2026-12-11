@@ -21,6 +21,17 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.10.0: transizioni, seconda parte
+
+**Transizioni, seconda parte**
+- **Sedie e computer:** il Sim si mette accanto alla sedia, la scosta dal tavolo prendendola per lo schienale, ci si siede e poi si avvicina al tavolo. Alzandosi fa il contrario e rimette a posto la sedia. Al computer, una volta seduto, preme il tasto e lo schermo si accende; alla fine lo spegne. Vale anche per mangiare a tavola e per la TV vista da una sedia.
+- **Divano e poltrona:** il Sim si mette davanti alla seduta, si gira e si siede. Alla fine si alza prima di andarsene. Se dopo deve fare un'altra cosa sulla stessa seduta, resta seduto.
+- **WC:** il coperchio adesso sta abbassato. Il Sim lo alza, si gira e si siede. Alla fine si alza, tira lo sciacquone e riabbassa il coperchio.
+- **Lavandino:** il Sim gira la manopola e l'acqua scorre dal rubinetto. Si lava, chiude e si scrolla le mani bagnate.
+- **Vasca:** il Sim si spoglia, scavalca il bordo un piede alla volta e si siede nell'acqua. Per uscire si alza, scavalca di nuovo, si scrolla l'acqua e si riveste.
+- **Telefono:** il Sim solleva la cornetta dalla forcella e compone il numero, poi parla. Alla fine riaggancia.
+- **Libreria:** il Sim sfila il libro dallo scaffale (prima compariva in mano). Quando lo riporta, lo rimette sullo scaffale.
+
 ## Novità della versione 0.9.9: transizioni, prima parte
 
 **Transizioni, prima parte: i Sim fanno davvero le cose**
