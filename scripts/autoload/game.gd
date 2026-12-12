@@ -50,6 +50,7 @@ var inquietudini = null
 var weather = null                  # Meteo (stagioni e tempo)
 var piani = null                    # Piani (scantinato, piano terra, piani di sopra, tetti)
 var deep_thefts: int = 0            # furti subiti navigando nel deep web
+var services: Dictionary = {}       # Servizi: scherzi telefonici, malware del computer
 var day_light: bool = false        # Compra/Costruisci: luce di mezzogiorno anche di notte
 var auto_ultra: bool = false
 var ui_hold: int = 0             # finestre che tengono il gioco in pausa (giornale)
@@ -59,7 +60,7 @@ var dreams_enabled: bool = true      # i test lo spengono: il sogno casuale ferm
 ## (es. il Sim è al lavoro): la si rispetta finché la situazione non cambia.
 var ultra_off: bool = false
 var game_over: bool = false
-## Vicini di casa: [{"name", "seed", "friend" 0..100, "works", "met"}].
+## Vicini di casa: [{"name", "seed", "friend" -100..100, "works", "met"}].
 var neighbors: Array = []
 
 ## Il mondo fuori crolla piano piano: 1 = tutto normale, 0 = non c'è più nessuno.
@@ -136,6 +137,7 @@ func reset() -> void:
 	deliveries.clear()
 	family.clear()
 	deep_thefts = 0
+	services = {}
 	departed.clear()
 	departed_day.clear()
 	emergency_done = false
@@ -242,7 +244,7 @@ func add_friendship(n: String, amount: float) -> void:
 		return
 	var before := float(e.friend)
 	e.met = true
-	e.friend = clampf(before + amount, 0.0, 100.0)
+	e.friend = clampf(before + amount, -100.0, 100.0)
 	if before < 50.0 and e.friend >= 50.0:
 		notify("%s ora è un amico di famiglia." % n)
 

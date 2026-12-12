@@ -21,6 +21,47 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.10.5: telefono, lavoro, malattia e interfaccia
+
+**Telefono a sottomenù**
+- Le voci del telefono sono raccolte in gruppi:
+  - **Chiama un amico…**: si sceglie il Sim, poi "Parla con…" o "Invita…";
+  - **Chiama emergenza…**: pompieri, polizia, medico;
+  - **Chiama servizio…**: idraulico, elettricista, informatico, disinfestazione, spesa;
+  - **Chiama il lavoro…**: giorno libero, malattia, dimissioni.
+- Ogni sottomenù ha "Indietro".
+- "Chiama un numero sconosciuto" ora si chiama **"Chiama per scherzo"**: tre scherzi in pochi giorni fanno arrabbiare qualcuno…
+
+**Lavoro**
+- **Giorno libero:** due a settimana sono gratis (non pagati). Al terzo arriva un avviso, si perde rendimento e si prende un richiamo. Al quarto si viene licenziati.
+- **Datti malato:** la giornata è pagata, ma nei giorni feriali alle 11 passa il medico a controllare. Se il Sim non è malato (o non è in casa) può essere scoperto: perde rendimento, prende un richiamo e la giornata non viene pagata. Chi è malato davvero può continuare a chiedere giorni.
+- **Licenziati:** chiede conferma prima.
+- La pagina Lavoro è riassunta su due colonne, senza scorrere:
+  - a sinistra carriera, livelli a tacche, paga e orario;
+  - a destra promozione, richiami, giorni liberi della settimana e malattia.
+
+**Malattia, medico, elettricista, informatico**
+- Una casa sporca o il cibo andato a male possono far ammalare il Sim: stanchezza e meno comfort. Si guarisce da soli in pochi giorni, oppure subito chiamando il **medico** (§150), che porta il Sim in guardia medica per un paio d'ore.
+- **Elettricista** (§200): ripara tutti gli elettrodomestici rotti.
+- **Deep web:** allena la Logica, diverte e stanca di più, ma riempie il PC di malware. Il computer rallenta, diverte meno e alla fine si rompe. L'**informatico** (§180) toglie malware e hacker.
+
+**Interfaccia**
+- **Icone delle azioni** in coda per tutto, nello stile del primo The Sims:
+  - le azioni sugli oggetti mostrano l'oggetto;
+  - quelle sociali il ritratto dell'altro Sim;
+  - le altre un'icona disegnata (cammina, pulisci, lavoro, telefono…).
+- **Abilità** su due colonne, tutte visibili senza scorrere. Le statistiche hanno una pagina tutta loro, "Statistiche".
+- **Desideri e paure** attorno al ritratto nell'interfaccia ad arco: 3 desideri a sinistra, 3 paure a destra, con icona e descrizione al passaggio del mouse; lampeggiano quando cambiano.
+- **Relazioni:**
+  - ritratto di ogni Sim;
+  - barra dell'amicizia che parte dal centro, verde a destra e rossa a sinistra;
+  - l'amicizia va da −100 a +100: le cattiverie la portano sotto zero e i rancori si spengono piano col tempo;
+  - chi ti è antipatico non risponde al telefono;
+  - con lui puoi provare "Chiedi scusa".
+
+**Correzioni**
+- Lo sturalavandini sta dentro la tazza del WC.
+
 ## Novità della versione 0.10.4: cucina, letto, bagno, lampade e terreno
 
 **Cucina e tavola**

@@ -67,6 +67,10 @@ var _pages: Dictionary = {}
 var _skill_bars: Dictionary = {}
 var _skill_vals: Dictionary = {}
 var _stats_label: Label
+var _stats_grid: GridContainer
+var _wish_dots: Array = []
+var _fear_dots: Array = []
+var _dots_sig := ""
 var _wish_box: VBoxContainer
 var _mem_box: VBoxContainer
 var _life_sig := ""
@@ -272,42 +276,61 @@ func _tiny(text: String, col: Color = _dim()) -> Label:
 
 
 func _build_skills_page() -> Control:
-	# nelle vesti strette le statistiche vanno sotto le abilità
-	var box: BoxContainer = VBoxContainer.new() if _page_size.x < 320.0 else HBoxContainer.new()
-	box.add_theme_constant_override("separation", 18)
+	# due colonne (abilità a sinistra e a destra) se c'è posto: tutto visibile, niente scorrere
+	var two := _page_size.x >= 320.0
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 2)
-	for sk in SimLife.SKILLS:
+	grid.columns = 6 if two else 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 3 if two else 2)
+	var bar_w := (_page_size.x - 2.0 * 112.0) / 2.0 if two else maxf(60.0, _page_size.x - 130.0)
+	var order: Array = SimLife.SKILLS.duplicate()
+	if two:
+		# riga per riga: sinistra la prima metà, destra la seconda
+		var half := int(ceil(order.size() / 2.0))
+		var mixed: Array = []
+		for i in half:
+			mixed.append(order[i])
+			if i + half < order.size():
+				mixed.append(order[i + half])
+		order = mixed
+	for sk in order:
 		var l := Label.new()
-		l.text = sk.label
+		l.text = Lang.t(sk.label)
+		l.custom_minimum_size.x = 84 if two else 0
 		l.add_theme_font_size_override("font_size", 12)
 		l.add_theme_color_override("font_color", _dim())
 		grid.add_child(l)
-		var b := _bar(maxf(60.0, _page_size.x - 270.0))
+		var b := _bar(maxf(50.0, bar_w))
 		b.max_value = 10.0
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		grid.add_child(b)
 		_skill_bars[sk.id] = b
 		var n := Label.new()
+		n.custom_minimum_size.x = 14
 		n.add_theme_font_size_override("font_size", 13)
 		n.add_theme_color_override("font_color", _gold())
 		grid.add_child(n)
 		_skill_vals[sk.id] = n
-	box.add_child(grid)
-	_stats_label = Label.new()
-	_stats_label.add_theme_font_size_override("font_size", 11)
-	_stats_label.custom_minimum_size.x = 150
-	_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(_stats_label)
-	# otto abilità non entrano sempre nel posto della veste: si scorre
+	_stats_label = Label.new()      # (compatibilità: ora le statistiche hanno la loro scheda)
+	if two:
+		grid.custom_minimum_size = _page_size
+		return grid
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = _page_size
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(box)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(grid)
 	return sc
+
+
+## Statistiche: due colonne di voce e numero.
+func _build_stats_page() -> Control:
+	_stats_grid = GridContainer.new()
+	_stats_grid.columns = 4 if _page_size.x >= 320.0 else 2
+	_stats_grid.add_theme_constant_override("h_separation", 10)
+	_stats_grid.add_theme_constant_override("v_separation", 1)
+	_stats_grid.custom_minimum_size = _page_size
+	return _stats_grid
 
 
 func _build_scroll_page(wishes: bool) -> Control:
@@ -331,7 +354,7 @@ var _jobp_box: VBoxContainer
 
 func _build_list_page(kind: String) -> Control:
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(_page_size.x, _page_size.y - (24.0 if kind == "job" else 0.0))
+	sc.custom_minimum_size = _page_size
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
@@ -347,7 +370,7 @@ func _build_list_page(kind: String) -> Control:
 ## Pagina Relazioni: famiglia e vicini conosciuti, con barra dell'amicizia.
 ## Chi è morto resta in lista ma grigio; chi non dà più notizie col declino è "Nessuna notizia".
 func _refresh_relations(sim: Sim) -> void:
-	var sig := str(sim.get_instance_id()) + str(Game.neighbors.map(func(e): return [e.friend, e.get("met", false), e.get("phone", false), e.get("topics", [])])) + str(Game.departed)
+	var sig := str(sim.get_instance_id()) + str(Game.neighbors.map(func(e): return [int(e.friend), e.get("met", false), e.get("phone", false), e.get("topics", [])])) + str(Game.departed) + str(_portrait_gen)
 	if sig == _life_sig:
 		return
 	_life_sig = sig
@@ -357,14 +380,14 @@ func _refresh_relations(sim: Sim) -> void:
 		if m.name == sim.sim_name:
 			continue
 		var dead: bool = Game.departed.has(m.name)
-		_rel_row(m.name, "Famiglia" if not dead else "† Giorno %d" % int(Game.departed_day.get(m.name, 0)), 75.0, dead, false, "")
+		_rel_row(m.name, "Famiglia" if not dead else "† Giorno %d" % int(Game.departed_day.get(m.name, 0)), 75.0, dead, false, "", m.get("look", {}))
 	var any := false
 	for e in Game.neighbors:
 		if not e.get("met", false):
 			continue
 		any = true
 		var f := float(e.friend)
-		var lab := "Ostile" if f < 10.0 else ("Conoscente" if f < 30.0 else ("Amico" if f < 70.0 else "Migliore amico"))
+		var lab := "Nemico" if f < -40.0 else ("Antipatico" if f < 0.0 else ("Conoscente" if f < 30.0 else ("Amico" if f < 70.0 else "Migliore amico")))
 		var dead: bool = e.get("dead", false)
 		var silent := not dead and Game.society() < 0.3
 		if dead:
@@ -374,29 +397,49 @@ func _refresh_relations(sim: Sim) -> void:
 		var it := Socialita.interests(e.name)
 		var known: Array = e.get("topics", [])
 		var likes: Array = it.like.filter(func(k): return known.has(k)).map(func(k): return Lang.t(Socialita.TOPICS[k]))
-		_rel_row(e.name, lab, f, dead, e.get("phone", false), (Lang.t("Gli piace: ") + ", ".join(likes)) if not likes.is_empty() else "")
+		_rel_row(e.name, lab, f, dead, e.get("phone", false), (Lang.t("Gli piace: ") + ", ".join(likes)) if not likes.is_empty() else "", Game.neighbor_look(e))
 	if not any:
 		_rel_box.add_child(_small("Non conosci ancora nessun vicino: quando passano, vai a salutarli.", _dim()))
 
 
-func _rel_row(n: String, label: String, f: float, dead: bool, phone: bool, extra: String) -> void:
+func _rel_row(n: String, label: String, f: float, dead: bool, phone: bool, extra: String, look: Dictionary = {}) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var name_l := _small(n + ("  ☎" if phone else ""), Color("#8a8a8a") if dead else Color.WHITE)
-	name_l.custom_minimum_size.x = 150
+	row.add_theme_constant_override("separation", 6)
+	# il ritratto tondo del Sim
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(24, 24)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.material = HudArt.portrait_material(1.0)
+	(pic.material as ShaderMaterial).set_shader_parameter("round", true)
+	if not look.is_empty():
+		pic.texture = _portraits.portrait(look)
+	if dead:
+		pic.modulate = Color(0.45, 0.45, 0.45, 0.8)
+	row.add_child(pic)
+	var name_l := _small(n + ("  ☎" if phone else ""), Color("#8a8a8a") if dead else (Color.WHITE if _skin == "arco" else _gold()))
+	name_l.custom_minimum_size.x = 118
 	name_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name_l.clip_text = true
 	row.add_child(name_l)
-	var b := _bar(140)
+	# la barra parte dal centro: verde a destra se il rapporto è buono, rossa a sinistra se è cattivo
+	var b := FriendBar.new()
 	b.value = f
+	b.custom_minimum_size = Vector2(120, 12)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.tooltip_text = "%+d" % int(f)
 	if dead:
 		b.modulate = Color(0.5, 0.5, 0.5, 0.6)
 	row.add_child(b)
+	var num := _small("%+d" % int(f), _bad() if f < 0.0 else _good())
+	num.autowrap_mode = TextServer.AUTOWRAP_OFF
+	num.custom_minimum_size.x = 40
+	row.add_child(num)
 	# in una riga orizzontale un'etichetta che va a capo resta larga zero e si scrive
 	# una lettera per riga: il tipo di rapporto sta su una riga sola
-	var lab_l := _small(label, Color("#8a8a8a") if dead else (_bad() if f < 10.0 else _gold()))
+	var lab_l := _small(label, Color("#8a8a8a") if dead else (_bad() if f < 0.0 else _gold()))
 	lab_l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	lab_l.custom_minimum_size.x = 110
+	lab_l.custom_minimum_size.x = 96
 	row.add_child(lab_l)
 	if extra != "":
 		var ex := _small(extra, _dim())
@@ -405,32 +448,127 @@ func _rel_row(n: String, label: String, f: float, dead: bool, phone: bool, extra
 	_rel_box.add_child(row)
 
 
-## Pagina Lavoro: carriera, promozione, orario e giorni.
+## Barra dell'amicizia da -100 a +100 che parte dal centro.
+class FriendBar extends Control:
+	var value := 0.0
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.05, 0.1, 0.25, 0.85))
+		var mid := size.x * 0.5
+		var w := clampf(absf(value) / 100.0, 0.0, 1.0) * mid
+		if value >= 0.0:
+			draw_rect(Rect2(mid, 1, w, size.y - 2), Color("#5fd35a"))
+		else:
+			draw_rect(Rect2(mid - w, 1, w, size.y - 2), Color("#ff5a4a"))
+		draw_line(Vector2(mid, 0), Vector2(mid, size.y), Color(1, 1, 1, 0.8), 1.0)
+		draw_rect(r, Color(1, 1, 1, 0.25), false, 1.0)
+
+
+## Pagina Lavoro: due colonne. A sinistra dove sei (carriera, livelli a tacche, paga,
+## orario), a destra come stai andando (promozione, richiami, giorni liberi, malattia).
 func _refresh_job_page(sim: Sim) -> void:
-	var sig := str(sim.get_instance_id()) + str(sim.job) + str(sim.skills)
+	var sig := str(sim.get_instance_id()) + str(sim.job) + str(sim.skills) + str(sim.at_work) + str(Servizi.is_ill(sim))
 	if sig == _life_sig:
 		return
 	_life_sig = sig
 	for c in _jobp_box.get_children():
 		c.queue_free()
+	var wide := _page_size.x >= 360.0     # nelle pagine strette le due colonne vanno una sotto l'altra
+	var cols: BoxContainer = HBoxContainer.new() if wide else VBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16 if wide else 4)
+	_jobp_box.add_child(cols)
+	var left := VBoxContainer.new()
+	var right := VBoxContainer.new()
+	for v in [left, right]:
+		v.add_theme_constant_override("separation", 1)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.custom_minimum_size.x = (_page_size.x - 16.0) * 0.5 if wide else 0.0
+		cols.add_child(v)
 	if sim.job.is_empty():
-		return    # lo dice già la riga di stato sopra
+		left.add_child(_small("Disoccupato", _gold()))
+		left.add_child(_small("Cerca lavoro al computer o sul giornale del mattino.", _dim()))
+		right.add_child(_small("Carriere (abilità che conta):", _dim()))
+		for j in Catalog.JOBS:
+			right.add_child(_small("%s · %s" % [j.career, SimLife.skill_label(j.skill)], Color.WHITE if _skin == "arco" else _gold()))
+		return
 	var car: Dictionary = Catalog.JOBS[sim.job.career]
-	_jobp_box.add_child(_small("Carriera: %s" % car.career, _gold()))
+	var lvl := int(sim.job.level)
 	var levels: Array = car.levels
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	var ic := TextureRect.new()
+	ic.texture = HudSkins.icon("az_lavoro")
+	ic.custom_minimum_size = Vector2(22, 22)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	head.add_child(ic)
+	var tl := _small("%s · %s" % [car.career, levels[lvl]], _gold())
+	tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	head.add_child(tl)
+	left.add_child(head)
+	# i livelli come tacche: piene le passate, gialla l'attuale, vuote le future
+	var notches := HBoxContainer.new()
+	notches.add_theme_constant_override("separation", 3)
 	for i in levels.size():
-		var mark := "▶ " if i == int(sim.job.level) else ("✓ " if i < int(sim.job.level) else "   ")
-		_jobp_box.add_child(_small("%s%s · %s al giorno" % [mark, levels[i], Game.format_money(int(car.pay[i]))], Color.WHITE if i == int(sim.job.level) else _dim()))
-	if int(sim.job.level) < levels.size() - 1:
+		var n := Panel.new()
+		n.custom_minimum_size = Vector2(26, 9)
+		var col := Color("#ffe066") if i == lvl else (Color("#5fd35a") if i < lvl else Color(1, 1, 1, 0.15))
+		n.add_theme_stylebox_override("panel", HudSkins.sbox(col, Color(0, 0, 0, 0.4), 3, 1, 0))
+		n.tooltip_text = "%s · %s al giorno" % [levels[i], Game.format_money(int(car.pay[i]))]
+		n.mouse_filter = Control.MOUSE_FILTER_PASS
+		notches.add_child(n)
+	var pay := _small("  %s al giorno" % Game.format_money(int(car.pay[lvl])), _good())
+	pay.autowrap_mode = TextServer.AUTOWRAP_OFF
+	notches.add_child(pay)
+	left.add_child(notches)
+	left.add_child(_small("Lun-Ven · 9-17 · pulmino alle 8", _dim()))
+	if sim.at_work:
+		left.add_child(_small("Adesso è al lavoro: torna alle 17.", _good()))
+	elif Servizi.skips_work(sim):
+		left.add_child(_small("Oggi a casa (%s)." % ("malattia" if int(sim.job.get("sick_day", -1)) == Game.day() else "giorno libero"), _gold()))
+	# colonna destra
+	if lvl < levels.size() - 1:
 		var sk: String = car.skill
-		_jobp_box.add_child(_small("Promozione: 4 giornate buone (%d/4) e %s %d (ora %d)" % [int(sim.job.good), SimLife.skill_label(sk), sim.promotion_skill_needed(), int(sim.skills.get(sk, 0.0))], _good()))
+		right.add_child(_mini_row("Giornate buone", int(sim.job.good), 4))
+		right.add_child(_mini_row(SimLife.skill_label(sk), int(sim.skills.get(sk, 0.0)), sim.promotion_skill_needed()))
 	else:
-		_jobp_box.add_child(_small("Sei al massimo della carriera.", _good()))
-	_jobp_box.add_child(_small("Orario: 9-17 · Giorni: lunedì-venerdì · La macchina passa alle 8 circa", _dim()))
-	_jobp_box.add_child(_small("Note negative: %d/3 (alla terza si viene licenziati)" % int(sim.job.bad), _bad() if int(sim.job.bad) > 0 else _dim()))
+		right.add_child(_small("Al massimo della carriera.", _good()))
+	var bad := int(sim.job.bad)
+	var dots := ""
+	for i in 3:
+		dots += "●" if i < bad else "○"
+	var rl := _small("Richiami %s" % dots, _bad() if bad > 0 else _dim())
+	rl.tooltip_text = "Al terzo richiamo si viene licenziati."
+	rl.mouse_filter = Control.MOUSE_FILTER_PASS
+	right.add_child(rl)
+	var off := int(sim.job.get("off_count", 0)) if int(sim.job.get("off_week", -1)) == Servizi.week() else 0
+	right.add_child(_small("Giorni liberi (settimana): %d/%d" % [off, Servizi.DAYS_OFF_FREE], Color("#ffb347") if off >= Servizi.DAYS_OFF_FREE else _dim()))
+	if Servizi.is_ill(sim) or int(sim.job.get("sick_day", -1)) >= Game.day():
+		right.add_child(_small("In malattia: passa il medico" if int(sim.job.get("sick_day", -1)) >= Game.day() else "Malato", _bad()))
 
 
-const TAB_TITLES := {"bisogni": "Bisogni", "abilita": "Abilità", "desideri": "Desideri e paure", "ricordi": "Ricordi", "relazioni": "Relazioni", "lavoro": "Lavoro"}
+## Una riga "nome  ▮▮▮▯ 3/4".
+func _mini_row(text: String, v: int, need: int) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var l := _small(text, _dim())
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.custom_minimum_size.x = 82
+	h.add_child(l)
+	var b := _bar(52)
+	b.max_value = maxf(1.0, float(need))
+	b.value = minf(float(v), float(need))
+	b.custom_minimum_size.y = 9
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(b)
+	var n := _small("✓" if v >= need else "%d/%d" % [v, need], _good() if v >= need else _gold())
+	n.autowrap_mode = TextServer.AUTOWRAP_OFF
+	h.add_child(n)
+	return h
+
+
+const TAB_TITLES := {"bisogni": "Bisogni", "abilita": "Abilità", "desideri": "Desideri e paure", "ricordi": "Ricordi", "relazioni": "Relazioni", "lavoro": "Lavoro", "statistiche": "Statistiche"}
 
 
 func _show_tab(t: String) -> void:
@@ -440,7 +578,7 @@ func _show_tab(t: String) -> void:
 	for k in _tab_btns:
 		_tab_btns[k].set_pressed_no_signal(k == t)
 	if _job:
-		_job.visible = t == "lavoro"
+		_job.visible = false     # la pagina Lavoro dice già tutto; la riga resta per gli avvisi
 	for k in _pages:
 		_pages[k].visible = k == t
 	_life_sig = ""
@@ -483,13 +621,21 @@ func _refresh_life(sim: Sim) -> void:
 				var v: float = sim.skills.get(id, 0.0)
 				_skill_bars[id].value = v
 				_skill_vals[id].text = "%d" % int(v)
-			var st := ""
+		"statistiche":
+			var sig: String = str(sim.get_instance_id()) + str(sim.stats)
+			if sig == _life_sig:
+				return
+			_life_sig = sig
+			for c in _stats_grid.get_children():
+				c.queue_free()
 			for k in SimLife.STAT_LABELS:
-				st += "%s: %d\n" % [SimLife.STAT_LABELS[k], int(sim.stats.get(k, 0))]
-			if not sim.job.is_empty():
-				var sk: String = Catalog.JOBS[sim.job.career].skill
-				st += "Promozione: serve %s %d" % [SimLife.skill_label(sk), sim.promotion_skill_needed()]
-			_stats_label.text = Lang.t(st)
+				var l := _small(SimLife.STAT_LABELS[k], _dim())
+				l.autowrap_mode = TextServer.AUTOWRAP_OFF
+				l.custom_minimum_size.x = 150 if _stats_grid.columns == 4 else 0
+				_stats_grid.add_child(l)
+				var v := _small("%d" % int(sim.stats.get(k, 0)), _gold())
+				v.custom_minimum_size.x = 34
+				_stats_grid.add_child(v)
 		"desideri":
 			var sig: String = str(sim.get_instance_id()) + str(sim.wishes) + str(sim.fears)
 			if sig == _life_sig:
@@ -1009,6 +1155,7 @@ func _refresh_live() -> void:
 	_name.text = sim.sim_name
 	_name.tooltip_text = sim.sim_name
 	_portrait.texture = _portraits.portrait(sim.look)
+	_refresh_dots(sim)
 	_trait.text = Lang.t(SimLook.TRAITS.get(sim.look.get("trait", "normale"), ""))
 	_set_bar(_mood_bar, (sim.mood() + 100.0) * 0.5)
 	_sanity_box.visible = Game.get("dreaming") != true   # sempre visibile, tranne nei sogni
@@ -1055,7 +1202,7 @@ func _refresh_live() -> void:
 		_job.text = Lang.t("%s · %s al giorno · 9-17, lun-ven\nGiornate buone %d/4 per la promozione · Note negative %d/3" % [
 			sim.job_title(), Game.format_money(sim.job_pay()), sim.job.good, sim.job.bad])
 	# al lavoro, rapito o sparito: si vede anche senza aprire la scheda Lavoro
-	_job.visible = _tab == "lavoro" or why != "" or sim.at_work
+	_job.visible = why != "" or (sim.at_work and _tab != "lavoro")
 
 
 func _on_portrait(_key: String, _tex: Texture2D) -> void:
@@ -1424,3 +1571,67 @@ func _bar(w: float) -> ProgressBar:
 	b.show_percentage = false
 	b.max_value = 100.0
 	return b
+
+
+# --- desideri e paure attorno al ritratto (plancia ad arco) ----------------------
+
+const WISH_FURN := {"cucina": "fornello", "balla": "stereo", "stelle": "telescopio", "gioca": "computer", "chiama": "telefono",
+	"dipingi": "cavalletto", "scacchi": "scacchiera", "pesi": "panca_pesi", "suona": "pianoforte", "ripara": "banco_lavoro",
+	"leggi": "libreria", "guarda": "tv"}
+const WISH_ART := {"bagno": "des_bagno", "giornale": "az_giornale", "annaffia": "des_orto", "raccogli": "des_orto"}
+const FEAR_ART := {"ghost": "pau_fantasma", "shadow": "pau_ombra", "alien": "pau_alieno", "fired": "pau_licenziato", "dirty": "pau_sporco",
+	"death": "pau_morte", "alone": "pau_solo", "bills": "pau_bollette", "knock": "pau_bussa"}
+
+
+func _wish_icon(id: String) -> Texture2D:
+	if id.begins_with("use:"):
+		var k := id.substr(4)
+		if WISH_FURN.has(k) and _icons.has(WISH_FURN[k]):
+			return _icons[WISH_FURN[k]]
+		return HudSkins.icon(WISH_ART.get(k, "des_compra"))
+	if id.begins_with("skill:"):
+		return HudSkins.icon("abil_" + id.substr(6))
+	if id.begins_with("social:"):
+		var who := id.substr(7)
+		for o in Game.sims:
+			if is_instance_valid(o) and o.sim_name == who:
+				var pt: Texture2D = _portraits.portrait(o.look)
+				if pt:
+					return pt
+		return HudSkins.icon("des_amico")
+	if id.begins_with("money:"):
+		return HudSkins.icon("des_soldi")
+	return HudSkins.icon({"buy": "des_compra", "job": "des_lavoro", "promotion": "des_promozione"}.get(id, "des_compra"))
+
+
+func _refresh_dots(sim: Sim) -> void:
+	if _wish_dots.is_empty():
+		return
+	var sig := str(sim.get_instance_id()) + str(sim.wishes) + str(sim.fears) + str(_portrait_gen)
+	if sig == _dots_sig:
+		return
+	var same_sim := _dots_sig.begins_with(str(sim.get_instance_id()))
+	_dots_sig = sig
+	for side in 2:
+		var dots: Array = _wish_dots if side == 0 else _fear_dots
+		var items: Array = sim.wishes if side == 0 else sim.fears
+		for k in dots.size():
+			var b: Button = dots[k]
+			if k >= items.size():
+				b.visible = false
+				b.set_meta("id", "")
+				continue
+			var it: Dictionary = items[k]
+			var changed: bool = same_sim and str(b.get_meta("id", "")) != "" and str(b.get_meta("id", "")) != str(it.id)
+			b.set_meta("id", str(it.id))
+			b.visible = true
+			b.icon = _wish_icon(str(it.id)) if side == 0 else HudSkins.icon(FEAR_ART.get(str(it.id), "pau_fantasma"))
+			b.tooltip_text = Lang.t(it.t) + "\n" + (Lang.t("Desiderio: se si avvera, umore +25 e mente più calma.") if side == 0 else Lang.t("Paura: se succede, umore -25 e mente scossa."))
+			if changed:
+				# lampo: verde se un desiderio si è avverato, rosso se una paura è successa
+				b.modulate = Color(2.2, 2.6, 2.2) if side == 0 else Color(2.6, 1.6, 1.6)
+				b.scale = Vector2(1.3, 1.3)
+				b.pivot_offset = b.size * 0.5
+				var tw := b.create_tween().set_parallel()
+				tw.tween_property(b, "modulate", Color.WHITE, 0.9)
+				tw.tween_property(b, "scale", Vector2.ONE, 0.6)

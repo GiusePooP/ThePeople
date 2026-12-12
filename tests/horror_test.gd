@@ -417,7 +417,7 @@ func _run() -> void:
 	d.on_special(hs, "trace")
 	check(h.traced, "il codice degli addebiti porta all'indirizzo")
 	var phone: Furniture = by_def("telefono") if main.lot.furniture.any(func(f): return f.def_id == "telefono") else main.lot.place_furniture("telefono", Vector2i(4, 14), 0)
-	var pol: Dictionary = phone.def.actions.filter(func(a): return a.id == "polizia_hacker")[0]
+	var pol: Dictionary = phone.def.actions.filter(func(a): return a.id == "polizia")[0]
 	check(d.action_ok(phone, pol), "con l'indirizzo si può chiamare la polizia")
 	var stolen0 := h.stolen
 	m0 = Game.money

@@ -27,6 +27,7 @@ const ACTIONS := [
 	{"id": "abbraccia", "cat": "Gentilezze", "label": "Abbraccia", "dur": 6.0, "fx": {"sociale": 3.0, "comfort": 0.6}, "min": 45, "delta": 6.0, "anim": ["hug", "hug"], "voice": "hug", "close": 0.42},
 	{"id": "stringi_mano", "cat": "Gentilezze", "label": "Stringi la mano", "dur": 3.0, "fx": {"sociale": 1.0}, "min": 0, "delta": 1.5, "anim": ["handshake", "handshake"], "voice": "chat", "close": 0.66},
 	{"id": "cinque", "cat": "Gentilezze", "label": "Batti il cinque", "dur": 3.0, "fx": {"sociale": 1.4, "divertimento": 0.6}, "min": 20, "delta": 2.5, "anim": ["highfive", "highfive"], "close": 0.6},
+	{"id": "scuse", "cat": "Gentilezze", "label": "Chiedi scusa", "dur": 10.0, "fx": {"sociale": 0.8}, "min": -100, "max": 0, "delta": 9.0, "anim": ["talk", "talk"], "voice": "chat", "neighbor_only": true},
 	{"id": "consola", "cat": "Gentilezze", "label": "Consola", "dur": 15.0, "fx": {"sociale": 1.8, "comfort": 0.6}, "min": 30, "delta": 6.0, "anim": ["console", "talk"], "voice": "chat", "special": "consola", "close": 0.6},
 	{"id": "scherza", "cat": "Scherzi e litigi", "label": "Racconta una barzelletta", "dur": 15.0, "fx": {"sociale": 1.0, "divertimento": 1.2}, "min": 5, "delta": 3.0, "voice": "joke", "skill": "carisma"},
 	{"id": "scherzo", "cat": "Scherzi e litigi", "label": "Fai uno scherzo", "dur": 8.0, "fx": {"divertimento": 1.8}, "min": 30, "delta": 2.0, "anim": ["laugh", "hurt"], "voice": "joke", "risky": 0.4},
@@ -43,7 +44,7 @@ static func action(id: String) -> Dictionary:
 	return {}
 
 
-## Amicizia tra due Sim (0..100). I vicini hanno la loro scheda, in famiglia ci si vuole bene.
+## Amicizia tra due Sim (-100..100). I vicini hanno la loro scheda, in famiglia ci si vuole bene.
 static func friendship(a: Sim, b: Sim) -> float:
 	var other: Sim = b if not b.npc or a.npc else a
 	if a.npc == b.npc and not a.npc:
@@ -100,6 +101,8 @@ static func menu(from: Sim, to: Sim, cat: String) -> Array:
 		var ad: Dictionary = a.duplicate()
 		if a.get("neighbor_only", false) and not to.npc:
 			continue
+		if a.has("max") and f >= float(a.max):
+			continue      # fare pace serve solo con chi ti è antipatico
 		if a.id == "numero" and _entry(from, to).get("phone", false):
 			continue
 		var why := ""

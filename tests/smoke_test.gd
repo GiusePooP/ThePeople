@@ -1155,6 +1155,7 @@ func _run() -> void:
 
 	_test_animations()
 	_test_transitions()
+	_test_services()
 
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true
@@ -1172,6 +1173,47 @@ func _run() -> void:
 ## Animazioni: nessuno scatto dentro le pose e nei passaggi tra tutte le coppie,
 ## piedi che non scivolano camminando, corpo che non si teletrasporta quando il
 ## Sim viene spostato per sedersi.
+func _test_services() -> void:
+	print("== Telefonate di lavoro, malattia, informatico, amicizia negativa")
+	var s: Sim = Game.sims[0]
+	s.job = {}
+	s.find_job()
+	Game.money = 5000
+	var start_good := 3
+	s.job.good = start_good
+	s.job.bad = 0
+	for i in 2:
+		s.job.erase("off_day")
+		Servizi.handle(s, "day_off")
+	check(int(s.job.bad) == 0 and int(s.job.good) == start_good, "due giorni liberi a settimana non costano nulla")
+	s.job.erase("off_day")
+	Servizi.handle(s, "day_off")
+	check(int(s.job.bad) == 1 and int(s.job.good) < start_good, "il terzo giorno libero costa un richiamo e rendimento")
+	s.job.erase("off_day")
+	Servizi.handle(s, "day_off")
+	check(s.job.is_empty(), "il quarto giorno libero: licenziato")
+	s.find_job()
+	Servizi.make_ill(s, "test")
+	check(Servizi.is_ill(s), "ci si può ammalare")
+	var m := Game.money
+	Servizi.handle(s, "doctor")
+	check(not Servizi.is_ill(s) and Game.money == m - Servizi.DOCTOR_PRICE, "il medico guarisce e costa §150")
+	check(s.at_work and not s.visible, "dal medico il Sim esce di casa")
+	sim_minutes(150.0)
+	check(not s.at_work and s.visible, "e dopo un paio d'ore torna")
+	Servizi.state()["malware"] = 7
+	m = Game.money
+	Servizi.handle(s, "it_guy")
+	check(int(Servizi.state().get("malware", 0)) == 0 and Game.money == m - Servizi.IT_PRICE, "l'informatico toglie i malware")
+	var e: Dictionary = Game.neighbors[0]
+	e.friend = 0.0
+	Game.add_friendship(e.name, -150.0)
+	check(is_equal_approx(float(e.friend), -100.0), "l'amicizia scende fino a -100")
+	Game.add_friendship(e.name, 250.0)
+	check(is_equal_approx(float(e.friend), 100.0), "e sale fino a +100")
+	s.job = {}
+
+
 func _test_animations() -> void:
 	print("== Animazioni")
 	var holder := Node3D.new()

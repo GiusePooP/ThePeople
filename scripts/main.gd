@@ -318,7 +318,7 @@ func save_game(slot: int = -1) -> void:
 		"horror": director.serialize(),
 		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true), "neighbors": Game.neighbors.duplicate(true),
 		"pantry": Game.pantry.duplicate(true), "deliveries": Game.deliveries.duplicate(),
-		"family": Game.family.duplicate(true), "departed": Game.departed.duplicate(), "departed_day": Game.departed_day.duplicate(), "emergency": Game.emergency_done, "deep_thefts": Game.deep_thefts, "meteo": meteo.serialize(),
+		"family": Game.family.duplicate(true), "departed": Game.departed.duplicate(), "departed_day": Game.departed_day.duplicate(), "emergency": Game.emergency_done, "deep_thefts": Game.deep_thefts, "services": Game.services.duplicate(true), "meteo": meteo.serialize(),
 	}
 	if Game.write_save(data, slot):
 		Game.notify("Partita salvata nello slot %d." % Game.current_slot)
@@ -352,6 +352,7 @@ func load_game(slot: int = -1) -> void:
 	Game.departed_day = d.get("departed_day", {})
 	Game.emergency_done = bool(d.get("emergency", false))
 	Game.deep_thefts = int(d.get("deep_thefts", 0))
+	Game.services = d.get("services", {})
 	meteo.deserialize(d.get("meteo", {}))
 	if Game.neighbors.is_empty():
 		Game.init_neighbors()
@@ -653,6 +654,7 @@ func _on_view_changed(v: int) -> void:
 
 func _on_hour(day: int, hour: int) -> void:
 	var weekday := day % 7 < 5
+	Servizi.on_hour(lot, day, hour)
 	if hour == 8 and weekday:
 		car.morning()
 	if hour == 17:

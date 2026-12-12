@@ -11,7 +11,14 @@ extends RefCounted
 const SKINS := ["arco", "salotto", "diario"]
 const NAMES := {"arco": "plancia ad arco", "salotto": "salotto anni '70", "diario": "diario di notte"}
 const SCALE := 1.25
-const TABS := [["bisogni", "Bisogni"], ["abilita", "Abilità"], ["desideri", "Desideri e paure"], ["ricordi", "Ricordi"], ["relazioni", "Relazioni"], ["lavoro", "Lavoro"]]
+const TABS := [["bisogni", "Bisogni"], ["abilita", "Abilità"], ["desideri", "Desideri e paure"], ["ricordi", "Ricordi"], ["relazioni", "Relazioni"], ["lavoro", "Lavoro"], ["statistiche", "Statistiche"]]
+
+
+## Le schede di una veste: nella plancia ad arco desideri e paure stanno attorno al ritratto.
+static func tabs_for(skin: String) -> Array:
+	if skin == "arco":
+		return TABS.filter(func(t): return t[0] != "desideri")
+	return TABS
 
 
 static func valid(s: String) -> String:
@@ -154,7 +161,7 @@ static func pages(h, box: VBoxContainer, needs: Control, w: float, page_h: float
 	h._page_size = Vector2(w, page_h)
 	box.add_child(needs)
 	h._pages["bisogni"] = needs
-	for p in [["abilita", h._build_skills_page()], ["desideri", h._build_scroll_page(true)], ["ricordi", h._build_scroll_page(false)], ["relazioni", h._build_list_page("rel")]]:
+	for p in [["abilita", h._build_skills_page()], ["desideri", h._build_scroll_page(true)], ["ricordi", h._build_scroll_page(false)], ["relazioni", h._build_list_page("rel")], ["statistiche", h._build_stats_page()]]:
 		box.add_child(p[1])
 		h._pages[p[0]] = p[1]
 	h._job = Label.new()
@@ -205,7 +212,7 @@ static func tabs(h, parent: Control, pos: Vector2, cols: int, sz: int, normal: S
 	g.add_theme_constant_override("h_separation", 6)
 	g.add_theme_constant_override("v_separation", 6)
 	var grp := ButtonGroup.new()
-	for t in TABS:
+	for t in tabs_for(h._skin):
 		var b := icon_btn(h, "scheda_" + t[0], t[1], func(): h._show_tab(t[0]), sz, normal, on)
 		b.toggle_mode = true
 		b.button_group = grp
@@ -298,8 +305,26 @@ static func build_arco(h) -> Control:
 	h._sanity_box = mind
 	# le aree sensibili dei due archi non devono coprire il ritratto e i bottoni:
 	# passano il clic (MOUSE_FILTER_PASS) ma il tooltip resta
-	place(root, label("umore", 11, Color("#a9c2ee")), Vector2(28, 186))
-	place(root, label("mente", 11, Color("#a9c2ee")), Vector2(236, 186))
+	place(root, label("umore", 11, Color("#a9c2ee")), Vector2(40, 192))
+	place(root, label("mente", 11, Color("#a9c2ee")), Vector2(222, 192))
+	# desideri (a sinistra, verdi) e paure (a destra, rosse) attorno al ritratto
+	h._wish_dots = []
+	h._fear_dots = []
+	var spots_l := [Vector2(30, 58), Vector2(12, 100), Vector2(26, 142)]
+	var spots_r := [Vector2(240, 58), Vector2(258, 100), Vector2(244, 142)]
+	for k in 3:
+		for side in 2:
+			var b := Button.new()
+			b.focus_mode = Control.FOCUS_NONE
+			b.expand_icon = true
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.add_theme_constant_override("icon_max_width", 24)
+			var st := round_box(Color("#0c2358"), Color("#7be07a") if side == 0 else Color("#ff6a5a"), 34, 3)
+			for nm in ["normal", "hover", "pressed", "disabled"]:
+				b.add_theme_stylebox_override(nm, st)
+			b.visible = false
+			place(root, b, (spots_l if side == 0 else spots_r)[k], Vector2(34, 34))
+			(h._wish_dots if side == 0 else h._fear_dots).append(b)
 	portrait(h, root, Rect2(96, 58, 108, 108), 1.0, true)
 	var ring := HudArt.Frame.new(false)
 	place(root, ring, Vector2(92, 54), Vector2(116, 116))
@@ -575,7 +600,7 @@ static func build_diario(h) -> Control:
 	tn.corner_radius_top_right = 6
 	var to := tn.duplicate() as StyleBoxFlat
 	to.bg_color = Color("#f2ead2")
-	tabs(h, live, Vector2(26, -40), 6, 36, tn, to)
+	tabs(h, live, Vector2(26, -40), 7, 36, tn, to)
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 0)
 	place(live, pv, Vector2(42, 10))
@@ -682,10 +707,43 @@ static func on_mode(h, skin: String, m: String) -> void:
 
 # --- la coda delle azioni ---------------------------------------------------------
 
-static func queue_item(h, skin: String, a: SimAction, first: bool, i: int) -> Control:
-	var tex: Texture2D = null
+const KIND_ICONS := {"goto": "az_cammina", "stairs": "az_scale", "wash": "az_lava", "clean": "az_mocio", "work": "az_lavoro",
+	"shopping": "az_spesa", "eat_here": "az_mangia", "flee": "az_scappa", "collapse": "az_svenuto", "stunned": "az_fissa", "stare": "az_fissa",
+	"social": "az_parla", "talk": "az_parla", "await_talk": "az_parla", "leave": "az_cammina"}
+
+
+static func icon(name: String) -> Texture2D:
+	var path := "res://assets/icone/%s.png" % name
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+## L'icona di un'azione in coda, come in The Sims 1: l'oggetto, il ritratto di chi si
+## va a trovare (o si chiama), oppure un disegno per le azioni senza oggetto.
+static func action_icon(h, a: SimAction) -> Texture2D:
+	var who: Dictionary = {}
+	if is_instance_valid(a.target_sim) and a.kind in ["social", "talk", "await_talk", "eat_here"]:
+		who = a.target_sim.look
+	elif a.adef.has("friend"):
+		var e: Dictionary = Game.neighbor(str(a.adef.friend))
+		if not e.is_empty():
+			who = Game.neighbor_look(e)
+	if not who.is_empty() and h._portraits:
+		var pt: Texture2D = h._portraits.portrait(who)
+		if pt:
+			return pt
+	if a.kind == "paper":
+		return icon("az_butta" if a.adef.get("id", "") == "trash" or a.label.begins_with("Butta") else "az_giornale")
+	if str(a.adef.get("prop", "")) == "sacco" or str(a.adef.get("carry", "")) == "sacco":
+		return icon("az_sacco")
 	if a.furniture and is_instance_valid(a.furniture) and h._icons.has(a.furniture.def_id):
-		tex = h._icons[a.furniture.def_id]
+		return h._icons[a.furniture.def_id]
+	if KIND_ICONS.has(a.kind):
+		return icon(KIND_ICONS[a.kind])
+	return icon("az_generica")
+
+
+static func queue_item(h, skin: String, a: SimAction, first: bool, i: int) -> Control:
+	var tex: Texture2D = action_icon(h, a)
 	var b: Button = h._button("", func(): h.queue_cancel.emit(i))
 	b.tooltip_text = Lang.t(a.label) + " · " + Lang.t("Clic per annullare")
 	b.expand_icon = true
@@ -698,11 +756,7 @@ static func queue_item(h, skin: String, a: SimAction, first: bool, i: int) -> Co
 			for st in ["normal", "hover", "pressed"]:
 				b.add_theme_stylebox_override(st, n)
 			b.add_theme_constant_override("icon_max_width", sz - 18)
-			if tex:
-				b.icon = tex
-			else:
-				b.text = a.label.left(1)
-				b.add_theme_font_size_override("font_size", 24)
+			b.icon = tex
 		"salotto":
 			b.text = Lang.t(a.label)
 			b.icon = tex

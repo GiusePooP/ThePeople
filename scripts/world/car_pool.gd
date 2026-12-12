@@ -166,7 +166,7 @@ func boarding(s, on: bool) -> void:
 
 
 func _workers() -> Array:
-	return Game.sims.filter(func(s): return not s.job.is_empty() and not s.at_work)
+	return Game.sims.filter(func(s): return not s.job.is_empty() and not s.at_work and not Servizi.skips_work(s))
 
 
 func _spin(dm: float) -> void:

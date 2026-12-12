@@ -38,6 +38,7 @@ var stats: Dictionary = {}
 var mood_mods: Array = []         # [[valore, fino_a_minuto]]
 var _sanity_warn := 100.0
 var sick := false                # malato (infestazione): si muove e fa tutto più lentamente
+var illness: Dictionary = {}     # malattia "normale" (Servizi): {"until": minuto, "why": testo}
 var mirror_talk := 0.0           # minuti di fila passati a parlare col riflesso
 var _life_t := 0.0
 
@@ -314,7 +315,13 @@ func tick(dm: float) -> void:
 		if away_until >= 0.0 and Game.minutes >= away_until:
 			away_until = -1.0
 			at_work = false
-			Cucina.shop_return(self)
+			if has_meta("away_doc"):
+				remove_meta("away_doc")
+				visible = true
+				teleport(Lot.STOP_CELL)
+				Game.notify("%s è tornato dalla guardia medica." % sim_name)
+			else:
+				Cucina.shop_return(self)
 		return
 	_update_action(dm)
 	_check_critical()
@@ -1122,6 +1129,8 @@ func _wash_step(a: SimAction) -> void:
 		if is_instance_valid(a.plate):
 			left = float(a.plate.get_meta("left", 0.5))
 			rate = float(a.plate.get_meta("meal", 1.5))
+			if bool(a.plate.get_meta("rot", false)) and randf() < 0.65:
+				Servizi.make_ill(self, "un'intossicazione da cibo andato a male")
 			a.plate.remove_meta("left")
 			lot.remove_plate(a.plate)
 		_end()
@@ -1217,11 +1226,13 @@ func _do(dm: float) -> void:
 		return
 	if sick:
 		dm *= 0.65     # malato: ogni azione dura di più
+	var pcf := Servizi.pc_factor(a)     # computer coi virus: lento e diverte meno
+	dm *= pcf.x
 	if a.adef.get("hook", false) and Game.director:
 		Game.director.on_action_tick(self, a, dm)
 	a.elapsed += dm
 	for k in a.fx:
-		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm, 0.0, 100.0)
+		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm * (pcf.y if k == "divertimento" else 1.0), 0.0, 100.0)
 	if a.adef.get("paint", false) and is_instance_valid(a.furniture):
 		# il quadro avanza a ogni sessione; più creatività = più veloce
 		var f: Furniture = a.furniture
@@ -1306,6 +1317,7 @@ func _deepweb_tick(a: SimAction, dm: float) -> void:
 		return
 	if Game.director:
 		Game.director.on_special(self, str(a.adef.get("special", "")))   # restare collegati attira cose
+	Servizi.deepweb_tick(self)
 	if randf() < 0.3:
 		Game.notify("%s, nel deep web: %s" % [sim_name, Lang.t(DEEP_FINDS.pick_random())])
 		lose_sanity(1.5, "")
@@ -1467,6 +1479,8 @@ func _finish() -> void:
 		speak("news", 5.0)
 		if not a.autonomous:
 			Game.newspaper_read.emit(self)
+	elif Servizi.handle(self, special):
+		pass
 	elif special != "" and Game.director:
 		Game.director.on_special(self, special)
 	if a.kind == "use" and Game.director and is_instance_valid(a.furniture):
@@ -1693,6 +1707,17 @@ func board_car() -> void:
 	queue_changed.emit()
 
 
+## Esce per un po' (guardia medica): sparisce e torna alla fermata.
+func leave_for(mins: float) -> void:
+	interrupt()
+	queue.clear()
+	set_meta("away_doc", true)
+	at_work = true
+	visible = false
+	away_until = Game.minutes + mins
+	queue_changed.emit()
+
+
 ## Esce a piedi a fare la spesa: sparisce per circa un'ora.
 func leave_for_shopping() -> void:
 	if Game.society() >= 0.5 and not Game.spend(Cucina.SHOP_PRICE):
@@ -1799,6 +1824,10 @@ func _phone_call(a: SimAction) -> bool:
 		e = friends.pick_random()
 		n = e.name
 	var invite: bool = a.adef.get("special", "") == "invite_friend"
+	if float(e.friend) < 0.0:
+		Game.notify("%s riconosce la voce di %s e riattacca senza dire niente." % [n, sim_name])
+		needs.sociale = maxf(0.0, needs.sociale - 2.0)
+		return false
 	if invite:
 		var why := Quartiere.invite_block(e)
 		if why != "":
@@ -1866,9 +1895,18 @@ func register_missed_work() -> void:
 func _check_fired() -> void:
 	if job.bad >= 3:
 		Game.notify("%s è stato licenziato. Può cercare un nuovo lavoro al computer o sul giornale." % sim_name)
-		SimLife.remember(self, "Licenziato.", false)
-		SimLife.deed(self, "fired")
-		job = {}
+		fire("Licenziato.")
+
+
+func check_fired() -> void:
+	_check_fired()
+
+
+func fire(memory: String) -> void:
+	SimLife.remember(self, memory, false)
+	SimLife.deed(self, "fired")
+	job = {}
+	queue_changed.emit()
 
 
 # --- paura e morte -----------------------------------------------------------
@@ -2343,7 +2381,7 @@ func _chatter(delta: float) -> void:
 
 func serialize() -> Dictionary:
 	return {"name": sim_name, "look": SimLook.to_save(look), "needs": needs.duplicate(), "cell": [cell.x, cell.y],
-		"job": job.duplicate(), "at_work": at_work, "away_until": away_until, "base_outfit": base_outfit, "leave_mood": leave_mood, "is_fake": is_fake,
+		"job": job.duplicate(), "illness": illness.duplicate(), "at_work": at_work, "away_until": away_until, "base_outfit": base_outfit, "leave_mood": leave_mood, "is_fake": is_fake,
 		"sanity": sanity, "skills": skills.duplicate(), "wishes": wishes.duplicate(true), "fears": fears.duplicate(true),
 		"memories": memories.duplicate(true), "stats": stats.duplicate(), "mood_mods": mood_mods.duplicate(true),
 		"med_log": med_log.duplicate(), "livello": lot.level if lot else 0}
@@ -2361,6 +2399,9 @@ func apply_saved(d: Dictionary) -> void:
 		job = {"career": int(j.career), "level": int(j.level), "good": int(j.good), "bad": int(j.bad)}
 	at_work = d.get("at_work", false)
 	away_until = float(d.get("away_until", -1.0))
+	illness = d.get("illness", {})
+	if not illness.is_empty():
+		sick = true
 	base_outfit = str(d.get("base_outfit", ""))
 	if base_outfit != "":
 		set_outfit.call_deferred(base_outfit)

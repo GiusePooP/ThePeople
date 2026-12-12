@@ -371,7 +371,7 @@ func _build_defs() -> void:
 	], [
 		_a("usa", "Usa il WC", 12, {"vescica": 8.5}, {"use": "on", "pose": "sit", "seat": 0.44, "use_pos": Vector3(0, 0, 0.05), "undress": "gambe"}),
 		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "scopino", "work": {"h": 0.42, "d": 0.6, "v": false}}),
-		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015, "pose": "plunge", "prop": "sturalavandini", "work": {"h": 0.42, "d": 0.62}}),
+		_a("stura", "Sturalo", 30, {}, {"special": "unclog", "skill": "manualita", "skill_rate": 0.015, "pose": "plunge", "prop": "sturalavandini", "work": {"h": 0.38, "d": 0.71}}),
 	], front)
 
 	_def("lavandino", "Lavandino", 180, "Bagno", Vector2i(1, 1), [
@@ -506,7 +506,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.12, 0.012, 0.01), Vector3(0.355, 0.24, 0.093), "#8a857a"),
 	], [
 		_a("gioca", "Gioca al computer", 90, {"divertimento": 1.0}, _pc({"pose": "sit_game", "continuous": true, "hook": true, "incubo": true})),
-		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.5}, _pc({"special": "horror:hacker", "deepweb": true, "continuous": true, "skill": "logica", "skill_rate": 0.012})),
+		_a("deepweb", "Naviga nel deep web", 40, {"divertimento": 0.8, "energia": -0.35}, _pc({"special": "horror:hacker", "deepweb": true, "continuous": true, "skill": "logica", "skill_rate": 0.012})),
 		_a("lavoro", "Cerca lavoro", 30, {}, _pc({"special": "job"})),
 		_a("spesa_online", "Ordina la spesa online (§120)", 8, {}, _pc({"special": "order_food"})),
 		_a("antivirus", "Installa un antivirus", 60, {}, _pc({"special": "antivirus", "requires_curse": "hacker", "curse_min": 1, "curse_max": 2, "skill": "logica", "skill_rate": 0.015})),
@@ -547,11 +547,17 @@ func _build_defs() -> void:
 	], [
 		_a("chiama", "Chiama un amico", 30, {"sociale": 1.8, "divertimento": 0.2}, {"voice": "phone", "special": "call_friend", "pose": "phone", "prop": "cornetta"}),
 		_a("ordina", "Ordina la spesa (§120)", 5, {}, {"voice": "phone", "special": "order_food", "pose": "phone", "prop": "cornetta"}),
-		_a("sconosciuto", "Chiama un numero sconosciuto", 15, {"divertimento": 0.3}, {"voice": "phone_unknown", "special": "horror:haunting:2", "pose": "phone", "prop": "cornetta"}),
-		_a("polizia_hacker", "Chiama la polizia", 10, {}, {"voice": "phone", "special": "police", "pose": "phone", "prop": "cornetta"}),
+		_a("scherzo", "Chiama per scherzo", 10, {"divertimento": 0.6}, {"voice": "phone_unknown", "special": "prank_call", "pose": "phone", "prop": "cornetta"}),
+		_a("polizia", "Chiama la polizia", 10, {}, {"voice": "phone", "special": "police", "pose": "phone", "prop": "cornetta"}),
 		_a("pompieri", "Chiama i pompieri", 6, {}, {"voice": "phone", "special": "firefighters", "pose": "phone", "prop": "cornetta"}),
 		_a("disinfestazione", "Chiama la disinfestazione (§300)", 10, {}, {"voice": "phone", "special": "pest_control", "pose": "phone", "prop": "cornetta"}),
 		_a("idraulico", "Chiama l'idraulico (§250)", 10, {}, {"voice": "phone", "special": "plumber", "pose": "phone", "prop": "cornetta"}),
+		_a("elettricista", "Chiama l'elettricista (§200)", 10, {}, {"voice": "phone", "special": "electrician", "pose": "phone", "prop": "cornetta"}),
+		_a("informatico", "Chiama l'informatico (§180)", 10, {}, {"voice": "phone", "special": "it_guy", "pose": "phone", "prop": "cornetta"}),
+		_a("medico", "Chiama il medico (§150)", 8, {}, {"voice": "phone", "special": "doctor", "pose": "phone", "prop": "cornetta"}),
+		_a("giorno_libero", "Prendi un giorno libero", 6, {}, {"voice": "phone", "special": "day_off", "pose": "phone", "prop": "cornetta", "needs_job": true}),
+		_a("malato", "Datti malato", 6, {}, {"voice": "phone", "special": "call_sick", "pose": "phone", "prop": "cornetta", "needs_job": true}),
+		_a("licenziati", "Licenziati", 6, {}, {"voice": "phone", "special": "quit_job", "pose": "phone", "prop": "cornetta", "needs_job": true}),
 	], front)
 
 	_def("telescopio", "Telescopio", 650, "Elettronica", Vector2i(1, 1), [

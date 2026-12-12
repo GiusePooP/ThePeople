@@ -243,8 +243,6 @@ func action_ok(f: Furniture, ad: Dictionary) -> bool:
 			return false
 		if aid == "traccia":
 			return ph() >= 2 and not traced
-	if aid == "polizia_hacker":
-		return traced and ph() >= 1
 	return true
 
 
@@ -273,6 +271,8 @@ func on_special(sim: Sim, special: String) -> bool:
 		"trace":
 			trace_quiz(sim)
 		"police":
+			if not (traced and ph() >= 1):
+				return false     # niente da denunciare per l'hacker: la polizia passa e basta
 			call_police(sim)
 		"fix_broken":
 			var f: Furniture = sim.current.furniture if sim.current and is_instance_valid(sim.current.furniture) else null
