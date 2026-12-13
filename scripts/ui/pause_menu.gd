@@ -144,11 +144,11 @@ func _page_main() -> Control:
 	var c := _column("THE PEOPLE", "pausa")
 	c.add_child(_sad(RetroUi.button("riprendi", close), "menu_riprendi"))
 	c.add_child(_sad(RetroUi.button("salva", func(): save_requested.emit()), "menu_salva"))
-	var load_b := RetroUi.button("carica", func(): load_requested.emit())
+	var load_b := RetroUi.button("ricarica", func(): load_requested.emit())
 	c.add_child(_sad(load_b, "menu_carica"))
 	c.add_child(_sad(RetroUi.button("opzioni", func(): _show("options")), "menu_opzioni"))
 	c.add_child(_sad(RetroUi.button("crediti", func(): _show("credits")), "menu_crediti"))
-	c.add_child(_sad(RetroUi.button("menù principale", func(): _show("to_title")), "menu_titolo"))
+	c.add_child(_sad(RetroUi.button("torna al quartiere", func(): _show("to_title")), "menu_titolo"))
 	c.add_child(_sad(RetroUi.button("esci dal gioco", func(): _show("quit")), "menu_esci"))
 	_voice_line = RetroUi.label("", 26, RetroUi.RED)
 	_voice_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -317,8 +317,8 @@ func _page_credits() -> Control:
 
 
 func _page_to_title() -> Control:
-	var c := _column("MENÙ PRINCIPALE", "vuoi salvare prima di tornare al menù?")
-	c.add_child(RetroUi.button("salva e torna al menù", func(): title_requested.emit(true)))
+	var c := _column("QUARTIERE", "vuoi salvare prima di tornare al quartiere?")
+	c.add_child(RetroUi.button("salva e torna al quartiere", func(): title_requested.emit(true)))
 	c.add_child(RetroUi.button("torna senza salvare", func(): title_requested.emit(false)))
 	c.add_child(RetroUi.button("annulla", func(): _show("main")))
 	return c

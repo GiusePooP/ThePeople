@@ -13,6 +13,7 @@ const RED := Color("#b8322e")
 const DIM := Color("#7d786c")
 
 var cancellable: bool = false
+var surname: String = ""
 var members: Array = []
 var current: int = 0
 
@@ -143,17 +144,7 @@ func _build() -> void:
 			Audio.stop_music(1.0)
 			cancelled.emit()))
 	foot.add_child(_btn("tutto a caso", _randomize_current))
-	# casa arredata o lotto vuoto (più soldi per costruire da zero)
-	var start := _btn("", func(): pass)
-	var upd := func():
-		start.text = "casa: arredata (6.000)" if Game.start_kind == "casa" else "casa: lotto vuoto (20.000)"
-	start.pressed.connect(func():
-		Game.start_kind = "vuoto" if Game.start_kind == "casa" else "casa"
-		upd.call())
-	start.tooltip_text = "Arredata: si parte con la casetta e 6.000 simoleon.\nLotto vuoto: niente casa, 20.000 simoleon per costruirla da zero."
-	upd.call()
-	foot.add_child(start)
-	var go := _btn(">> INIZIA A VIVERE", _finish)
+	var go := _btn(">> SCEGLI LA CASA", _finish)
 	go.add_theme_font_size_override("font_size", 40)
 	go.add_theme_color_override("font_color", RED)
 	go.add_theme_color_override("font_hover_color", Color("#ff5a4e"))
@@ -307,6 +298,15 @@ func _build_options() -> void:
 	for c in _opts.get_children():
 		c.queue_free()
 	var lk := _look()
+	_section("COGNOME DELLA FAMIGLIA")
+	var srow := HBoxContainer.new()
+	var sedit := LineEdit.new()
+	sedit.text = surname
+	sedit.max_length = 16
+	sedit.custom_minimum_size.x = 300
+	sedit.text_changed.connect(func(t): surname = t)
+	srow.add_child(sedit)
+	_opts.add_child(srow)
 	_section("NOME")
 	var row := HBoxContainer.new()
 	_name_edit = LineEdit.new()

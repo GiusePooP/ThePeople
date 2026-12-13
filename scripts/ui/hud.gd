@@ -784,13 +784,10 @@ func _build_overlays() -> void:
 	_over_sub.add_theme_color_override("font_color", Color("#9a9aa6"))
 	_over_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	oc.add_child(_over_sub)
-	var again := _button("Nuova partita", func(): new_requested.emit())
-	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	oc.add_child(again)
-	var load_b := _button("Carica partita", func(): load_pick_requested.emit())
+	var load_b := _button("Ricarica l'ultimo salvataggio", func(): load_pick_requested.emit())
 	load_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	oc.add_child(load_b)
-	var to_title := _button("Menù principale", func(): title_requested.emit())
+	var to_title := _button("Torna al quartiere", func(): title_requested.emit())
 	to_title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	oc.add_child(to_title)
 

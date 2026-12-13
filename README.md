@@ -21,6 +21,37 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.10.7: il quartiere sull'isola
+
+**Il quartiere: l'isola come nel primo The Sims**
+- **Il menù principale ora è un quartiere:** l'Isola Sant'Elmo, in 3D.
+  - Al centro c'è la strada ad anello, con i lampioni e le macchine che girano, e il parco con la fontana, le panchine, le aiuole e il chiosco della musica.
+  - Sul promontorio c'è il faro col fascio di luce che gira; poi il pontile con le barche, la spiaggia con palme e ombrelloni, gli scogli, i gabbiani e il ponte verso la terraferma.
+  - Tutto intorno ci sono **10 lotti**.
+- **I lotti:**
+  - **Case delle famiglie:** finestre accese al tramonto, giardino con piscina, altalena, stendino o orto, e la macchina sul vialetto.
+  - **In vendita:** lotti vuoti coi picchetti, la casetta arredata, oppure le case lasciate da chi è stato sfrattato.
+  - **Case disabitate**, se la famiglia è morta tutta: buie, con le lapidi in giardino e una finestra che ogni tanto si accende da sola.
+  - **Lotti con un evento in corso:** nebbia e luci verdi.
+- **Comandi sull'isola:** un clic su un lotto apre la sua scheda; tasto destro o Q/E per girare l'isola, rotellina per lo zoom.
+- **Scheda della famiglia:** ritratti, soldi, giorno raggiunto, lavori, valore della casa e data dell'ultimo salvataggio, con i bottoni **Gioca** e **Sfratta**.
+- **Bottoni fissi:** Nuova famiglia, Famiglie, Continua, Opzioni, Esci.
+
+**Famiglie, sfratti e traslochi**
+- **Nuova famiglia:** si crea la famiglia, col nuovo campo per il cognome, e si torna sull'isola per sceglierle la casa. Si parte con §22.000:
+  - il lotto vuoto costa §2.000;
+  - la casetta arredata costa §16.000.
+- **Sfratta:** si sceglie se lasciare la casa in vendita (la famiglia incassa il suo valore) o demolirla (incassa i mobili). La famiglia finisce tra le **Famiglie senza casa**, con soldi, abilità, lavoro e ricordi.
+- **Famiglie:** è la lista delle famiglie senza casa. Se ne sceglie una e i lotti che può permettersi si colorano di verde; un clic sul lotto, poi "Trasloca qui".
+- **Vicini:** i Sim delle altre famiglie dell'isola diventano vicini, in aggiunta a quelli di sempre.
+
+**Salvataggi**
+- Niente più 4 slot: ogni lotto ha il suo salvataggio. "Salva" salva il lotto in gioco, e il salvataggio precedente resta come copia di riserva se il file si rovina.
+- Dalla pausa:
+  - "Ricarica" riapre l'ultimo salvataggio;
+  - "Torna al quartiere" chiede se salvare prima.
+- **Vecchi salvataggi:** i salvataggi delle versioni precedenti vengono sistemati su lotti liberi a caso. I file originali restano dove sono.
+
 ## Novità della versione 0.10.6: catalogo, visite e personalità come nel primo The Sims
 
 **Catalogo come nel primo The Sims**

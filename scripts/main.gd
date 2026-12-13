@@ -21,7 +21,7 @@ var _cas: CreateFamily = null
 var pause_menu: PauseMenu
 var console: GameConsole
 var updater: Updater
-var title: TitleScreen
+var title: QuartiereMenu
 var quartiere: Quartiere
 var _food_t: float = 0.0
 var inquietudini: Inquietudini
@@ -76,12 +76,12 @@ func _ready() -> void:
 	Game.director = director
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
-	pause_menu.save_requested.connect(func(): pick_slot("save", func(slot):
-		save_game(slot)
-		pause_menu.close()))
-	pause_menu.load_requested.connect(func(): pick_slot("load", func(slot):
+	pause_menu.save_requested.connect(func():
+		save_game()
+		pause_menu.close())
+	pause_menu.load_requested.connect(func():
 		pause_menu.hide_silently()
-		load_game(slot)))
+		load_game(Game.current_lot))
 	pause_menu.title_requested.connect(func(save_first): _leave_game(save_first, show_title))
 	pause_menu.back_to_title.connect(func(): pass)
 	pause_menu.ps1_changed.connect(_set_ps1)
@@ -94,8 +94,8 @@ func _ready() -> void:
 	updater = Updater.new()
 	add_child(updater)
 	updater.before_restart = func():
-		if _cas == null and title == null and not Game.sims.is_empty() and Game.current_slot > 0:
-			save_game()
+		if _cas == null and title == null and not Game.sims.is_empty() and Game.current_lot >= 0:
+			save_game(-1, true)
 	pause_menu.update_requested.connect(func(): updater.check(true))
 	if Updater.enabled_at_startup():
 		updater.check.call_deferred(false)
@@ -123,8 +123,8 @@ func _ready() -> void:
 	piani.view_changed.connect(_on_view_changed)
 	hud.save_requested.connect(save_game)
 	hud.load_requested.connect(load_game)
-	hud.load_pick_requested.connect(func(): pick_slot("load", func(slot): load_game(slot)))
-	hud.new_requested.connect(func(): open_create_family(true))
+	hud.load_pick_requested.connect(func(): load_game(Game.current_lot))
+	hud.new_requested.connect(func(): show_title())
 	hud.title_requested.connect(show_title)
 	hud.ps1_toggled.connect(_set_ps1)
 	hud.menu_requested.connect(func(): pause_menu.open())
@@ -161,29 +161,32 @@ func _ready() -> void:
 	show_title()
 
 
-## Mostra "Crea la tua famiglia". cancellable: si può tornare alla partita.
+## Mostra "Crea la tua famiglia". La famiglia creata finisce tra quelle senza casa
+## del quartiere, già scelta per il trasloco.
 func open_create_family(cancellable: bool) -> void:
 	if _cas:
 		return
 	Game.set_speed(0)
+	_close_title()
 	_cas = CreateFamily.new()
 	_cas.cancellable = cancellable
+	_cas.surname = Vicinato.random_surname()
 	add_child(_cas)
 	_cas.finished.connect(func(family):
+		var sn: String = _cas.surname if _cas.surname.strip_edges() != "" else Vicinato.random_surname()
 		_close_create_family()
-		new_game(family)
-		Game.set_speed(1))
+		Vicinato.add_new_family(sn, family)
+		show_title(Vicinato.index().bin.size() - 1))
 	_cas.cancelled.connect(func():
 		_close_create_family()
-		if Game.sims.is_empty():
-			show_title()
-		else:
-			Game.set_speed(1))
+		show_title())
 
 
 # --- menù principale e slot ---------------------------------------------------
 
-func show_title() -> void:
+## Il menù principale: il quartiere sull'isola. bin_sel: famiglia senza casa da
+## proporre subito per il trasloco (appena creata).
+func show_title(bin_sel: int = -1) -> void:
 	_abort_dream()
 	_close_create_family()
 	pause_menu.hide_silently()
@@ -194,25 +197,92 @@ func show_title() -> void:
 	car.reset()
 	_silence_world()
 	Game.reset()
-	Game.current_slot = 0
+	Game.current_lot = -1
+	Game.current_surname = ""
 	Game.set_speed(0)
 	lot.build_starter_house()
 	if title:
 		title.queue_free()
-	title = TitleScreen.new()
+	title = QuartiereMenu.new()
+	title.open_bin_on_start = bin_sel >= 0
+	title.select_bin_on_start = bin_sel
 	add_child(title)
-	title.continue_requested.connect(func():
+	title.play_requested.connect(func(i):
 		_close_title()
-		load_game(Game.latest_slot()))
-	title.new_requested.connect(func():
+		load_game(i))
+	title.new_family_requested.connect(func(): open_create_family(true))
+	title.move_in_requested.connect(func(b, i):
 		_close_title()
-		open_create_family(true))
-	title.load_requested.connect(func(): pick_slot("load", func(slot):
-		_close_title()
-		load_game(slot)))
+		move_in(b, i))
 	title.options_requested.connect(func(): pause_menu.open_from_title("options"))
-	title.credits_requested.connect(func(): pause_menu.open_from_title("credits"))
 	title.quit_requested.connect(func(): get_tree().quit())
+
+
+## Trasloco: la famiglia senza casa n. b compra il lotto i e ci va a vivere.
+func move_in(b: int, i: int) -> void:
+	var bin: Array = Vicinato.index().bin
+	if b < 0 or b >= bin.size() or not Vicinato.can_afford(bin[b], i):
+		show_title()
+		return
+	var rec: Dictionary = bin[b]
+	var l := Vicinato.lot(i)
+	_close_title()
+	_abort_dream()
+	_clear_sims()
+	Game.reset()
+	car.reset()
+	director.reset()
+	quartiere.reset()
+	hud.hide_game_over()
+	Game.current_lot = i
+	Game.current_surname = str(rec.surname)
+	var kind := str(l.kind)
+	var d := Vicinato.read_lot(i) if kind == "casa" else {}
+	if not d.is_empty():
+		lot.deserialize(d.get("lot", {}))
+		piani.deserialize(d.get("piani", {}))
+	elif kind == "iniziale":
+		lot.build_starter_house()
+		Cucina.add("spesa", Cucina.START_UNITS)
+	else:
+		lot.clear_all()
+		lot.ensure_mailbox()
+		lot.ensure_dumpster()
+	Game.start_kind = "vuoto" if kind == "vuoto" else "casa"
+	Game.money = int(rec.money) - int(l.price)
+	Game.money_changed.emit(Game.money)
+	meteo.reset()
+	Game.init_neighbors()
+	_add_island_neighbors([])
+	var sims: Array = rec.get("sims", [])
+	if not sims.is_empty():
+		for sd in sims:
+			var s := _spawn_sim(str(sd.name), Sim.decode_look(sd.get("look", {})), Lot.STOP_CELL)
+			s.apply_saved(sd)
+			s.at_work = false
+			s.visible = true
+			s.teleport(Lot.STOP_CELL + Vector2i(Game.sims.size() - 1, -1))
+			SimLife.remember(s, "Ha traslocato in una nuova casa.", true)
+	else:
+		var fam: Array = rec.get("family", [])
+		for k in mini(fam.size(), STARTS.size()):
+			var c: Vector2i = STARTS[k] if lot.is_walkable(STARTS[k]) else Lot.STOP_CELL + Vector2i(k, -1)
+			var s := _spawn_sim(str(fam[k].name), Sim.decode_look(fam[k].look), c)
+			SimLife.remember(s, "Si è trasferito nella nuova casa." if kind != "vuoto" else "Ha comprato un terreno vuoto: tutto da costruire.", true)
+			s.call_deferred("_life", 30.0)
+	Game.family = Game.sims.map(func(x): return {"name": x.sim_name, "look": SimLook.to_save(x.look)})
+	Game.family_changed.emit()
+	bin.remove_at(b)
+	Vicinato.save_index()
+	inquietudini.refresh_street()
+	Game.select_sim(Game.sims[0])
+	_force_mode("live")
+	save_game(i, true)
+	Game.set_speed(1)
+	Game.notify("La famiglia %s si trasferisce sull'isola: benvenuti! (%s spesi per la casa)" % [Game.current_surname, Game.format_money(int(l.price))])
+	if kind == "vuoto":
+		Game.notify("Lotto vuoto: costruisci la casa in modalità Costruisci e arredala in Compra (il tempo è fermo mentre costruisci).")
+	get_tree().create_timer(1.5).timeout.connect(func(): Consigli.show("inizio"))
 
 
 func _close_title() -> void:
@@ -245,17 +315,11 @@ func pick_slot(mode: String, cb: Callable) -> void:
 		_picker = null)
 
 
-## Esce dalla partita (verso il menù o chiudendo il gioco), salvando se richiesto.
+## Esce dalla partita (verso il quartiere o chiudendo il gioco), salvando se richiesto.
 func _leave_game(save_first: bool, then: Callable) -> void:
-	if not save_first or Game.sims.is_empty():
-		then.call()
-	elif Game.current_slot > 0:
-		save_game(Game.current_slot)
-		then.call()
-	else:
-		pick_slot("save", func(slot):
-			save_game(slot)
-			then.call())
+	if save_first and not Game.sims.is_empty():
+		save_game(-1, true)
+	then.call()
 
 
 func _close_create_family() -> void:
@@ -277,6 +341,8 @@ func new_game(family: Array = []) -> void:
 	if family.is_empty():
 		family = default_family()
 	Game.current_slot = 0
+	Game.current_lot = -1
+	Game.current_surname = ""
 	_clear_sims()
 	Game.reset()
 	car.reset()
@@ -313,22 +379,42 @@ func new_game(family: Array = []) -> void:
 	get_tree().create_timer(1.5).timeout.connect(func(): Consigli.show("inizio"))
 
 
-func save_game(slot: int = -1) -> void:
+func save_game(lot_i: int = -1, quiet: bool = false) -> void:
+	var jobs := {}
+	for s in Game.sims:
+		if not s.npc and not s.is_fake and not s.job.is_empty():
+			jobs[s.sim_name] = s.job_title()
 	var data := {
 		"money": Game.money, "minutes": Game.minutes, "free_will": Game.free_will,
 		"lot": lot.serialize(), "piani": piani.serialize(), "sims": Game.sims.map(func(s): return s.serialize()),
-		"selected": Game.sims.find(Game.selected_sim),
+		"selected": maxi(0, Game.sims.find(Game.selected_sim)),
 		"horror": director.serialize(),
-		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true), "neighbors": Game.neighbors.duplicate(true),
+		"mail": Game.mail_waiting, "bills": Game.bills.duplicate(true), "neighbors": Game.neighbors.filter(func(e): return not e.has("lot")).duplicate(true),
 		"pantry": Game.pantry.duplicate(true), "deliveries": Game.deliveries.duplicate(),
 		"family": Game.family.duplicate(true), "departed": Game.departed.duplicate(), "departed_day": Game.departed_day.duplicate(), "emergency": Game.emergency_done, "deep_thefts": Game.deep_thefts, "services": Game.services.duplicate(true), "meteo": meteo.serialize(),
+		"friends_q": Game.neighbors.filter(func(e): return e.has("lot")).map(func(e): return {"name": e.name, "lot": e.lot, "friend": e.friend, "met": e.get("met", false), "phone": e.get("phone", false)}),
+		"riepilogo": {"valore_mobili": lot.furniture_value(), "valore_casa": house_value(), "evento": director.active != null, "dread": director.dread, "lavori": jobs},
 	}
-	if Game.write_save(data, slot):
-		Game.notify("Partita salvata nello slot %d." % Game.current_slot)
+	if Game.write_save(data, lot_i) and not quiet:
+		Game.notify("Partita salvata.")
 
 
-func load_game(slot: int = -1) -> void:
-	var d := Game.read_save(slot)
+## Quanto vale la casa: mobili, muri, porte, finestre, pavimenti e il terreno.
+func house_value() -> int:
+	var v := Vicinato.EMPTY_PRICE + lot.furniture_value() + lot.floors.size() * 10
+	for k in lot.walls:
+		match str(lot.walls[k].get("type", "wall")):
+			"door":
+				v += Catalog.DOOR_PRICE
+			"window":
+				v += Catalog.WINDOW_PRICE
+			_:
+				v += Catalog.WALL_PRICE
+	return v
+
+
+func load_game(lot_i: int = -1) -> void:
+	var d := Game.read_save(lot_i)
 	if d.is_empty():
 		Game.notify("Nessun salvataggio trovato.")
 		return
@@ -359,6 +445,7 @@ func load_game(slot: int = -1) -> void:
 	meteo.deserialize(d.get("meteo", {}))
 	if Game.neighbors.is_empty():
 		Game.init_neighbors()
+	_add_island_neighbors(d.get("friends_q", []))
 	Game.money_changed.emit(Game.money)
 	lot.deserialize(d.get("lot", {}))
 	piani.deserialize(d.get("piani", {}))
@@ -369,6 +456,9 @@ func load_game(slot: int = -1) -> void:
 		new_game()
 		return
 	director.deserialize(d.get("horror", {}))
+	if Game.current_lot >= 0 and bool(Vicinato.lot(Game.current_lot).get("dead", false)):
+		Vicinato.lot(Game.current_lot).dead = false     # ricaricata prima della fine
+		Vicinato.save_index()
 	var sel := int(d.get("selected", 0))
 	Game.select_sim(Game.sims[clampi(sel, 0, Game.sims.size() - 1)])
 	if Game.family.is_empty():
@@ -382,7 +472,22 @@ func load_game(slot: int = -1) -> void:
 			car.evening()
 	_force_mode("live")
 	Game.set_speed(1)
-	Game.notify("Partita caricata dallo slot %d." % Game.current_slot)
+	Game.notify("Bentornati a casa %s." % Game.current_surname if Game.current_surname != "" else "Partita caricata.")
+
+
+## Le altre famiglie dell'isola diventano vicini, con l'amicizia che si era fatta.
+func _add_island_neighbors(saved: Array) -> void:
+	Game.neighbors = Game.neighbors.filter(func(e): return not e.has("lot"))
+	for q in Vicinato.neighbor_entries(Game.current_lot):
+		if Game.neighbors.any(func(e): return e.name == q.name):
+			continue
+		var e := {"name": q.name, "seed": hash(q.name), "friend": 0.0, "works": randf() < 0.5, "met": false, "look": q.look, "lot": q.lot, "surname": q.surname}
+		for sv in saved:
+			if str(sv.get("name", "")) == q.name and int(sv.get("lot", -1)) == int(q.lot):
+				e.friend = float(sv.get("friend", 0.0))
+				e.met = bool(sv.get("met", false))
+				e.phone = bool(sv.get("phone", false))
+		Game.neighbors.append(e)
 
 
 func _spawn_sim(n: String, look: Dictionary, c: Vector2i) -> Sim:
@@ -418,6 +523,12 @@ func _on_sim_removed(s) -> void:
 	var real := Game.sims.filter(func(x): return not x.is_fake)
 	if real.is_empty():
 		Game.set_speed(0)
+		# sul quartiere la casa diventa "disabitata" (il salvataggio resta: si può ricaricare)
+		if Game.current_lot >= 0:
+			var l := Vicinato.lot(Game.current_lot)
+			l.dead = true
+			l.event = false
+			Vicinato.save_index()
 		Game.game_over = true
 		_silence_world()
 		if Game.sims.is_empty():
@@ -587,12 +698,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
 		piani.step_view(1 if event.keycode == KEY_PAGEUP else -1)
 	elif event.is_action_pressed("quick_save"):
-		if Game.current_slot > 0:
-			save_game(Game.current_slot)
-		else:
-			pick_slot("save", func(slot): save_game(slot))
+		save_game()
 	elif event.is_action_pressed("quick_load"):
-		pick_slot("load", func(slot): load_game(slot))
+		load_game(Game.current_lot)
 	elif modes.has(Game.mode) and modes[Game.mode].handle_input(event):
 		pass
 	elif event.is_action_pressed("menu"):

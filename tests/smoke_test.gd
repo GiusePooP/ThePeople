@@ -13,6 +13,7 @@ func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	main.dismiss_menus()
+	Game.delete_all_saves()
 	await get_tree().process_frame
 	main.new_game()
 	await get_tree().process_frame
@@ -171,9 +172,18 @@ func _run() -> void:
 	cas._apply("hair_style", "ricci")
 	cas._apply("trait", "fifone")
 	cas.members[cas.current].name = "Ottavina"
+	cas.surname = "Prova3"
 	cas._finish()
 	await get_tree().process_frame
-	check(main._cas == null and Game.sims.size() == 3, "famiglia di 3 creata (%d)" % Game.sims.size())
+	check(main._cas == null and main.title != null and Vicinato.index().bin.back().surname == "Prova3", "la famiglia creata va tra quelle senza casa, sul quartiere")
+	var free_l := -1
+	for l in Vicinato.index().lots:
+		if str(l.family) == "" and str(l.kind) == "iniziale" and Vicinato.can_afford(Vicinato.index().bin.back(), int(l.id)):
+			free_l = int(l.id)
+			break
+	main.move_in(Vicinato.index().bin.size() - 1, free_l)
+	await get_tree().process_frame
+	check(main.title == null and Game.sims.size() == 3, "famiglia di 3 traslocata (%d)" % Game.sims.size())
 	var w: Sim = Game.sims.filter(func(s): return s.sim_name == "Ottavina")[0]
 	check(w.look.hair_style == "ricci" and w.look.trait == "fifone", "aspetto e carattere applicati")
 	main.save_game()
@@ -291,14 +301,50 @@ func _run() -> void:
 	sim_minutes(40.0)
 	check(Game.bills.is_empty() and Game.money == mm0 - 120, "le bollette si pagano alla cassetta")
 
-	print("== Slot di salvataggio")
-	main.save_game(3)
-	var info := Game.slot_info(3)
-	check(Game.current_slot == 3 and info.get("famiglia", []).size() == Game.sims.size(), "salvataggio nello slot 3 con riepilogo")
-	check(Game.slot_info(4).is_empty(), "lo slot 4 è vuoto")
-	main.load_game(3)
+	print("== Quartiere: salvataggi per lotto, sfratto, trasloco, vicini")
+	main.save_game()
+	var li := Game.current_lot
+	check(li >= 0 and Vicinato.occupied(li) and Vicinato.has_lot_save(li), "la partita si salva su un lotto del quartiere")
+	var fam_name := Game.current_surname
+	check(Vicinato.lot(li).summary.members.size() == Game.sims.filter(func(x): return not x.npc and not x.is_fake).size(), "la scheda del lotto ha la famiglia")
+	main.save_game()
+	check(FileAccess.file_exists(Vicinato.lot_path(li) + ".bak"), "il salvataggio precedente resta come copia di riserva")
+	main.load_game(li)
 	await get_tree().process_frame
-	check(Game.current_slot == 3 and Game.sims.size() > 0, "caricamento dallo slot 3")
+	check(Game.current_lot == li and Game.sims.size() > 0 and Game.current_surname == fam_name, "si ricarica l'ultimo salvataggio del lotto")
+	# una seconda famiglia nuova, su un altro lotto
+	Vicinato.add_new_family("Prova", [{"name": "Ada", "look": SimLook.random("donna")}, {"name": "Ugo", "look": SimLook.random("uomo")}])
+	var bi: int = Vicinato.index().bin.size() - 1
+	var lot_t := -1
+	for l in Vicinato.index().lots:
+		if str(l.family) == "" and str(l.kind) == "iniziale":
+			lot_t = int(l.id)
+			break
+	check(lot_t >= 0 and Vicinato.can_afford(Vicinato.index().bin[bi], lot_t), "una famiglia nuova può permettersi una casetta in vendita")
+	main.move_in(bi, lot_t)
+	await get_tree().process_frame
+	check(Game.current_lot == lot_t and Game.sims.size() == 2 and Game.money == Vicinato.FAMILY_FUNDS - Vicinato.STARTER_PRICE, "trasloco: la famiglia Prova vive nella casetta e ha pagato")
+	check(Vicinato.index().bin.filter(func(b): return b.surname == "Prova").is_empty(), "e non è più tra le famiglie senza casa")
+	check(Game.neighbors.any(func(e): return e.get("lot", -1) == li), "i Sim dell'altra famiglia sono tra i vicini")
+	# sfratto senza demolire: la casa resta in vendita, la famiglia finisce tra quelle senza casa
+	main.save_game()
+	Vicinato.evict(lot_t, false)
+	check(not Vicinato.occupied(lot_t) and str(Vicinato.lot(lot_t).kind) == "casa" and int(Vicinato.lot(lot_t).price) >= Vicinato.MIN_HOUSE_PRICE, "sfratto: la casa resta in vendita")
+	var back: Array = Vicinato.index().bin.filter(func(b): return b.surname == "Prova")
+	check(back.size() == 1 and back[0].sims.size() == 2, "e la famiglia sfrattata è tra quelle senza casa, coi suoi Sim")
+	# ritorno: si ricompra la stessa casa (coi mobili)
+	var bi2: int = Vicinato.index().bin.find(back[0])
+	if Vicinato.can_afford(back[0], lot_t):
+		main.move_in(bi2, lot_t)
+		await get_tree().process_frame
+		check(Game.current_lot == lot_t and Game.sims.size() == 2 and main.lot.furniture.size() > 3, "si può ricomprare la casa con i suoi mobili")
+	# demolizione
+	main.save_game()
+	Vicinato.evict(lot_t, true)
+	check(str(Vicinato.lot(lot_t).kind) == "vuoto" and not Vicinato.has_lot_save(lot_t), "sfratto con demolizione: il lotto torna vuoto")
+	main.load_game(li)
+	await get_tree().process_frame
+	check(Game.current_lot == li, "si torna alla prima famiglia")
 
 	print("== Compra: ruota, sposta, annulla")
 	Game.set_mode("buy")

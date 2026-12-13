@@ -232,6 +232,8 @@ func neighbor(n: String) -> Dictionary:
 
 ## Aspetto del vicino, sempre lo stesso (generato dal suo seme).
 func neighbor_look(e: Dictionary) -> Dictionary:
+	if e.get("look", null) is Dictionary and not e.look.is_empty():
+		return SimLook.from_save(e.look)      # un Sim di un'altra famiglia del quartiere
 	seed(int(e.seed))
 	var look := SimLook.random()
 	randomize()
@@ -317,37 +319,51 @@ static func slot_path(slot: int) -> String:
 	return "%s/slot_%d.json" % [SAVE_DIR, slot]
 
 
-func write_save(data: Dictionary, slot: int = -1) -> bool:
-	if slot < 1:
-		slot = current_slot if current_slot > 0 else 1
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+## Il lotto del quartiere in gioco (-1: nessuno) e il cognome della famiglia.
+var current_lot: int = -1
+var current_surname: String = ""
+
+
+## Salva sul lotto (di solito quello in gioco). Senza lotto (partite di prova)
+## prende il primo libero, con un cognome a caso.
+func write_save(data: Dictionary, lot_i: int = -1) -> bool:
+	if lot_i < 0:
+		lot_i = current_lot
+	if lot_i < 0:
+		var free := Vicinato.free_lots()
+		if free.is_empty():
+			notify("Nel quartiere non ci sono lotti liberi: impossibile salvare.")
+			return false
+		lot_i = int(free[0].id)
+	if current_surname == "":
+		current_surname = Vicinato.random_surname()
 	data["version"] = SAVE_VERSION
-	data["riepilogo"] = {
+	data["surname"] = current_surname
+	var r: Dictionary = data.get("riepilogo", {})
+	r.merge({
 		"famiglia": sims.map(func(s): return s.sim_name),
 		"giorno": day() + 1,
 		"soldi": money,
 		"data": Time.get_datetime_string_from_system(false, true),
-	}
-	var f := FileAccess.open(slot_path(slot), FileAccess.WRITE)
-	if f == null:
+	}, true)
+	data["riepilogo"] = r
+	if not Vicinato.write_lot(lot_i, data, current_surname):
 		notify("Impossibile salvare la partita.")
 		return false
-	f.store_string(JSON.stringify(data, "\t"))
-	current_slot = slot
+	current_lot = lot_i
 	return true
 
 
-func read_save(slot: int = -1) -> Dictionary:
-	_migrate_old_save()
-	if slot < 1:
-		slot = current_slot if current_slot > 0 else latest_slot()
-	if slot < 1 or not FileAccess.file_exists(slot_path(slot)):
+func read_save(lot_i: int = -1) -> Dictionary:
+	if lot_i < 0:
+		lot_i = current_lot if current_lot >= 0 else Vicinato.last_playable()
+	if lot_i < 0:
 		return {}
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(slot_path(slot)))
-	if parsed is Dictionary:
-		current_slot = slot
-		return parsed
-	return {}
+	var d := Vicinato.read_lot(lot_i)
+	if not d.is_empty():
+		current_lot = lot_i
+		current_surname = str(Vicinato.lot(lot_i).get("family", d.get("surname", "")))
+	return d
 
 
 ## Riepilogo di uno slot per i menù ({} se vuoto).
@@ -378,8 +394,7 @@ func latest_slot() -> int:
 
 
 func has_save() -> bool:
-	_migrate_old_save()
-	return latest_slot() > 0
+	return Vicinato.last_playable() >= 0
 
 
 ## I salvataggi della versione 0.6 (un solo file) diventano lo slot 1.
@@ -400,7 +415,10 @@ func delete_all_saves() -> void:
 	for i in range(1, SLOTS + 1):
 		if FileAccess.file_exists(slot_path(i)):
 			DirAccess.remove_absolute(slot_path(i))
+	Vicinato.reset_all()
 	current_slot = 0
+	current_lot = -1
+	current_surname = ""
 
 
 # --- comandi -----------------------------------------------------------------
