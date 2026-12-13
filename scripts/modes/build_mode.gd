@@ -51,6 +51,8 @@ func enter() -> void:
 
 
 func exit() -> void:
+	if _wall_cursor and is_instance_valid(_wall_cursor):
+		_wall_cursor.visible = false
 	if buy and buy.holding_id != "":
 		buy.cancel()
 	_dragging = false
@@ -69,6 +71,8 @@ func set_lot(l: Lot) -> void:
 	lot = l
 	if _preview and is_instance_valid(_preview):
 		_preview.reparent(lot, false)
+	if _wall_cursor and is_instance_valid(_wall_cursor):
+		_wall_cursor.reparent(lot, false)
 	if Game.mode == "build":
 		lot.set_grid(true)
 		if tool == "stairs" and buy:
@@ -114,7 +118,58 @@ func set_tool(t: String, p: int = 0) -> void:
 	hud.set_hint(hints.get(t, ""))
 
 
+## Il puntatore dei muri, come nel primo The Sims: un paletto alto quanto un muro
+## sull'incrocio della griglia sotto il mouse (verde: costruisci; rosso con Ctrl:
+## demolisci), così si vede sempre da dove parte e dove arriva il muro.
+var _wall_cursor: Node3D
+var _cursor_mat: StandardMaterial3D
+
+func _update_wall_cursor(screen: Vector2, ctrl: bool) -> void:
+	if tool != "wall":
+		if _wall_cursor:
+			_wall_cursor.visible = false
+		return
+	var gp = camera.ground_point(screen)
+	if gp == null:
+		if _wall_cursor:
+			_wall_cursor.visible = false
+		return
+	if _wall_cursor == null or not is_instance_valid(_wall_cursor):
+		_wall_cursor = Node3D.new()
+		_cursor_mat = StandardMaterial3D.new()
+		_cursor_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_cursor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_cursor_mat.no_depth_test = true
+		_cursor_mat.render_priority = 3
+		var post := MeshInstance3D.new()
+		post.mesh = MeshUtil.box(Vector3(0.08, Lot.WALL_H, 0.08))
+		post.position.y = Lot.WALL_H * 0.5
+		post.material_override = _cursor_mat
+		_wall_cursor.add_child(post)
+		var tip := MeshInstance3D.new()
+		tip.mesh = HorrorEntity.cyl(0.0, 0.16, 0.3, 4)
+		tip.rotation.x = PI
+		tip.position.y = Lot.WALL_H + 0.2
+		tip.material_override = _cursor_mat
+		_wall_cursor.add_child(tip)
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.18
+		tm.outer_radius = 0.26
+		ring.mesh = tm
+		ring.position.y = 0.04
+		ring.material_override = _cursor_mat
+		_wall_cursor.add_child(ring)
+		lot.add_child(_wall_cursor)
+	var v: Vector2i = Lot.vertex_at(gp)
+	_wall_cursor.position = Vector3(v.x, 0.0, v.y)
+	_wall_cursor.visible = true
+	_cursor_mat.albedo_color = Color(1.0, 0.3, 0.25, 0.75) if ctrl or _del and _dragging else Color(0.35, 1.0, 0.45, 0.7)
+
+
 func handle_input(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion or event is InputEventKey:
+		_update_wall_cursor(get_viewport().get_mouse_position(), Input.is_key_pressed(KEY_CTRL))
 	if tool in ["plant", "stairs"] and buy:
 		return buy.handle_input(event)
 	if tool == "roof":

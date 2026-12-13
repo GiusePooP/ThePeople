@@ -96,7 +96,7 @@ func _build_ui() -> void:
 	row.add_child(title)
 	row.add_child(_round("des_amico", "Nuova famiglia", func(): new_family_requested.emit()))
 	row.add_child(_round("scheda_relazioni", "Famiglie", func(): _show_bin(not _bin_panel.visible)))
-	_cont = _round("modo_vivi", "Continua", func():
+	_cont = _round("casa", "Continua", func():
 		var i := Vicinato.last_playable()
 		if i >= 0:
 			play_requested.emit(i))

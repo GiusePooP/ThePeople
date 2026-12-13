@@ -83,6 +83,8 @@ func _init() -> void:
 	# i mobili su cui si appoggiano lampade e computer ("table": ci si siede davanti)
 	for id in HOSTS:
 		DEFS[id]["host"] = HOSTS[id]
+	CatalogoExtra.build(self)
+	_clear_walls()
 
 
 func defs_in_category(cat: String) -> Array:
@@ -113,6 +115,31 @@ static func _p(shape: String, size: Vector3, pos: Vector3, color: String, extra:
 	var d := {"shape": shape, "size": size, "pos": pos, "color": Color(color)}
 	d.merge(extra, true)
 	return d
+
+
+## I mobili appoggiati al muro non devono entrarci: il muro sporge di mezzo spessore
+## nella cella, quindi se il retro di un oggetto arriva fin lì lo si sposta un poco
+## in avanti (con cerniere e perni).
+func _clear_walls() -> void:
+	var limit := 0.07 + 0.006
+	for id in DEFS:
+		var d: Dictionary = DEFS[id]
+		if d.get("wall", false) or d.get("top", false) or d.cat in ["Giardino", "Speciale"]:
+			continue
+		var back := INF
+		for p in d.parts:
+			var sz: Vector3 = p.size
+			var half := sz.z * 0.5
+			if p.has("rot") and (absf(p.rot.x) > 0.2 or absf(p.rot.y) > 0.2):
+				half = maxf(maxf(sz.x, sz.y), sz.z) * 0.5
+			back = minf(back, float(p.pos.z) - half)
+		var edge := -float(d.size.y) * 0.5
+		var shift := (edge + limit) - back
+		if shift > 0.0 and shift < 0.15:
+			for p in d.parts:
+				p.pos = p.pos + Vector3(0, 0, shift)
+				if p.has("pivot"):
+					p.pivot = p.pivot + Vector3(0, 0, shift)
 
 
 ## Parti che scorrono insieme (la sedia che si scosta dal tavolo).
@@ -175,13 +202,13 @@ func _build_defs() -> void:
 
 	_def("frigorifero", "Frigorifero", 600, "Cucina", Vector2i(1, 1), [
 		# corpo, freezer sopra e frigo sotto con fessura, maniglie, piedini, calamite
-		_p("box", Vector3(0.8, 1.9, 0.66), Vector3(0, 0.97, -0.12), "#eef3f6"),
+		_p("box", Vector3(0.8, 1.86, 0.66), Vector3(0, 0.99, -0.12), "#eef3f6"),
 		_p("box", Vector3(0.78, 0.52, 0.05), Vector3(0, 1.64, 0.22), "#f6f9fb"),
 		_p("box", Vector3(0.78, 1.22, 0.05), Vector3(0, 0.72, 0.22), "#f6f9fb", {"hinge": "sportello", "pivot": Vector3(-0.39, 0.72, 0.22), "angle": -1.95}),
 		_p("box", Vector3(0.8, 0.02, 0.06), Vector3(0, 1.36, 0.22), "#9aa5b1"),
 		_p("box", Vector3(0.04, 0.3, 0.05), Vector3(0.32, 1.6, 0.27), "#8d98a3"),
 		_p("box", Vector3(0.04, 0.5, 0.05), Vector3(0.32, 1.0, 0.27), "#8d98a3", {"hinge": "sportello", "pivot": Vector3(-0.39, 0.72, 0.22), "angle": -1.95}),
-		_p("box", Vector3(0.8, 0.06, 0.66), Vector3(0, 0.03, -0.12), "#4a4f55"),
+		_p("box", Vector3(0.74, 0.06, 0.6), Vector3(0, 0.03, -0.12), "#4a4f55"),
 		_p("box", Vector3(0.6, 0.06, 0.02), Vector3(0, 0.12, 0.25), "#3a3f44"),
 		_p("box", Vector3(0.12, 0.16, 0.012), Vector3(-0.15, 1.05, 0.25), "#f2e08a"),
 		_p("box", Vector3(0.1, 0.12, 0.012), Vector3(0.05, 0.85, 0.25), "#e8a0a0"),
@@ -219,9 +246,35 @@ func _build_defs() -> void:
 	], front)
 
 	_def("piano_cucina", "Piano di lavoro", 150, "Superfici", Vector2i(1, 1), [
-		_p("box", Vector3(0.95, 0.86, 0.9), Vector3(0, 0.43, -0.05), "#d9c4a3"),
-		_p("box", Vector3(0.98, 0.05, 0.95), Vector3(0, 0.885, -0.03), "#e8e6e1"),
-		_p("box", Vector3(0.4, 0.03, 0.02), Vector3(0, 0.7, 0.41), "#888888"),
+		# mobile base con zoccolo, due ante e cassetto con maniglie, piano in granito col bordo,
+		# alzatina piastrellata, barattoli e portamestoli
+		_p("box", Vector3(0.9, 0.08, 0.76), Vector3(0, 0.04, -0.1), "#3a3028"),
+		_p("box", Vector3(0.94, 0.78, 0.82), Vector3(0, 0.47, -0.07), "#d9c4a3"),
+		_p("box", Vector3(0.45, 0.6, 0.02), Vector3(-0.235, 0.41, 0.345), "#e2cfae"),
+		_p("box", Vector3(0.45, 0.6, 0.02), Vector3(0.235, 0.41, 0.345), "#e2cfae"),
+		_p("box", Vector3(0.39, 0.54, 0.01), Vector3(-0.235, 0.41, 0.358), "#d4be9b"),
+		_p("box", Vector3(0.39, 0.54, 0.01), Vector3(0.235, 0.41, 0.358), "#d4be9b"),
+		_p("box", Vector3(0.92, 0.13, 0.02), Vector3(0, 0.79, 0.345), "#e2cfae"),
+		_p("box", Vector3(0.02, 0.16, 0.025), Vector3(-0.05, 0.52, 0.37), "#8a8f96"),
+		_p("box", Vector3(0.02, 0.16, 0.025), Vector3(0.05, 0.52, 0.37), "#8a8f96"),
+		_p("box", Vector3(0.24, 0.02, 0.025), Vector3(0, 0.79, 0.37), "#8a8f96"),
+		_p("box", Vector3(0.98, 0.05, 0.9), Vector3(0, 0.885, -0.04), "#5f5a56"),
+		_p("box", Vector3(0.98, 0.012, 0.9), Vector3(0, 0.912, -0.04), "#76706a"),
+		_p("box", Vector3(0.98, 0.3, 0.02), Vector3(0, 1.06, -0.415), "#f2f0ea"),
+		_p("box", Vector3(0.98, 0.006, 0.006), Vector3(0, 1.01, -0.403), "#c9c4b8"),
+		_p("box", Vector3(0.98, 0.006, 0.006), Vector3(0, 1.11, -0.403), "#c9c4b8"),
+		_p("box", Vector3(0.006, 0.3, 0.006), Vector3(-0.16, 1.06, -0.403), "#c9c4b8"),
+		_p("box", Vector3(0.006, 0.3, 0.006), Vector3(0.16, 1.06, -0.403), "#c9c4b8"),
+		_p("cyl", Vector3(0.1, 0.14, 0.1), Vector3(-0.34, 0.98, -0.3), "#c8ccd4"),
+		_p("cyl", Vector3(0.012, 0.22, 0.012), Vector3(-0.36, 1.08, -0.3), "#8a5a32", {"rot": Vector3(0, 0, 0.15)}),
+		_p("cyl", Vector3(0.012, 0.22, 0.012), Vector3(-0.32, 1.08, -0.31), "#2b2b30", {"rot": Vector3(0.1, 0, -0.12)}),
+		_p("box", Vector3(0.05, 0.07, 0.01), Vector3(-0.38, 1.19, -0.3), "#8a5a32", {"rot": Vector3(0, 0, 0.15)}),
+		_p("cyl", Vector3(0.09, 0.14, 0.09), Vector3(0.16, 0.98, -0.32), "#f0e6d0"),
+		_p("cyl", Vector3(0.095, 0.03, 0.095), Vector3(0.16, 1.065, -0.32), "#b8322e"),
+		_p("cyl", Vector3(0.08, 0.11, 0.08), Vector3(0.28, 0.965, -0.32), "#f0e6d0"),
+		_p("cyl", Vector3(0.085, 0.03, 0.085), Vector3(0.28, 1.035, -0.32), "#3a6fc8"),
+		_p("cyl", Vector3(0.07, 0.09, 0.07), Vector3(0.38, 0.955, -0.32), "#f0e6d0"),
+		_p("cyl", Vector3(0.075, 0.03, 0.075), Vector3(0.38, 1.015, -0.32), "#4caf6a"),
 		_p("box", Vector3(0.42, 0.03, 0.3), Vector3(0, 0.925, 0.1), "#b98b55", {"when_meta": "tagliere"}),
 		_p("box", Vector3(0.08, 0.04, 0.05), Vector3(-0.08, 0.955, 0.12), "#d64a3a", {"when_meta": "tagliere"}),
 		_p("box", Vector3(0.06, 0.04, 0.06), Vector3(0.06, 0.955, 0.06), "#e8c84a", {"when_meta": "tagliere"}),
@@ -258,15 +311,32 @@ func _build_defs() -> void:
 	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
 
 	_def("sedia_ufficio", "Sedia da ufficio", 140, "Sedute", Vector2i(1, 1), _slide([
-		_p("cyl", Vector3(0.46, 0.07, 0.46), Vector3(0, 0.46, 0.02), "#2b2b30"),
-		_p("box", Vector3(0.44, 0.46, 0.06), Vector3(0, 0.76, -0.21), "#2b2b30"),
-		_p("box", Vector3(0.05, 0.3, 0.04), Vector3(0, 0.55, -0.2), "#7a7a80"),
-		_p("cyl", Vector3(0.05, 0.38, 0.05), Vector3(0, 0.23, 0.02), "#7a7a80"),
-		_p("cyl", Vector3(0.52, 0.03, 0.52), Vector3(0, 0.05, 0.02), "#55555c", {"top": 0.3}),
-		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(0.22, 0.03, 0.02), "#1a1a1e"),
-		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(-0.22, 0.03, 0.02), "#1a1a1e"),
-		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(0, 0.03, 0.24), "#1a1a1e"),
-		_p("sph", Vector3(0.06, 0.06, 0.06), Vector3(0, 0.03, -0.2), "#1a1a1e"),
+		# base a cinque razze con le rotelle SOTTO, pistone col soffietto, seduta imbottita,
+		# schienale sagomato con il supporto lombare e i braccioli
+		_p("cyl", Vector3(0.12, 0.04, 0.12), Vector3(0, 0.1, 0.02), "#2b2b30"),
+		_p("box", Vector3(0.3, 0.035, 0.05), Vector3(0.15, 0.1, 0.02), "#2b2b30", {"rot": Vector3(0, 0.0, 0)}),
+		_p("box", Vector3(0.3, 0.035, 0.05), Vector3(0.046, 0.1, 0.163), "#2b2b30", {"rot": Vector3(0, -1.2566, 0)}),
+		_p("box", Vector3(0.3, 0.035, 0.05), Vector3(-0.121, 0.1, 0.108), "#2b2b30", {"rot": Vector3(0, -2.5133, 0)}),
+		_p("box", Vector3(0.3, 0.035, 0.05), Vector3(-0.121, 0.1, -0.068), "#2b2b30", {"rot": Vector3(0, 2.5133, 0)}),
+		_p("box", Vector3(0.3, 0.035, 0.05), Vector3(0.046, 0.1, -0.123), "#2b2b30", {"rot": Vector3(0, 1.2566, 0)}),
+		_p("cyl", Vector3(0.06, 0.04, 0.06), Vector3(0.28, 0.03, 0.02), "#1a1a1e", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.06, 0.04, 0.06), Vector3(0.087, 0.03, 0.286), "#1a1a1e", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.06, 0.04, 0.06), Vector3(-0.227, 0.03, 0.185), "#1a1a1e", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.06, 0.04, 0.06), Vector3(-0.227, 0.03, -0.145), "#1a1a1e", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.06, 0.04, 0.06), Vector3(0.087, 0.03, -0.246), "#1a1a1e", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.05, 0.3, 0.05), Vector3(0, 0.27, 0.02), "#9a9aa2"),
+		_p("cyl", Vector3(0.07, 0.1, 0.07), Vector3(0, 0.16, 0.02), "#2b2b30"),
+		_p("box", Vector3(0.3, 0.04, 0.3), Vector3(0, 0.41, 0.02), "#3a3a40"),
+		_p("box", Vector3(0.48, 0.08, 0.46), Vector3(0, 0.46, 0.03), "#24262c"),
+		_p("box", Vector3(0.44, 0.03, 0.42), Vector3(0, 0.505, 0.03), "#2e3038"),
+		_p("box", Vector3(0.06, 0.3, 0.04), Vector3(0, 0.58, -0.22), "#3a3a40", {"rot": Vector3(-0.1, 0, 0)}),
+		_p("box", Vector3(0.44, 0.52, 0.07), Vector3(0, 0.95, -0.27), "#24262c", {"rot": Vector3(-0.12, 0, 0)}),
+		_p("box", Vector3(0.38, 0.14, 0.04), Vector3(0, 0.78, -0.22), "#2e3038", {"rot": Vector3(-0.12, 0, 0)}),
+		_p("box", Vector3(0.4, 0.08, 0.07), Vector3(0, 1.22, -0.3), "#2e3038", {"rot": Vector3(-0.12, 0, 0)}),
+		_p("box", Vector3(0.03, 0.2, 0.03), Vector3(-0.23, 0.6, -0.04), "#3a3a40"),
+		_p("box", Vector3(0.03, 0.2, 0.03), Vector3(0.23, 0.6, -0.04), "#3a3a40"),
+		_p("box", Vector3(0.06, 0.03, 0.26), Vector3(-0.23, 0.71, 0.0), "#24262c"),
+		_p("box", Vector3(0.06, 0.03, 0.26), Vector3(0.23, 0.71, 0.0), "#24262c"),
 	], "sedia", Vector3(0, 0, -0.3)), [
 		_a("siedi", "Siediti", 45, {"comfort": 1.3}, {"use": "on", "pose": "sit", "seat": 0.48, "use_pos": Vector3(0, 0, 0.05)}),
 	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
@@ -300,7 +370,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(1.0, 0.35, 2.0), Vector3(0, 0.17, 0), "#8a5a3a"),
 		_p("box", Vector3(0.92, 0.18, 1.88), Vector3(0, 0.44, 0.03), "#f4f1ea"),
 		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0, 0.58, -0.74), "#ffffff"),
-		_p("box", Vector3(0.96, 0.08, 1.48), Vector3(0, 0.56, 0.22), "#3d6fd6", {"blanket": true}),
+		_p("box", Vector3(0.96, 0.08, 1.52), Vector3(0, 0.575, 0.235), "#3d6fd6", {"blanket": true}),
 	], [
 		_a("dormi", "Dormi", 600, {"energia": 0.263, "comfort": 0.1}, {"use": "on", "pose": "lie", "undress": "pigiama", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.53, "stop_when": "energia", "continuous": true}),
 		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
@@ -312,7 +382,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(1.9, 0.2, 1.88), Vector3(0, 0.45, 0.03), "#f4f1ea"),
 		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(-0.45, 0.6, -0.74), "#ffffff"),
 		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0.45, 0.6, -0.74), "#ffffff"),
-		_p("box", Vector3(1.96, 0.08, 1.48), Vector3(0, 0.58, 0.22), "#7a3fa0", {"blanket": true}),
+		_p("box", Vector3(1.96, 0.08, 1.52), Vector3(0, 0.595, 0.235), "#7a3fa0", {"blanket": true}),
 	], [
 		_a("dormi", "Dormi", 600, {"energia": 0.293, "comfort": 0.15}, {"use": "on", "pose": "lie", "undress": "pigiama", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.56, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
 		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
@@ -324,7 +394,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(1.92, 0.24, 1.9), Vector3(0, 0.5, 0.02), "#f6f2ea"),
 		_p("box", Vector3(0.62, 0.12, 0.32), Vector3(-0.45, 0.68, -0.72), "#fffaf0"),
 		_p("box", Vector3(0.62, 0.12, 0.32), Vector3(0.45, 0.68, -0.72), "#fffaf0"),
-		_p("box", Vector3(1.98, 0.08, 1.5), Vector3(0, 0.64, 0.22), "#8a1c2a", {"blanket": true}),
+		_p("box", Vector3(1.98, 0.08, 1.52), Vector3(0, 0.665, 0.23), "#8a1c2a", {"blanket": true}),
 		_p("box", Vector3(0.08, 2.2, 0.08), Vector3(-0.96, 1.1, -0.96), "#3a1f14"),
 		_p("box", Vector3(0.08, 2.2, 0.08), Vector3(0.96, 1.1, -0.96), "#3a1f14"),
 		_p("box", Vector3(0.08, 2.2, 0.08), Vector3(-0.96, 1.1, 0.96), "#3a1f14"),
@@ -337,16 +407,47 @@ func _build_defs() -> void:
 		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
 	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)], {"decor": 3.0})
 
+	# libreria: tanti libri di altezze e spessori diversi, alcuni inclinati, qualche
+	# soprammobile (vasetto, scatola, cornice) sugli scaffali
 	var books := []
-	var bc := ["#d94f3d", "#3f7fd9", "#e8b83a", "#4caf6a"]
+	var bc := ["#d94f3d", "#3f7fd9", "#e8b83a", "#4caf6a", "#8a3a8a", "#e8e2d0", "#2b4a6b", "#a8582a", "#3a3a40"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
 	for r in 4:
-		for i in 3:
-			books.append(_p("box", Vector3(0.24, 0.3, 0.28), Vector3(-0.27 + i * 0.27, 0.32 + r * 0.45, -0.25), bc[(r + i) % 4]))
+		var y0 := 0.14 + r * 0.46
+		var x := -0.38
+		var k := 0
+		while x < 0.36:
+			var w := rng.randf_range(0.035, 0.07)
+			var h := rng.randf_range(0.24, 0.34)
+			if k == 6 and r % 2 == 0:
+				# un soprammobile al posto di qualche libro
+				if r == 0:
+					books.append(_p("cyl", Vector3(0.1, 0.16, 0.1), Vector3(x + 0.07, y0 + 0.08, -0.25), "#5aa0b8", {"top": 0.6}))
+					books.append(_p("sph", Vector3(0.08, 0.08, 0.08), Vector3(x + 0.07, y0 + 0.2, -0.25), "#e84a5f"))
+				else:
+					books.append(_p("box", Vector3(0.14, 0.18, 0.02), Vector3(x + 0.07, y0 + 0.09, -0.32), "#c9a441", {"rot": Vector3(-0.15, 0, 0)}))
+					books.append(_p("box", Vector3(0.11, 0.14, 0.01), Vector3(x + 0.07, y0 + 0.09, -0.31), "#a8c8d8", {"rot": Vector3(-0.15, 0, 0)}))
+				x += 0.16
+				k += 1
+				continue
+			var lean := 0.0
+			if k == 9 and x < 0.2:
+				lean = 0.3
+			books.append(_p("box", Vector3(w, h, rng.randf_range(0.2, 0.27)), Vector3(x + w * 0.5 + (h * 0.15 if lean > 0.0 else 0.0), y0 + h * 0.5 - (0.015 if lean > 0.0 else 0.0), -0.24), bc[rng.randi() % bc.size()], {"rot": Vector3(0, 0, -lean)}))
+			if rng.randf() < 0.5:
+				books.append(_p("box", Vector3(w + 0.002, 0.02, 0.005), Vector3(x + w * 0.5, y0 + h * 0.7, -0.105), "#e8d48a"))
+			x += w + 0.004
+			k += 1
+	for r in 5:
+		books.append(_p("box", Vector3(0.86, 0.03, 0.34), Vector3(0, 0.125 + r * 0.46, -0.24), "#8a5a32"))
 	_def("libreria", "Libreria", 300, "Hobby", Vector2i(1, 1),
-		[_p("box", Vector3(0.9, 2.0, 0.08), Vector3(0, 1.0, -0.44), "#7a4f2c"),
-		_p("box", Vector3(0.06, 2.0, 0.42), Vector3(-0.43, 1.0, -0.25), "#7a4f2c"),
-		_p("box", Vector3(0.06, 2.0, 0.42), Vector3(0.43, 1.0, -0.25), "#7a4f2c"),
-		_p("box", Vector3(0.9, 0.05, 0.42), Vector3(0, 1.98, -0.25), "#7a4f2c")] + books,
+		[_p("box", Vector3(0.9, 2.0, 0.03), Vector3(0, 1.02, -0.41), "#6a4224"),
+		_p("box", Vector3(0.05, 2.04, 0.38), Vector3(-0.45, 1.02, -0.24), "#7a4f2c"),
+		_p("box", Vector3(0.05, 2.04, 0.38), Vector3(0.45, 1.02, -0.24), "#7a4f2c"),
+		_p("box", Vector3(0.96, 0.1, 0.4), Vector3(0, 0.05, -0.23), "#5a3a22"),
+		_p("box", Vector3(1.0, 0.08, 0.44), Vector3(0, 2.07, -0.22), "#5a3a22"),
+		_p("box", Vector3(0.96, 0.03, 0.02), Vector3(0, 2.0, -0.04), "#8a5a32")] + books,
 		[_a("leggi", "Leggi un libro", 60, {"divertimento": 0.55, "comfort": 0.15}, {"continuous": true, "book": true, "prop": "libro"}),
 		_a("studia_cucina", "Studia cucina", 60, {"divertimento": 0.1}, {"skill": "cucina", "skill_rate": 0.02, "book": true, "prop": "libro"}),
 		_a("studia_meccanica", "Studia manualità", 60, {"divertimento": 0.1}, {"skill": "manualita", "skill_rate": 0.02, "book": true, "prop": "libro"}),
@@ -365,6 +466,9 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.46, 0.42, 0.18), Vector3(0, 0.66, -0.36), "#f6f6f6"),
 		_p("box", Vector3(0.48, 0.04, 0.2), Vector3(0, 0.88, -0.36), "#ffffff"),
 		_p("cyl", Vector3(0.07, 0.015, 0.07), Vector3(0, 0.905, -0.36), "#c8ccd4"),
+		# il tubo che porta l'acqua dalla cassetta alla tazza
+		_p("cyl", Vector3(0.07, 0.13, 0.07), Vector3(0, 0.45, -0.22), "#f6f6f2", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.09, 0.03, 0.09), Vector3(0, 0.45, -0.275), "#e8e8e4", {"rot": Vector3(PI * 0.5, 0, 0)}),
 		# rotolo di carta igienica
 		_p("cyl", Vector3(0.1, 0.1, 0.1), Vector3(0.36, 0.65, -0.4), "#f4f2ea", {"rot": Vector3(0, 0, PI * 0.5)}),
 		_p("box", Vector3(0.14, 0.02, 0.02), Vector3(0.36, 0.71, -0.45), "#c8ccd4"),
@@ -375,16 +479,28 @@ func _build_defs() -> void:
 	], front)
 
 	_def("lavandino", "Lavandino", 180, "Bagno", Vector2i(1, 1), [
-		# colonna, catino, rubinetto con le manopole (lo specchio ora è un oggetto a parte)
-		_p("cyl", Vector3(0.2, 0.78, 0.18), Vector3(0, 0.39, -0.18), "#ffffff"),
-		_p("box", Vector3(0.62, 0.16, 0.46), Vector3(0, 0.86, -0.12), "#ffffff"),
-		_p("box", Vector3(0.48, 0.04, 0.3), Vector3(0, 0.92, -0.08), "#d8e6ee"),
-		_p("cyl", Vector3(0.05, 0.01, 0.05), Vector3(0, 0.9, -0.06), "#7a8088"),
-		_p("cyl", Vector3(0.035, 0.16, 0.035), Vector3(0, 1.0, -0.3), "#c8ccd4"),
-		_p("box", Vector3(0.03, 0.03, 0.13), Vector3(0, 1.07, -0.24), "#c8ccd4"),
-		_p("cyl", Vector3(0.02, 0.14, 0.02), Vector3(0, 0.99, -0.18), "#bfe6ff", {"glass": true, "active_only": true}),
-		_p("cyl", Vector3(0.045, 0.04, 0.045), Vector3(-0.1, 0.98, -0.3), "#d84a3a"),
-		_p("cyl", Vector3(0.045, 0.04, 0.045), Vector3(0.1, 0.98, -0.3), "#3a7ad8"),
+		# lavabo a colonna: piede, colonna rastremata, catino ovale col bordo, alzatina,
+		# rubinetto a collo di cigno con le manopole, porta sapone
+		_p("cyl", Vector3(0.3, 0.04, 0.24), Vector3(0, 0.02, -0.22), "#f4f4f0", {"oval": true}),
+		_p("cyl", Vector3(0.2, 0.74, 0.16), Vector3(0, 0.39, -0.22), "#ffffff", {"oval": true, "top": 0.82}),
+		_p("cyl", Vector3(0.6, 0.16, 0.46), Vector3(0, 0.84, -0.15), "#ffffff", {"oval": true, "top": 1.12}),
+		_p("ring", Vector3(0.66, 0.05, 0.5), Vector3(0, 0.93, -0.15), "#fbfbf8", {"oval": true, "inner": 0.82}),
+		_p("cyl", Vector3(0.52, 0.02, 0.38), Vector3(0, 0.91, -0.14), "#dbe8f0", {"oval": true}),
+		_p("cyl", Vector3(0.05, 0.012, 0.05), Vector3(0, 0.922, -0.12), "#7a8088"),
+		_p("box", Vector3(0.05, 0.015, 0.012), Vector3(0, 0.89, 0.06), "#9aa3ad"),
+		_p("box", Vector3(0.66, 0.14, 0.04), Vector3(0, 1.0, -0.405), "#f6f6f2"),
+		_p("cyl", Vector3(0.07, 0.03, 0.07), Vector3(0, 0.955, -0.33), "#c8ccd4"),
+		_p("cyl", Vector3(0.03, 0.16, 0.03), Vector3(0, 1.04, -0.33), "#c8ccd4"),
+		_p("sph", Vector3(0.045, 0.045, 0.045), Vector3(0, 1.12, -0.32), "#c8ccd4"),
+		_p("cyl", Vector3(0.028, 0.13, 0.028), Vector3(0, 1.12, -0.26), "#c8ccd4", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.034, 0.03, 0.034), Vector3(0, 1.1, -0.2), "#b6bec8"),
+		_p("cyl", Vector3(0.018, 0.17, 0.018), Vector3(0, 1.0, -0.2), "#bfe6ff", {"glass": true, "active_only": true}),
+		_p("cyl", Vector3(0.05, 0.05, 0.05), Vector3(-0.13, 0.985, -0.33), "#c8ccd4"),
+		_p("cyl", Vector3(0.05, 0.05, 0.05), Vector3(0.13, 0.985, -0.33), "#c8ccd4"),
+		_p("sph", Vector3(0.035, 0.03, 0.035), Vector3(-0.13, 1.02, -0.33), "#d84a3a"),
+		_p("sph", Vector3(0.035, 0.03, 0.035), Vector3(0.13, 1.02, -0.33), "#3a7ad8"),
+		_p("box", Vector3(0.12, 0.015, 0.08), Vector3(0.22, 0.96, -0.3), "#c8ccd4"),
+		_p("box", Vector3(0.08, 0.03, 0.05), Vector3(0.22, 0.98, -0.3), "#f2a7c0"),
 	], [
 		_a("lava", "Lavati le mani", 8, {"igiene": 1.6}, {"pose": "wash"}),
 		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "spugna", "work": {"h": 0.92, "d": 0.5, "v": false}}),
@@ -412,8 +528,16 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.03, 2.0, 0.78), Vector3(0.405, 1.1, 0.0), "#a9dcff", {"glass": true}),
 		_p("box", Vector3(0.78, 2.0, 0.03), Vector3(0, 1.1, 0.405), "#a9dcff", {"glass": true, "hinge": "porta", "pivot": Vector3(-0.39, 1.1, 0.405), "angle": -1.75}),
 		_p("box", Vector3(0.03, 0.22, 0.04), Vector3(0.32, 1.05, 0.43), "#c9c9cf", {"hinge": "porta", "pivot": Vector3(-0.39, 1.1, 0.405), "angle": -1.75}),
-		_p("cyl", Vector3(0.15, 0.04, 0.15), Vector3(0, 2.0, -0.3), "#9aa5b1"),
-		_p("cyl", Vector3(0.025, 0.4, 0.025), Vector3(0, 2.0, -0.36), "#9aa5b1", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		# miscelatore, colonna che sale dal miscelatore, braccio dal muro e soffione inclinato verso il basso
+		_p("box", Vector3(0.16, 0.08, 0.05), Vector3(0, 1.1, -0.375), "#c8ccd4"),
+		_p("cyl", Vector3(0.04, 0.03, 0.04), Vector3(-0.05, 1.1, -0.34), "#e8e8ec", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.04, 0.03, 0.04), Vector3(0.05, 1.1, -0.34), "#e8e8ec", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.026, 0.86, 0.026), Vector3(0, 1.57, -0.37), "#b6bec8"),
+		_p("sph", Vector3(0.045, 0.045, 0.045), Vector3(0, 2.0, -0.37), "#b6bec8"),
+		_p("cyl", Vector3(0.026, 0.26, 0.026), Vector3(0, 2.0, -0.24), "#b6bec8", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.05, 0.06, 0.05), Vector3(0, 1.97, -0.11), "#b6bec8"),
+		_p("cyl", Vector3(0.2, 0.03, 0.2), Vector3(0, 1.93, -0.1), "#c8ccd4", {"rot": Vector3(0.2, 0, 0)}),
+		_p("cyl", Vector3(0.17, 0.008, 0.17), Vector3(0, 1.915, -0.098), "#7a828c", {"rot": Vector3(0.2, 0, 0)}),
 	], [
 		_a("doccia", "Fai la doccia", 30, {"igiene": 3.5}, {"use": "on", "pose": "shower", "use_pos": Vector3(0, 0.1, 0), "undress": "nudo"}),
 		_a("pulisci_sanitario", "Pulisci", 20, {}, {"special": "clean_fixture", "skill": "manualita", "skill_rate": 0.005, "pose": "scrub", "prop": "spugna", "work": {"h": 1.25, "d": 0.42, "v": true}}),
@@ -421,25 +545,36 @@ func _build_defs() -> void:
 	], front)
 
 	_def("vasca", "Vasca da bagno", 850, "Bagno", Vector2i(1, 2), [
-		# guscio con il bordo arrotondato, la vasca interna, l'acqua, i piedini
-		_p("box", Vector3(0.82, 0.5, 1.8), Vector3(0, 0.3, 0), "#f6f6f2"),
-		_p("box", Vector3(0.85, 0.06, 1.84), Vector3(0, 0.57, 0), "#ffffff"),
-		_p("box", Vector3(0.66, 0.3, 1.56), Vector3(0, 0.45, 0.02), "#e4ecf2"),
-		_p("box", Vector3(0.64, 0.02, 1.52), Vector3(0, 0.46, 0.02), "#8fd3ff", {"glass": true}),
-		_p("cyl", Vector3(0.24, 0.05, 0.24), Vector3(0, 0.6, 0.6), "#ffffff", {"rot": Vector3(0.5, 0, 0)}),
-		# rubinetto e soffione sulla testata
-		_p("box", Vector3(0.18, 0.05, 0.06), Vector3(0, 0.66, -0.82), "#c8ccd4"),
-		_p("cyl", Vector3(0.03, 0.14, 0.03), Vector3(0, 0.63, -0.8), "#c8ccd4"),
-		_p("box", Vector3(0.04, 0.03, 0.12), Vector3(0, 0.7, -0.74), "#c8ccd4"),
-		_p("cyl", Vector3(0.04, 0.04, 0.04), Vector3(-0.09, 0.7, -0.82), "#d84a3a"),
-		_p("cyl", Vector3(0.04, 0.04, 0.04), Vector3(0.09, 0.7, -0.82), "#3a7ad8"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(-0.34, 0.04, -0.8), "#c8a440"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(0.34, 0.04, -0.8), "#c8a440"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(-0.34, 0.04, 0.8), "#c8a440"),
-		_p("box", Vector3(0.1, 0.08, 0.1), Vector3(0.34, 0.04, 0.8), "#c8a440"),
-		# tappetino e asciugamano sul bordo
+		# vasca con i piedi a zampa di leone: guscio arrotondato con il bordo, interno smaltato,
+		# acqua (solo quando è in uso), testata con miscelatore, doccetta e tappo con catenella
+		_p("cyl", Vector3(0.84, 0.46, 1.86), Vector3(0, 0.38, 0), "#f6f6f2", {"oval": true, "top": 1.06}),
+		_p("ring", Vector3(0.86, 0.07, 1.9), Vector3(0, 0.61, 0), "#ffffff", {"oval": true, "inner": 0.86}),
+		_p("cyl", Vector3(0.7, 0.03, 1.66), Vector3(0, 0.31, 0.02), "#e4ecf2", {"oval": true}),
+		_p("cyl", Vector3(0.68, 0.18, 1.62), Vector3(0, 0.44, 0.02), "#dfe8ee", {"oval": true, "top": 1.04}),
+		_p("cyl", Vector3(0.7, 0.02, 1.64), Vector3(0, 0.5, 0.02), "#8fd3ff", {"glass": true, "oval": true, "active_only": true}),
+		_p("sph", Vector3(0.16, 0.12, 0.16), Vector3(-0.32, 0.08, -0.7), "#c9a441"),
+		_p("sph", Vector3(0.16, 0.12, 0.16), Vector3(0.32, 0.08, -0.7), "#c9a441"),
+		_p("sph", Vector3(0.16, 0.12, 0.16), Vector3(-0.32, 0.08, 0.7), "#c9a441"),
+		_p("sph", Vector3(0.16, 0.12, 0.16), Vector3(0.32, 0.08, 0.7), "#c9a441"),
+		_p("cyl", Vector3(0.06, 0.18, 0.06), Vector3(-0.32, 0.2, -0.7), "#c9a441", {"top": 1.4}),
+		_p("cyl", Vector3(0.06, 0.18, 0.06), Vector3(0.32, 0.2, -0.7), "#c9a441", {"top": 1.4}),
+		_p("cyl", Vector3(0.06, 0.18, 0.06), Vector3(-0.32, 0.2, 0.7), "#c9a441", {"top": 1.4}),
+		_p("cyl", Vector3(0.06, 0.18, 0.06), Vector3(0.32, 0.2, 0.7), "#c9a441", {"top": 1.4}),
+		_p("cyl", Vector3(0.04, 0.3, 0.04), Vector3(0, 0.79, -0.9), "#c9a441"),
+		_p("box", Vector3(0.24, 0.05, 0.06), Vector3(0, 0.92, -0.9), "#c9a441"),
+		_p("cyl", Vector3(0.035, 0.18, 0.035), Vector3(0, 0.98, -0.83), "#c9a441", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.05, 0.03, 0.05), Vector3(0, 0.96, -0.74), "#c9a441"),
+		_p("cyl", Vector3(0.05, 0.06, 0.05), Vector3(-0.12, 0.97, -0.9), "#f4f0e6"),
+		_p("cyl", Vector3(0.05, 0.06, 0.05), Vector3(0.12, 0.97, -0.9), "#f4f0e6"),
+		_p("box", Vector3(0.05, 0.2, 0.05), Vector3(0.2, 1.05, -0.9), "#c9a441"),
+		_p("cyl", Vector3(0.06, 0.1, 0.06), Vector3(0.2, 1.17, -0.88), "#c9a441", {"rot": Vector3(0.6, 0, 0)}),
+		_p("cyl", Vector3(0.04, 0.015, 0.04), Vector3(0, 0.32, 0.55), "#c9a441"),
+		_p("box", Vector3(0.005, 0.005, 0.3), Vector3(0, 0.33, 0.4), "#c9a441"),
+		# tappetino, asciugamano sul bordo e paperella
 		_p("box", Vector3(0.5, 0.01, 0.35), Vector3(0.0, 0.005, 1.2), "#7ab8d8"),
-		_p("box", Vector3(0.2, 0.03, 0.4), Vector3(0.3, 0.61, -0.4), "#f2d0a8"),
+		_p("box", Vector3(0.2, 0.04, 0.4), Vector3(0.38, 0.62, -0.35), "#f2d0a8", {"rot": Vector3(0, 0, -0.2)}),
+		_p("sph", Vector3(0.08, 0.07, 0.09), Vector3(-0.3, 0.66, 0.5), "#f4c542"),
+		_p("sph", Vector3(0.05, 0.05, 0.05), Vector3(-0.3, 0.71, 0.54), "#f4c542"),
 	], [
 		# seduto verso la testata (schiena al cuscino), le gambe verso il rubinetto
 		_a("bagno", "Fai un bagno rilassante", 45, {"igiene": 2.4, "comfort": 0.8}, {"use": "on", "pose": "sit", "seat": 0.35, "use_pos": Vector3(0, 0, 0.55), "use_yaw": PI, "undress": "nudo"}),
@@ -455,14 +590,14 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.43, 0.36, 0.02), Vector3(0.22, 0.24, 0.255), "#6b4a32"),
 		_p("box", Vector3(0.5, 0.08, 0.3), Vector3(0, 0.54, 0.02), "#2b2b30"),
 		_p("box", Vector3(0.16, 0.012, 0.01), Vector3(-0.05, 0.55, 0.175), "#111111"),
-		_p("box", Vector3(0.8, 0.55, 0.32), Vector3(0, 0.86, -0.05), "#23252c"),
-		_p("box", Vector3(0.62, 0.42, 0.25), Vector3(0, 0.86, -0.26), "#1e2026"),
-		_p("box", Vector3(0.7, 0.46, 0.012), Vector3(0, 0.86, 0.112), "#3a3c44"),
-		_p("box", Vector3(0.6, 0.4, 0.02), Vector3(-0.04, 0.86, 0.115), "#2f3a48", {"screen": true}),
-		_p("cyl", Vector3(0.04, 0.02, 0.04), Vector3(0.33, 0.95, 0.12), "#8a8a95", {"rot": Vector3(PI * 0.5, 0, 0)}),
-		_p("cyl", Vector3(0.04, 0.02, 0.04), Vector3(0.33, 0.85, 0.12), "#8a8a95", {"rot": Vector3(PI * 0.5, 0, 0)}),
-		_p("cyl", Vector3(0.012, 0.45, 0.012), Vector3(-0.12, 1.33, -0.1), "#aab0bb", {"rot": Vector3(0, 0, 0.45)}),
-		_p("cyl", Vector3(0.012, 0.45, 0.012), Vector3(0.12, 1.33, -0.1), "#aab0bb", {"rot": Vector3(0, 0, -0.45)}),
+		_p("box", Vector3(0.8, 0.55, 0.32), Vector3(0, 0.86, 0.0), "#23252c"),
+		_p("box", Vector3(0.62, 0.42, 0.25), Vector3(0, 0.86, -0.21), "#1e2026"),
+		_p("box", Vector3(0.7, 0.46, 0.012), Vector3(0, 0.86, 0.162), "#3a3c44"),
+		_p("box", Vector3(0.6, 0.4, 0.02), Vector3(-0.04, 0.86, 0.165), "#2f3a48", {"screen": true}),
+		_p("cyl", Vector3(0.04, 0.02, 0.04), Vector3(0.33, 0.95, 0.17), "#8a8a95", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.04, 0.02, 0.04), Vector3(0.33, 0.85, 0.17), "#8a8a95", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.012, 0.45, 0.012), Vector3(-0.12, 1.33, -0.05), "#aab0bb", {"rot": Vector3(0, 0, 0.45)}),
+		_p("cyl", Vector3(0.012, 0.45, 0.012), Vector3(0.12, 1.33, -0.05), "#aab0bb", {"rot": Vector3(0, 0, -0.45)}),
 	], [
 		_a("guarda", "Guarda la TV", 120, {"divertimento": 0.8}, {"pose": "stand", "voice": "tv", "voice_rate": 0.3, "continuous": true}),
 		_a("canale_notturno", "Guarda il canale notturno", 60, {"divertimento": 0.5, "comfort": 0.3}, {"pose": "stand", "voice": "tv", "voice_rate": 0.1, "continuous": true, "propaganda": true, "hook": true, "no_auto": true}),
@@ -519,6 +654,9 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.06, 0.72, 0.74), Vector3(-0.9, 0.36, -0.02), "#a8834f"),
 		_p("box", Vector3(0.06, 0.72, 0.74), Vector3(0.9, 0.36, -0.02), "#a8834f"),
 		_p("box", Vector3(1.78, 0.42, 0.03), Vector3(0, 0.48, -0.36), "#a8834f"),
+		# cassettiera appesa sotto il piano: guscio, cassetto vero e maniglia
+		_p("box", Vector3(0.48, 0.2, 0.7), Vector3(0.62, 0.62, 0.0), "#a8834f"),
+		_p("box", Vector3(0.4, 0.12, 0.62), Vector3(0.62, 0.63, 0.04), "#c9a274"),
 		_p("box", Vector3(0.42, 0.14, 0.03), Vector3(0.62, 0.64, 0.37), "#b8925e"),
 		_p("box", Vector3(0.1, 0.02, 0.02), Vector3(0.62, 0.64, 0.39), "#6a5236"),
 	], [], [Vector2(-0.5, 1), Vector2(0.5, 1), Vector2(-1.5, 0), Vector2(1.5, 0)], {"decor": 0.3})
@@ -534,9 +672,9 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.36, 0.02, 0.3), Vector3(0, 0.2, -0.05), "#7a4e2a"),
 		# apparecchio: base inclinata, disco con i numeri, cornetta sulla forcella
 		_p("box", Vector3(0.24, 0.07, 0.2), Vector3(0, 0.775, -0.05), "#b8302c"),
-		_p("box", Vector3(0.22, 0.04, 0.12), Vector3(0, 0.82, -0.02), "#c93a34", {"rot": Vector3(-0.35, 0, 0)}),
-		_p("cyl", Vector3(0.11, 0.012, 0.11), Vector3(0, 0.843, 0.0), "#e8e4dc", {"rot": Vector3(-0.35, 0, 0)}),
-		_p("cyl", Vector3(0.03, 0.016, 0.03), Vector3(0, 0.85, 0.0), "#2a2a2a", {"rot": Vector3(-0.35, 0, 0)}),
+		_p("box", Vector3(0.22, 0.04, 0.12), Vector3(0, 0.82, -0.02), "#c93a34", {"rot": Vector3(0.35, 0, 0)}),
+		_p("cyl", Vector3(0.11, 0.012, 0.11), Vector3(0, 0.843, 0.0), "#e8e4dc", {"rot": Vector3(0.35, 0, 0)}),
+		_p("cyl", Vector3(0.03, 0.016, 0.03), Vector3(0, 0.85, 0.0), "#2a2a2a", {"rot": Vector3(0.35, 0, 0)}),
 		_p("box", Vector3(0.05, 0.04, 0.04), Vector3(-0.09, 0.83, -0.11), "#9a2622"),
 		_p("box", Vector3(0.05, 0.04, 0.04), Vector3(0.09, 0.83, -0.11), "#9a2622"),
 		_p("box", Vector3(0.26, 0.035, 0.05), Vector3(0, 0.87, -0.11), "#c93a34", {"idle_only": true}),
@@ -685,19 +823,41 @@ func _build_defs() -> void:
 	], [Vector2(0, 0)], {"wall": true})
 
 	# --- Hobby: oggetti che allenano le abilità ---
-	_def("scacchiera", "Tavolino da scacchi", 320, "Hobby", Vector2i(1, 1), [
-		_p("cyl", Vector3(0.12, 0.7, 0.12), Vector3(0, 0.35, 0), "#5a3a22"),
-		_p("box", Vector3(0.7, 0.05, 0.7), Vector3(0, 0.72, 0), "#7a4f2c"),
-		_p("box", Vector3(0.5, 0.01, 0.5), Vector3(0, 0.755, 0), "#e8dcc0"),
-		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(-0.19, 0.76, -0.19), "#2b2b30"),
-		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(-0.06, 0.76, -0.06), "#2b2b30"),
-		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(0.06, 0.76, 0.06), "#2b2b30"),
-		_p("box", Vector3(0.125, 0.012, 0.125), Vector3(0.19, 0.76, 0.19), "#2b2b30"),
-		_p("cyl", Vector3(0.05, 0.1, 0.05), Vector3(-0.15, 0.81, 0.12), "#f2efe8"),
-		_p("cyl", Vector3(0.05, 0.14, 0.05), Vector3(0.1, 0.83, -0.15), "#2b2b30"),
-	], [
-		_a("scacchi", "Gioca a scacchi", 60, {"divertimento": 0.7}, {"skill": "logica", "skill_rate": 0.022, "continuous": true, "hook": true}),
-	], around, {"decor": 0.6})
+	# tavolino da scacchi: piede a colonna con la base, piano intarsiato, scacchiera 8x8 con
+	# la cornice e i pezzi veri (che si muovono durante la partita). Si gioca in due, uno
+	# per lato: seduti se c'è una sedia rivolta verso il tavolino, altrimenti in piedi.
+	var chess := [
+		_p("cyl", Vector3(0.42, 0.04, 0.42), Vector3(0, 0.02, 0), "#3e2616"),
+		_p("cyl", Vector3(0.12, 0.62, 0.12), Vector3(0, 0.35, 0), "#5a3a22", {"top": 0.75}),
+		_p("cyl", Vector3(0.2, 0.06, 0.2), Vector3(0, 0.66, 0), "#4a2e1a"),
+		_p("box", Vector3(0.72, 0.05, 0.72), Vector3(0, 0.715, 0), "#7a4f2c"),
+		_p("box", Vector3(0.56, 0.012, 0.56), Vector3(0, 0.745, 0), "#4a2e1a"),
+	]
+	for i in 8:
+		for j in 8:
+			if (i + j) % 2 == 0:
+				chess.append(_p("box", Vector3(0.0625, 0.01, 0.0625), Vector3(-0.21875 + i * 0.0625, 0.752, -0.21875 + j * 0.0625), "#efe4c8"))
+			else:
+				chess.append(_p("box", Vector3(0.0625, 0.01, 0.0625), Vector3(-0.21875 + i * 0.0625, 0.752, -0.21875 + j * 0.0625), "#5a3a22"))
+	for side in [-1, 1]:
+		var col: String = "#f4efe2" if side > 0 else "#24201c"
+		var row_p: float = side * 0.15625        # i pedoni
+		var row_b: float = side * 0.21875        # i pezzi grossi
+		for i in 8:
+			chess.append(_p("cyl", Vector3(0.028, 0.045, 0.028), Vector3(-0.21875 + i * 0.0625, 0.78, row_p), col, {"chess": side, "top": 0.6}))
+		var big := [Vector3(0.036, 0.06, 0.036), Vector3(0.034, 0.065, 0.034), Vector3(0.034, 0.07, 0.034), Vector3(0.038, 0.085, 0.038), Vector3(0.038, 0.095, 0.038), Vector3(0.034, 0.07, 0.034), Vector3(0.034, 0.065, 0.034), Vector3(0.036, 0.06, 0.036)]
+		for i in 8:
+			var sz: Vector3 = big[i]
+			chess.append(_p("cyl", sz, Vector3(-0.21875 + i * 0.0625, 0.757 + sz.y * 0.5, row_b), col, {"chess": side, "top": 0.55}))
+	# un paio di pezzi già mangiati sul bordo e l'orologio da partita
+	chess.append(_p("cyl", Vector3(0.028, 0.045, 0.028), Vector3(0.31, 0.765, 0.2), "#24201c"))
+	chess.append(_p("cyl", Vector3(0.028, 0.045, 0.028), Vector3(-0.31, 0.765, -0.2), "#f4efe2"))
+	chess.append(_p("box", Vector3(0.14, 0.06, 0.06), Vector3(0.3, 0.77, 0.0), "#5a3a22"))
+	chess.append(_p("cyl", Vector3(0.035, 0.01, 0.035), Vector3(0.27, 0.778, 0.031), "#f2efe8", {"rot": Vector3(PI * 0.5, 0, 0)}))
+	chess.append(_p("cyl", Vector3(0.035, 0.01, 0.035), Vector3(0.33, 0.778, 0.031), "#f2efe8", {"rot": Vector3(PI * 0.5, 0, 0)}))
+	_def("scacchiera", "Tavolino da scacchi", 320, "Hobby", Vector2i(1, 1), chess, [
+		_a("scacchi", "Gioca a scacchi", 60, {"divertimento": 0.7}, {"skill": "logica", "skill_rate": 0.022, "continuous": true, "hook": true, "use": "on", "pose": "sit", "seat": 0.47, "chess": true}),
+	], around, {"decor": 0.6, "seats": [Vector3(0, 0, 0.85), Vector3(0, 0, -0.85)], "seat_yaw": [PI, 0.0]})
 
 	_def("panca_pesi", "Panca per pesi", 380, "Hobby", Vector2i(1, 2), [
 		_p("box", Vector3(0.35, 0.08, 1.4), Vector3(0, 0.45, 0), "#2b2b30"),
@@ -796,11 +956,38 @@ func _build_defs() -> void:
 	], [Vector2(0, 1)], {"decor": 2.5})
 
 	_def("barbecue", "Barbecue da giardino", 380, "Cucina", Vector2i(1, 1), [
-		_p("box", Vector3(0.05, 0.75, 0.05), Vector3(-0.25, 0.38, -0.2), "#2b2b30"),
-		_p("box", Vector3(0.05, 0.75, 0.05), Vector3(0.25, 0.38, -0.2), "#2b2b30"),
-		_p("box", Vector3(0.05, 0.75, 0.05), Vector3(0, 0.38, 0.25), "#2b2b30"),
-		_p("cyl", Vector3(0.7, 0.25, 0.7), Vector3(0, 0.85, 0), "#1e1e22"),
-		_p("box", Vector3(0.6, 0.02, 0.6), Vector3(0, 0.98, 0), "#8d98a3"),
+		# barbecue a carbonella a bollitore: tre gambe con le ruote, ripiano in basso coi sacchi
+		# di carbone, braciere sferico, griglia con salsicce, coperchio incernierato, manici,
+		# termometro, ripiani laterali con gli attrezzi
+		_p("cyl", Vector3(0.04, 0.78, 0.04), Vector3(-0.26, 0.39, -0.15), "#2b2b30", {"rot": Vector3(0.1, 0, 0.18)}),
+		_p("cyl", Vector3(0.04, 0.78, 0.04), Vector3(0.26, 0.39, -0.15), "#2b2b30", {"rot": Vector3(0.1, 0, -0.18)}),
+		_p("cyl", Vector3(0.04, 0.78, 0.04), Vector3(0, 0.39, 0.28), "#2b2b30", {"rot": Vector3(-0.2, 0, 0)}),
+		_p("cyl", Vector3(0.14, 0.05, 0.14), Vector3(-0.33, 0.07, -0.2), "#1a1a1e", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("cyl", Vector3(0.14, 0.05, 0.14), Vector3(0.33, 0.07, -0.2), "#1a1a1e", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("cyl", Vector3(0.06, 0.06, 0.06), Vector3(0, 0.03, 0.34), "#2b2b30"),
+		_p("cyl", Vector3(0.6, 0.02, 0.6), Vector3(0, 0.28, -0.02), "#5a5a60"),
+		_p("box", Vector3(0.24, 0.16, 0.12), Vector3(-0.08, 0.37, -0.05), "#8a6a3a", {"rot": Vector3(0, 0.3, 0)}),
+		_p("box", Vector3(0.22, 0.12, 0.1), Vector3(0.14, 0.35, 0.02), "#a8824a", {"rot": Vector3(0, -0.2, 0)}),
+		_p("sph", Vector3(0.62, 0.4, 0.62), Vector3(0, 0.82, 0), "#1e1e22"),
+		_p("cyl", Vector3(0.63, 0.04, 0.63), Vector3(0, 0.9, 0), "#2b2b30"),
+		_p("cyl", Vector3(0.56, 0.015, 0.56), Vector3(0, 0.93, 0), "#3a3a40"),
+		_p("cyl", Vector3(0.5, 0.02, 0.5), Vector3(0, 0.945, 0), "#8d98a3", {"inner": 0.9}),
+		_p("sph", Vector3(0.48, 0.06, 0.48), Vector3(0, 0.915, 0), "#c8481e", {"glow": true}),
+		_p("cyl", Vector3(0.035, 0.2, 0.035), Vector3(-0.1, 0.965, 0.05), "#8a3a22", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("cyl", Vector3(0.035, 0.2, 0.035), Vector3(0.1, 0.965, -0.05), "#8a3a22", {"rot": Vector3(0, 0, PI * 0.5)}),
+		_p("cyl", Vector3(0.035, 0.2, 0.035), Vector3(0.0, 0.965, 0.14), "#9a4a2a", {"rot": Vector3(0, 0, PI * 0.5)}),
+		# coperchio aperto, appoggiato indietro sulla cerniera del bordo
+		_p("cyl", Vector3(0.62, 0.22, 0.62), Vector3(0, 1.205, -0.473), "#1e1e22", {"top": 0.55, "rot": Vector3(-1.75, 0, 0)}),
+		_p("cyl", Vector3(0.36, 0.02, 0.36), Vector3(0, 1.32, -0.53), "#2b2b30", {"rot": Vector3(-1.75, 0, 0)}),
+		_p("box", Vector3(0.16, 0.03, 0.04), Vector3(0, 1.182, -0.62), "#c8ccd4", {"rot": Vector3(-1.75, 0, 0)}),
+		_p("box", Vector3(0.22, 0.03, 0.03), Vector3(-0.42, 0.9, 0), "#5a3a22"),
+		_p("box", Vector3(0.22, 0.03, 0.03), Vector3(0.42, 0.9, 0), "#5a3a22"),
+		_p("box", Vector3(0.18, 0.025, 0.34), Vector3(-0.43, 0.86, 0.0), "#8a5a32"),
+		_p("box", Vector3(0.18, 0.025, 0.34), Vector3(0.43, 0.86, 0.0), "#8a5a32"),
+		_p("box", Vector3(0.02, 0.3, 0.02), Vector3(0.38, 0.76, -0.14), "#c8ccd4"),
+		_p("box", Vector3(0.06, 0.01, 0.08), Vector3(0.38, 0.6, -0.14), "#c8ccd4"),
+		_p("box", Vector3(0.02, 0.28, 0.02), Vector3(0.46, 0.77, -0.14), "#c8ccd4"),
+		_p("box", Vector3(0.04, 0.01, 0.06), Vector3(0.46, 0.62, -0.14), "#c8ccd4"),
 	], [
 		_a("griglia", "Fai una grigliata", 40, {"divertimento": 0.35, "sociale": 0.1}, {"pose": "cook", "prop": "mestolo", "special": "meal", "expand": "meal", "chain": "griglia", "meal": 2.2, "score_fx": {"fame": 2.1}, "skill": "cucina", "skill_rate": 0.012}),
 	], [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)])
@@ -818,13 +1005,36 @@ func _build_defs() -> void:
 	], front, {"decor": 3.0})
 
 	_def("pendolo", "Orologio a pendolo", 600, "Decorazioni", Vector2i(1, 1), [
-		_p("box", Vector3(0.5, 1.9, 0.35), Vector3(0, 0.95, -0.25), "#5a3a22"),
-		_p("cyl", Vector3(0.34, 0.03, 0.34), Vector3(0, 1.6, -0.06), "#f2efe8", {"rot": Vector3(PI * 0.5, 0, 0)}),
-		_p("box", Vector3(0.3, 0.8, 0.02), Vector3(0, 0.75, -0.07), "#2a1a12"),
-		_p("box", Vector3(0.015, 0.6, 0.01), Vector3(0, 0.95, -0.05), "#b08a3a", {"swing": Vector3(0, 1.25, -0.05)}),
-		_p("cyl", Vector3(0.12, 0.02, 0.12), Vector3(0, 0.65, -0.05), "#d9a441", {"rot": Vector3(PI * 0.5, 0, 0), "swing": Vector3(0, 1.25, -0.05)}),
-		_p("box", Vector3(0.012, 0.11, 0.01), Vector3(0, 1.64, -0.04), "#1a1010"),
-		_p("box", Vector3(0.07, 0.012, 0.01), Vector3(0.03, 1.6, -0.04), "#1a1010"),
+		# zoccolo, cassa col vetro e il pendolo DENTRO, pesi con le catenelle, testa col
+		# quadrante, lunetta d'ottone e cimasa con i pinnacoli
+		_p("box", Vector3(0.58, 0.16, 0.42), Vector3(0, 0.08, -0.21), "#3e2616"),
+		_p("box", Vector3(0.5, 0.06, 0.36), Vector3(0, 0.19, -0.22), "#5a3a22"),
+		_p("box", Vector3(0.46, 1.12, 0.03), Vector3(0, 0.78, -0.395), "#4a2e1a"),
+		_p("box", Vector3(0.04, 1.12, 0.32), Vector3(-0.21, 0.78, -0.24), "#5a3a22"),
+		_p("box", Vector3(0.04, 1.12, 0.32), Vector3(0.21, 0.78, -0.24), "#5a3a22"),
+		_p("box", Vector3(0.38, 1.08, 0.01), Vector3(0, 0.78, -0.375), "#2a1a12"),
+		_p("box", Vector3(0.08, 1.12, 0.03), Vector3(-0.19, 0.78, -0.08), "#6b4528"),
+		_p("box", Vector3(0.08, 1.12, 0.03), Vector3(0.19, 0.78, -0.08), "#6b4528"),
+		_p("box", Vector3(0.46, 0.1, 0.03), Vector3(0, 0.27, -0.08), "#6b4528"),
+		_p("box", Vector3(0.46, 0.1, 0.03), Vector3(0, 1.29, -0.08), "#6b4528"),
+		_p("box", Vector3(0.3, 0.92, 0.01), Vector3(0, 0.78, -0.075), "#d8ecf4", {"glass": true}),
+		_p("box", Vector3(0.015, 0.62, 0.01), Vector3(0, 0.94, -0.2), "#b08a3a", {"swing": Vector3(0, 1.25, -0.2)}),
+		_p("cyl", Vector3(0.14, 0.02, 0.14), Vector3(0, 0.62, -0.2), "#d9a441", {"rot": Vector3(PI * 0.5, 0, 0), "swing": Vector3(0, 1.25, -0.2)}),
+		_p("cyl", Vector3(0.005, 0.3, 0.005), Vector3(-0.1, 1.1, -0.29), "#b08a3a"),
+		_p("cyl", Vector3(0.005, 0.42, 0.005), Vector3(0.1, 1.04, -0.29), "#b08a3a"),
+		_p("cyl", Vector3(0.05, 0.2, 0.05), Vector3(-0.1, 0.86, -0.29), "#c9a441"),
+		_p("cyl", Vector3(0.05, 0.2, 0.05), Vector3(0.1, 0.74, -0.29), "#c9a441"),
+		_p("box", Vector3(0.54, 0.46, 0.38), Vector3(0, 1.57, -0.22), "#5a3a22"),
+		_p("cyl", Vector3(0.38, 0.03, 0.38), Vector3(0, 1.57, -0.025), "#c9a441", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("cyl", Vector3(0.33, 0.03, 0.33), Vector3(0, 1.57, -0.018), "#f2efe8", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("box", Vector3(0.012, 0.12, 0.01), Vector3(0, 1.61, 0.0), "#1a1010"),
+		_p("box", Vector3(0.08, 0.012, 0.01), Vector3(0.035, 1.57, 0.0), "#1a1010"),
+		_p("sph", Vector3(0.02, 0.02, 0.02), Vector3(0, 1.57, 0.004), "#c9a441"),
+		_p("box", Vector3(0.62, 0.06, 0.44), Vector3(0, 1.83, -0.22), "#3e2616"),
+		_p("box", Vector3(0.5, 0.12, 0.05), Vector3(0, 1.92, -0.04), "#5a3a22", {"rot": Vector3(0, 0, 0)}),
+		_p("sph", Vector3(0.07, 0.09, 0.07), Vector3(-0.26, 1.91, -0.06), "#c9a441"),
+		_p("sph", Vector3(0.07, 0.09, 0.07), Vector3(0.26, 1.91, -0.06), "#c9a441"),
+		_p("sph", Vector3(0.08, 0.1, 0.08), Vector3(0, 2.02, -0.06), "#c9a441"),
 	], [
 		_a("carica", "Carica l'orologio", 5, {"comfort": 0.3}, {"special": "horror:mezzanotte", "skill": "manualita", "skill_rate": 0.01}),
 		_a("ferma", "Ferma le lancette", 4, {}, {"special": "stop_clock", "requires_event": "mezzanotte"}),
@@ -832,10 +1042,18 @@ func _build_defs() -> void:
 
 	# --- Speciali (non in vendita) ---
 	_def("cassetta_posta", "Cassetta della posta", 0, "Speciale", Vector2i(1, 1), [
-		_p("box", Vector3(0.08, 1.0, 0.08), Vector3(0, 0.5, 0), "#555555"),
-		_p("box", Vector3(0.32, 0.26, 0.48), Vector3(0, 1.1, 0), "#2c5fb8"),
-		_p("box", Vector3(0.28, 0.08, 0.46), Vector3(0, 1.26, 0), "#3a6fc8"),
-		_p("box", Vector3(0.03, 0.22, 0.08), Vector3(0.18, 1.25, -0.1), "#d63b3b"),
+		# palo con la base, cassetta americana col tetto curvo, sportello, bandierina e il numero
+		_p("box", Vector3(0.2, 0.06, 0.2), Vector3(0, 0.03, 0), "#4a4a4e"),
+		_p("box", Vector3(0.09, 0.98, 0.09), Vector3(0, 0.52, 0), "#6b4a2a"),
+		_p("box", Vector3(0.2, 0.06, 0.4), Vector3(0, 1.0, 0), "#6b4a2a"),
+		_p("box", Vector3(0.3, 0.2, 0.5), Vector3(0, 1.13, 0), "#2c5fb8"),
+		_p("cyl", Vector3(0.3, 0.5, 0.3), Vector3(0, 1.23, 0), "#2c5fb8", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("box", Vector3(0.29, 0.28, 0.02), Vector3(0, 1.16, 0.255), "#3a6fc8"),
+		_p("cyl", Vector3(0.29, 0.02, 0.29), Vector3(0, 1.23, 0.256), "#3a6fc8", {"rot": Vector3(PI * 0.5, 0, 0)}),
+		_p("box", Vector3(0.06, 0.02, 0.03), Vector3(0, 1.25, 0.275), "#c8ccd4"),
+		_p("box", Vector3(0.02, 0.24, 0.03), Vector3(0.17, 1.27, -0.1), "#c8ccd4"),
+		_p("box", Vector3(0.02, 0.09, 0.14), Vector3(0.17, 1.36, -0.05), "#d63b3b"),
+		_p("box", Vector3(0.012, 0.08, 0.16), Vector3(-0.156, 1.15, 0.0), "#f4f0e6"),
 	], [
 		_a("posta", "Controlla la posta", 4, {}, {"special": "mail"}),
 	], around)

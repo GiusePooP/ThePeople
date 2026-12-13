@@ -201,6 +201,7 @@ func show_title(bin_sel: int = -1) -> void:
 	Game.current_surname = ""
 	Game.set_speed(0)
 	lot.build_starter_house()
+	Vicinato.starter_data = {"lot": lot.serialize(), "piani": piani.serialize()}
 	if title:
 		title.queue_free()
 	title = QuartiereMenu.new()

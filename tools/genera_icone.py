@@ -156,10 +156,18 @@ def arc_arrow(d, left):
 def ui_icons():
     """Icone del pannello di gioco (modalità, telecamera, schede)."""
     # modalità
+    # la casetta (per "Continua" sul quartiere)
     im = new(); d = ImageDraw.Draw(im)
     d.polygon([(4, 15), (16, 4), (28, 15)], fill=(200, 70, 60, 255), outline=INK)
     d.rectangle([7, 15, 25, 28], fill=WALL, outline=INK)
     d.rectangle([13, 19, 19, 28], fill=WOOD, outline=INK)
+    save(im, "casa")
+    # Vivi: l'avatar generico, come un profilo senza foto
+    im = new(); d = ImageDraw.Draw(im)
+    d.ellipse([2, 2, 29, 29], fill=(205, 214, 228, 255), outline=INK)
+    d.ellipse([11, 7, 21, 17], fill=(120, 132, 152, 255))
+    d.chord([6, 17, 26, 37], 180, 360, fill=(120, 132, 152, 255))
+    d.ellipse([2, 2, 29, 29], outline=INK)
     save(im, "modo_vivi")
     im = new(); d = ImageDraw.Draw(im)
     d.rectangle([6, 11, 26, 28], fill=(90, 170, 90, 255), outline=INK)

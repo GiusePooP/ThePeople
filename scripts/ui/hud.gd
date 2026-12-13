@@ -695,7 +695,9 @@ func _build_buy() -> Control:
 	var scroll := ScrollContainer.new()
 	var sw := maxf(220.0, _content_size.x - 190.0 - 150.0 - 70.0)
 	scroll.custom_minimum_size = Vector2(sw, _content_size.y)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# come nel primo The Sims: le icone su due file che scorrono in orizzontale
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_items = GridContainer.new()
 	_items.columns = maxi(2, int(sw / 104.0))
 	_items.add_theme_constant_override("h_separation", 8)
@@ -1053,10 +1055,14 @@ func _place_hint() -> void:
 		_hint.offset_top = _hint.offset_bottom - 28.0
 
 
+var _plant_btns := {}
+
 func set_icon(id: String, tex: Texture2D) -> void:
 	_icons[id] = tex
 	if _item_btns.has(id):
 		_item_btns[id].icon = tex
+	if _plant_btns.has(id) and is_instance_valid(_plant_btns[id]):
+		_plant_btns[id].icon = tex
 
 
 func update_buy_selection(selected: Furniture, info: String, holding: String) -> void:
@@ -1355,7 +1361,11 @@ func _show_category(c: String) -> void:
 	for ch in _items.get_children():
 		ch.queue_free()
 	_item_btns.clear()
-	for id in Catalog.defs_in_category(c):
+	var ids: Array = Catalog.defs_in_category(c)
+	var side_r := clampf((_content_size.y - 8.0) * 0.5, 58.0, 76.0)
+	var rows := maxi(1, int((_content_size.y + 8.0) / (side_r + 8.0)))
+	_items.columns = maxi(1, ceili(float(ids.size()) / rows))
+	for id in ids:
 		var d: Dictionary = Catalog.DEFS[id]
 		# come nel primo The Sims: solo l'icona. Il prezzo compare passandoci sopra,
 		# un clic prende l'oggetto, il doppio clic apre la sua scheda
@@ -1573,12 +1583,30 @@ func _choose_tool(t: String) -> void:
 				_swatches.add_child(_swatch(tr.a, "%s %s" % [tr.name, Game.format_money(tr.price)], func(): tool_chosen.emit("terrain", i)))
 			tool_chosen.emit("terrain", 1)
 		"plant":
+			# come nel menù Compra: le immagini delle piante, prezzo al passaggio,
+			# clic per sceglierla, doppio clic per la scheda
+			var pg := ButtonGroup.new()
+			_plant_btns.clear()
 			for i in Giardino.IDS.size():
-				var d: Dictionary = Catalog.DEFS[Giardino.IDS[i]]
-				var b := _button("%s %s" % [d.name, Game.format_money(d.price)], func(): tool_chosen.emit("plant", i))
-				b.custom_minimum_size = Vector2(150, 38)
-				b.add_theme_font_size_override("font_size", 13)
+				var pid: String = Giardino.IDS[i]
+				var d: Dictionary = Catalog.DEFS[pid]
+				var b := _button("", func(): tool_chosen.emit("plant", i))
+				b.toggle_mode = true
+				b.button_group = pg
+				b.custom_minimum_size = Vector2(44, 44)
+				b.expand_icon = true
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.add_theme_constant_override("icon_max_width", 40)
+				if _icons.has(pid):
+					b.icon = _icons[pid]
+				b.disabled = Game.money < int(d.price)
+				b.mouse_entered.connect(func(): _show_price(b, pid))
+				b.mouse_exited.connect(func(): if _price_tip: _price_tip.visible = false)
+				b.gui_input.connect(func(ev: InputEvent):
+					if ev is InputEventMouseButton and ev.pressed and ev.double_click and ev.button_index == MOUSE_BUTTON_LEFT:
+						show_item_info(pid))
 				_swatches.add_child(b)
+				_plant_btns[pid] = b
 			tool_chosen.emit("plant", -1)
 		"wall", "paint":
 			for i in Catalog.WALL_COLORS.size():

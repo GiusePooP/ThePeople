@@ -158,7 +158,7 @@ static func meal_chain(sim: Sim, a: SimAction) -> Array:
 	var cid := randi()
 	var take := {"id": "ingredienti", "label": "Prendi gli ingredienti", "dur": 3.0, "fx": {}, "use": "near", "pose": "use", "food_cost": units}
 	chain.append(SimAction.use(fridge, take, a.autonomous))
-	var counter: Furniture = _nearest(lot, sim, ["piano_cucina"])
+	var counter: Furniture = _nearest(lot, sim, ["piano_cucina", "isola_cucina"])
 	var meal: float = float(a.adef.get("meal", 1.5))
 	if counter:
 		var chop := {"id": "taglia", "label": "Taglia gli ingredienti", "dur": 10.0 if what != "pasto" else 8.0, "fx": {}, "use": "near", "pose": "chop", "prop": "coltello", "lean": 0.28, "skill": "cucina", "skill_rate": 0.01,

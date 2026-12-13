@@ -415,7 +415,21 @@ func _locked_mix(a: BodyPose, b: BodyPose, u: float, refs: Dictionary) -> BodyPo
 	return out
 
 
+## Punto da guardare (la TV): la testa ci si gira, ma solo quanto un collo vero.
+var look_point: Variant = null
+var _look_k := 0.0
+
+
 func _apply(p: BodyPose) -> void:
+	if look_point != null or _look_k > 0.0:
+		_look_k = move_toward(_look_k, 1.0 if look_point != null else 0.0, 0.05)
+		if look_point != null:
+			var loc := SimPoses.chest_point(p, rig_local(look_point))
+			var yaw := clampf(atan2(loc.x, maxf(loc.z, 0.05)), -1.0, 1.0)    # niente teste da gufo
+			var pitch := clampf(-atan2(loc.y - SimPoses.HEAD_Y - 0.1, maxf(Vector2(loc.x, loc.z).length(), 0.1)), -0.45, 0.45)
+			set_meta("look_hp", Vector2(yaw, pitch))
+		var hp: Vector2 = get_meta("look_hp", Vector2.ZERO)
+		p.head = Vector3(lerpf(p.head.x, hp.y, _look_k), lerpf(p.head.y, hp.x, _look_k), p.head.z)
 	_rig.position = p.root_pos
 	_rig.rotation = p.root_rot
 	_hips.position = Vector3(0, HIP_Y, 0) + p.pelvis
@@ -653,6 +667,10 @@ func set_prop(name: String) -> void:
 		"telecomando":
 			_part(_prop, MeshUtil.box(Vector3(0.045, 0.16, 0.025)), Vector3(0, -0.05, 0.03), Ps1.mat(Color("#232326")))
 			_part(_prop, MeshUtil.box(Vector3(0.012, 0.012, 0.006)), Vector3(0, -0.11, 0.045), Ps1.mat(Color("#d63b2a")))
+		"tazza":
+			_part(_prop, HorrorEntity.cyl(0.035, 0.03, 0.06, 10), Vector3(0, -0.04, 0.05), Ps1.mat(Color("#f4f0e6")))
+			_part(_prop, HorrorEntity.cyl(0.03, 0.03, 0.005, 10), Vector3(0, -0.012, 0.05), Ps1.mat(Color("#4a2a1a")))
+			_part(_prop, MeshUtil.box(Vector3(0.012, 0.03, 0.025)), Vector3(0.04, -0.04, 0.05), Ps1.mat(Color("#f4f0e6")))
 		"patatine":
 			_part(_prop, MeshUtil.box(Vector3(0.13, 0.2, 0.05)), Vector3(0, -0.06, 0.05), Ps1.mat(Color("#e8c22a")))
 			_part(_prop, MeshUtil.box(Vector3(0.135, 0.05, 0.052)), Vector3(0, -0.04, 0.05), Ps1.mat(Color("#c9302c")))

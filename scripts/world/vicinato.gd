@@ -17,6 +17,7 @@ const NAME := "Isola Sant'Elmo"
 const SURNAMES := ["Rossi", "Bianchi", "Esposito", "Ferri", "Greco", "Conti", "Moretti", "Russo", "Romano", "Colombo", "Ricci", "Marino", "Gallo", "Costa", "Fontana", "Rizzo", "Lombardi", "Barbieri", "De Luca", "Mancini", "Caruso", "Leone", "Longo", "Sartori"]
 
 static var data: Dictionary = {}
+static var starter_data: Dictionary = {}     # la casetta arredata, per vederla sull'isola
 
 
 # --- indice --------------------------------------------------------------------

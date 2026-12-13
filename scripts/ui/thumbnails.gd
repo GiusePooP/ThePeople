@@ -45,6 +45,11 @@ func render_all() -> void:
 		f.setup(id, Vector2i.ZERO, 0, false)
 		f.position = Vector3.ZERO
 		var d: Dictionary = Catalog.DEFS[id]
+		if d.has("garden"):
+			# nell'icona la pianta è già cresciuta, non un germoglio
+			f.plant = Giardino.new_state()
+			f.plant["age"] = Giardino.GROW_DAYS * 1440.0
+			Giardino.refresh_visual(f)
 		var s: Vector2i = d.size
 		var extent := maxf(maxf(s.x, s.y), float(d.height)) * 1.25
 		_cam.size = extent

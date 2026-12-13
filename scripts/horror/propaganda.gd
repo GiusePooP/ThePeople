@@ -71,13 +71,13 @@ func on_action_tick(sim: Sim, a: SimAction, dm: float) -> void:
 
 
 func action_ok(f: Furniture, ad: Dictionary) -> bool:
-	if f.def_id == "tv" and ad.get("id", "") == "canale_notturno":
+	if f.kind() == "tv" and ad.get("id", "") == "canale_notturno":
 		return channel_on()
 	return true
 
 
 func action_label(f: Furniture, ad: Dictionary, label: String) -> String:
-	if emergency() and (f.def_id == "tv" and ad.get("id", "") == "guarda" or ad.get("id", "") == "tv_seduto"):
+	if emergency() and (f.kind() == "tv" and ad.get("id", "") == "guarda" or ad.get("id", "") == "tv_seduto"):
 		return label + " " + Lang.t("(solo il canale d'emergenza)")
 	return label
 

@@ -12,6 +12,7 @@ const WALK_W := 2.2
 const LOT_R := 46.0
 const LOT_W := 16.0           # lungo la strada
 const LOT_D := 13.0           # verso il mare
+const MINI_SCALE := 0.65      # il lotto vero (24 × 20) in miniatura sull'isola
 const GROUND := 0.6
 const LIGHTHOUSE_A := deg_to_rad(-125.0)
 const PIER_A := deg_to_rad(140.0)
@@ -32,6 +33,7 @@ var _noise := FastNoiseLite.new()
 var _boats: Array = []
 var _event_lights: Array = []
 var _t := 0.0
+var focus_point: Variant = null      # punto da inquadrare da vicino (prove)
 
 
 func _ready() -> void:
@@ -258,7 +260,7 @@ func _build_road() -> void:
 		var a := _lot_angle(i)
 		var dir := Vector3(cos(a), 0, sin(a))
 		var side := Vector3(-dir.z, 0, dir.x)
-		var c := dir * (ro + WALK_W + (LOT_R - LOT_D * 0.5 - ro - WALK_W) * 0.5) + side * 3.2
+		var c := dir * (ro + WALK_W + (LOT_R - LOT_D * 0.5 - ro - WALK_W) * 0.5) - side * 3.2    # davanti al cancello
 		var len := LOT_R - LOT_D * 0.5 - ro - WALK_W + 0.6
 		_box(Vector3(len, 0.06, 3.0), c + Vector3(0, GROUND + 0.12, 0), Color("#8e8a82"), -a)
 
@@ -348,17 +350,24 @@ func _build_lamps() -> void:
 	for k in 14:
 		var a := k * TAU / 14.0 + 0.1
 		var p := Vector3(cos(a) * r, GROUND + 0.16, sin(a) * r)
-		_cyl(0.1, 0.14, 4.2, p + Vector3(0, 2.1, 0), Color("#2b2f38"), 6)
-		var arm := Vector3(cos(a), 0, sin(a)) * 0.6
-		_box(Vector3(1.2, 0.1, 0.1), p + Vector3(0, 4.2, 0) + arm * 0.5, Color("#2b2f38"), -a)
-		_sphere(0.28, p + Vector3(0, 4.05, 0) + arm, Color("#ffe2a0"), 3.0)
+		var n := Node3D.new()
+		n.position = p
+		n.rotation.y = PI * 0.5 - a                # il braccio verso la strada
+		n.scale = Vector3.ONE * 1.3
+		add_child(n)
+		var bm := StandardMaterial3D.new()
+		bm.albedo_color = Color("#ffe2a0")
+		bm.emission_enabled = true
+		bm.emission = Color("#ffcf73")
+		bm.emission_energy_multiplier = 3.0
+		Lampione.build(n, bm)
 		if k % 2 == 0:
 			var l := OmniLight3D.new()
 			l.light_color = Color("#ffd08a")
 			l.light_energy = 1.6
 			l.omni_range = 10.0
-			l.position = p + Vector3(0, 3.8, 0) + arm
-			add_child(l)
+			l.position = Vector3(0, 3.0, 0.78)
+			n.add_child(l)
 
 
 # --- ponte, faro, pontile ------------------------------------------------------------------
@@ -554,7 +563,7 @@ func _build_cars() -> void:
 			(hl.material_override as StandardMaterial3D).emission_energy_multiplier = 3.0
 		car.set_meta("a", k * TAU / 5.0)
 		car.set_meta("lane", 1.0 if k % 2 == 0 else -1.0)
-		car.set_meta("sp", 0.06 + k * 0.008)
+		car.set_meta("sp", 0.07 if k % 2 == 0 else 0.062)      # stessa corsia, stessa velocità: niente tamponamenti
 		_cars.append(car)
 
 
@@ -564,7 +573,7 @@ func _build_lot(i: int) -> void:
 	var a := _lot_angle(i)
 	var root := Node3D.new()
 	root.position = Vector3(cos(a) * LOT_R, GROUND, sin(a) * LOT_R)
-	root.rotation.y = -a - PI * 0.5        # -Z verso il centro dell'isola (la strada)
+	root.rotation.y = PI * 0.5 - a         # -Z (il davanti della casa) verso la strada
 	add_child(root)
 	var area := Area3D.new()
 	area.input_ray_pickable = true
@@ -612,6 +621,27 @@ func set_lot(i: int, l: Dictionary) -> void:
 	var dead := bool(l.get("dead", false))
 	var kind := str(l.get("kind", "vuoto"))
 	var has_house := kind != "vuoto"
+	# se c'è una casa vera (salvata, o la casetta iniziale), sull'isola si vede quella:
+	# lo stesso lotto costruito, in miniatura
+	var data: Dictionary = {}
+	if kind == "casa" or family != "":
+		data = Vicinato.read_lot(i)
+	elif kind == "iniziale":
+		data = Vicinato.starter_data
+	if not data.is_empty():
+		var holder := Node3D.new()
+		holder.rotation.y = PI                 # la strada del lotto (lato sud) verso la strada dell'isola
+		holder.scale = Vector3.ONE * MINI_SCALE
+		c.add_child(holder)
+		var mini := Miniatura.build(data, family != "" and not dead)
+		mini.position = Vector3(-Lot.SIZE.x * 0.5, 0.06, -Lot.SIZE.y * 0.5)
+		holder.add_child(mini)
+		if family == "":
+			_sale_sign(c, int(l.get("price", 0)), kind)
+		if dead:
+			_sign(c, "DISABITATA", Vector3(4.5, 0, -LOT_D * 0.5 + 1.0), Color("#1a1a1e"), Color("#cfcfd4"))
+		_event_fx(c, l, i, rng, dead)
+		return
 	# staccionata, siepe, cassetta della posta
 	_fence(c, rng, dead)
 	_mailbox(c, Vector3(-2.2, 0, -LOT_D * 0.5 + 0.8), dead)
@@ -636,6 +666,10 @@ func set_lot(i: int, l: Dictionary) -> void:
 		for k in 3:
 			_gravestone(c, Vector3(3.0 + k * 1.3, 0, 4.6 - (k % 2) * 0.8))
 		_sign(c, "DISABITATA", Vector3(4.5, 0, -LOT_D * 0.5 + 1.0), Color("#1a1a1e"), Color("#cfcfd4"))
+	_event_fx(c, l, i, rng, dead)
+
+
+func _event_fx(c: Node3D, l: Dictionary, i: int, rng: RandomNumberGenerator, dead: bool) -> void:
 	if bool(l.get("event", false)) and not dead:
 		for k in 7:
 			var fog := _sphere_in(c, rng.randf_range(1.6, 2.6), Vector3(rng.randf_range(-6, 6), 1.0, rng.randf_range(-5, 5)), Color(0.72, 1.0, 0.8, 0.22))
@@ -713,7 +747,7 @@ func _fence(c: Node3D, rng: RandomNumberGenerator, dead: bool) -> void:
 	var hd := LOT_D * 0.5 - 0.3
 	var x := -hw
 	while x <= hw:
-		if absf(x - 3.2) > 1.8 and not (dead and rng.randf() < 0.25):   # il cancello davanti al vialetto
+		if absf(x - 3.2) > 1.8 and absf(x + 0.6) > 0.7 and not (dead and rng.randf() < 0.25):   # cancello del vialetto e del sentiero
 			_box_in(c, Vector3(0.12, 0.8, 0.12), Vector3(x, 0.4, -hd), col)
 		_box_in(c, Vector3(0.12, 0.8, 0.12), Vector3(x, 0.4, hd), col)
 		x += 0.8
@@ -730,10 +764,14 @@ func _fence(c: Node3D, rng: RandomNumberGenerator, dead: bool) -> void:
 
 
 func _mailbox(c: Node3D, p: Vector3, dead: bool) -> void:
-	_box_in(c, Vector3(0.1, 1.0, 0.1), p + Vector3(0, 0.5, 0), Color("#5a4632"))
-	_box_in(c, Vector3(0.35, 0.3, 0.55), p + Vector3(0, 1.1, 0), Color("#555") if dead else Color("#2f6db0"))
+	var col := Color("#555555") if dead else Color("#2c5fb8")
+	_box_in(c, Vector3(0.2, 0.06, 0.2), p + Vector3(0, 0.03, 0), Color("#4a4a4e"))
+	_box_in(c, Vector3(0.09, 0.98, 0.09), p + Vector3(0, 0.52, 0), Color("#6b4a2a"))
+	_box_in(c, Vector3(0.3, 0.2, 0.5), p + Vector3(0, 1.13, 0), col)
+	var top := _cyl_in(c, 0.15, 0.15, 0.5, p + Vector3(0, 1.23, 0), col, 12)
+	top.rotation.x = PI * 0.5
 	if not dead:
-		_box_in(c, Vector3(0.04, 0.2, 0.08), p + Vector3(0.2, 1.3, 0.1), Color("#c0302a"))
+		_box_in(c, Vector3(0.02, 0.09, 0.14), p + Vector3(0.17, 1.36, -0.05), Color("#d63b3b"))
 
 
 const WALLS := [Color("#efe6d2"), Color("#f2d9b5"), Color("#d6e4ec"), Color("#e8c9b8"), Color("#dfe8cf"), Color("#f4efe4"), Color("#e6d0e0")]
@@ -793,7 +831,7 @@ func _sale_sign(c: Node3D, price: int, kind: String) -> void:
 	var lb := Label3D.new()
 	lb.text = "IN VENDITA\n%s" % Game.format_money(price)
 	lb.font_size = 72
-	lb.pixel_size = 0.03
+	lb.pixel_size = 0.021
 	lb.modulate = Color("#b8322e")
 	lb.outline_modulate = Color("#fbfaf2")
 	lb.outline_size = 18
@@ -943,7 +981,7 @@ func _prism_in(parent: Node3D, size: Vector3, p: Vector3, col: Color) -> MeshIns
 func _update_camera() -> void:
 	var y := _yaw + sin(_drift) * 0.08
 	var dir := Vector3(sin(y) * cos(_pitch), sin(_pitch), cos(y) * cos(_pitch))
-	var target := Vector3(sin(y), 0, cos(y)) * 16.0
+	var target: Vector3 = focus_point if focus_point != null else Vector3(sin(y), 0, cos(y)) * 16.0
 	camera.position = dir * _dist + target
 	camera.look_at(target, Vector3.UP)
 

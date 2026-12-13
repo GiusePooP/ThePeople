@@ -13,7 +13,7 @@ const PRANK_WINDOW := 3 * 1440.0
 const DOCTOR_HOUR := 11           # ora della visita di controllo (giorni feriali)
 const ILL_DAYS := Vector2(2.0, 3.5)
 
-const ELECTRIC := ["frigorifero", "tv", "stereo", "forno", "lavastoviglie", "lavatrice", "microonde", "computer", "fornello", "telefono", "lampada", "radio", "console", "acquario"]
+const ELECTRIC := ["frigorifero", "tv", "tv_lcd", "arcade", "radio", "ventilatore", "caffettiera", "tostapane", "tapis_roulant", "stereo", "forno", "lavastoviglie", "lavatrice", "microonde", "computer", "fornello", "telefono", "lampada", "radio", "console", "acquario"]
 
 const PRANKS := [
 	"«Pronto, è il frigorifero che cammina? Allora corra a prenderlo!» Click. %s ride da solo per un minuto buono.",
@@ -102,6 +102,16 @@ static func handle(sim: Sim, special: String) -> bool:
 			_call_sick(sim)
 		"quit_job":
 			_quit(sim)
+		"dishwasher":
+			# la lavastoviglie si porta via tutti i piatti sporchi di casa
+			var n := 0
+			for pl in sim.lot.plates.duplicate():
+				if is_instance_valid(pl) and not pl.has_meta("left"):
+					sim.lot.remove_plate(pl)
+					n += 1
+			Game.notify("%s carica la lavastoviglie: %s" % [sim.sim_name, ("%d piatti tornano puliti." % n) if n > 0 else "non c'era niente da lavare, ma il rumore rilassa."])
+		"hide":
+			Game.notify("%s si chiude nell'armadio, al buio, tra i cappotti. Respira piano. Fuori, per un po', non succede niente." % sim.sim_name)
 		"order_pizza":
 			Visite.order_pizza(sim)
 		"maid":

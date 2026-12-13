@@ -13,7 +13,7 @@ const MAID_PRICE := 50
 const MAID_HOUR := 9
 const MAID_SHIFT := 180.0         # minuti al massimo per visita
 const THIEF_MIN_DAY := 3
-const THIEF_STEAL := ["tv", "stereo", "computer", "telescopio", "scultura", "acquario", "pendolo", "scacchiera", "cavalletto", "lampada_arco", "lampadario", "specchio", "panca_pesi"]
+const THIEF_STEAL := ["tv", "tv_lcd", "arcade", "radio", "macchina_cucire", "microscopio", "stereo", "computer", "telescopio", "scultura", "acquario", "pendolo", "scacchiera", "cavalletto", "lampada_arco", "lampadario", "specchio", "panca_pesi"]
 
 static var q: Quartiere
 

@@ -57,7 +57,7 @@ static func choose(sim: Sim) -> void:
 			if s > best_score:
 				best_score = s
 				best = SimAction.use(f, ad, true)
-				if f.def_id == "tv":
+				if f.kind() == "tv":
 					# meglio guardarla comodi, se c'è un posto a sedere vicino
 					var seated := Interazioni.tv_seat_action(fl if fl else sim.lot, f, sim, true)
 					if seated:

@@ -466,28 +466,14 @@ func _build_street_lamps() -> void:
 		n.position = Vector3(x + 0.5, 0, Lot.SIZE.y + (6.0 if far else 1.0))
 		n.rotation.y = PI if far else 0.0
 		add_child(n)
-		var pole := MeshInstance3D.new()
-		pole.mesh = HorrorEntity.cyl(0.05, 0.07, 3.2, 8)
-		pole.material_override = Ps1.mat(Color("#3b3f46"))
-		pole.position.y = 1.6
-		n.add_child(pole)
-		var arm := MeshInstance3D.new()
-		arm.mesh = MeshUtil.box(Vector3(0.06, 0.06, 0.7))
-		arm.material_override = Ps1.mat(Color("#3b3f46"))
-		arm.position = Vector3(0, 3.15, 0.3)
-		n.add_child(arm)
-		var bulb := MeshInstance3D.new()
-		bulb.mesh = MeshUtil.box(Vector3(0.3, 0.12, 0.4))
 		var bm := StandardMaterial3D.new()
 		bm.albedo_color = Color("#ffe3a0")
 		bm.emission_enabled = true
 		bm.emission = Color("#ffcf73")
 		bm.emission_energy_multiplier = 0.0
-		bulb.material_override = bm
-		bulb.position = Vector3(0, 3.08, 0.6)
-		n.add_child(bulb)
+		Lampione.build(n, bm)
 		var light := OmniLight3D.new()
-		light.position = Vector3(0, 2.9, 0.6)
+		light.position = Vector3(0, 3.05, 0.78)
 		light.light_color = Color("#ffd28a")
 		light.light_energy = 3.0
 		light.omni_range = 9.0

@@ -914,6 +914,24 @@ func _place_and_do(a: SimAction, seat: int) -> void:
 			up = f.seat_pos(seat)
 		position = f.world_point(up)
 		rotation.y = f.rotation.y + float(a.adef.get("use_yaw", 0.0))
+		if f.def.has("seat_yaw") and seat >= 0:
+			rotation.y = f.rotation.y + float(f.def.seat_yaw[seat])
+		if a.has_meta("tv_yaw"):
+			rotation.y = float(a.get_meta("tv_yaw"))      # girato sulla sedia verso la TV
+		if a.adef.get("chess", false):
+			# a scacchi: seduto se da quel lato c'è una sedia rivolta verso il tavolino,
+			# altrimenti in piedi a bordo tavolo
+			var side := 1.0 if up.z > 0.0 else -1.0
+			var w := f.center() + f.rotate_local(Vector2(0, side))
+			var ch: Furniture = lot.occupied.get(Vector2i(floori(w.x), floori(w.y)))
+			var sitting := ch != null and ch.has_part("sedia") and Interazioni.facing(lot, ch) == f
+			if sitting:
+				position = ch.world_point(Vector3(0, 0, 0.05))
+				a.pose = "sit"
+			else:
+				position = f.world_point(Vector3(0, 0, side * 0.62))
+				a.pose = "stand"
+				a.on_object = false
 	elif f.is_wall_item():
 		# davanti all'oggetto appeso, rivolto verso il muro
 		position = f.world_point(Vector3(0, 0, 0.12))
@@ -1171,7 +1189,7 @@ func _wash_step(a: SimAction) -> void:
 		a.plate = null
 		a.extra_cell = Vector2i(count, 0)
 		body.set_prop("piatto_sporco")
-		var sinks := lot.furniture.filter(func(f): return f.def_id == "lavandino" and f.is_free_for(self))
+		var sinks := lot.furniture.filter(func(f): return f.kind() == "lavandino" and f.is_free_for(self))
 		var goals: Array = []
 		var sink: Furniture = null
 		for f in sinks:
@@ -1200,6 +1218,17 @@ func _wash_step(a: SimAction) -> void:
 	a.fx = {"igiene": 0.3}
 	a.dur = 8.0 + 5.0 * maxi(0, a.extra_cell.x - 1)     # una pila richiede più tempo
 	a.pose = "wash"
+	# si accosta al lavandino col piatto in mano, poi apre l'acqua
+	if visible and not dead:
+		var spot := f.world_point(Vector3(0.0, 0.0, Transizioni.SINK_D))
+		a.state = "enter"
+		a.owner = self
+		_seq = Sequenza.new(self, [Transizioni.walk_step(position, spot, Transizioni.yaw_of(f, PI)), {"pose": "stand", "dur": 0.2}], func():
+			_seq = null
+			if current == a:
+				_enter_do(a))
+		_seq.start()
+		return
 	_enter_do(a)
 
 
@@ -1548,6 +1577,7 @@ func _end_now() -> void:
 	if a == null:
 		return
 	current = null
+	body.look_point = null
 	body.partner = null
 	body.lie_curl = false
 	body.stair = null

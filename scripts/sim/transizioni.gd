@@ -18,7 +18,7 @@ static func enter(s: Sim, a: SimAction, seat: int) -> Array:
 		return _fridge_in(s, f, id)
 	if id == "tv_seduto" and is_instance_valid(a.extra):
 		return _tv_seated_in(s, a, seat)
-	if f.def_id == "tv" and id in ["guarda", "canale_notturno"]:
+	if f.kind() == "tv" and id in ["guarda", "canale_notturno"]:
 		return _tv_button(s, f, true)
 	if f.def_id.begins_with("letto") and id == "rifai":
 		return _make_bed(s, f, a, seat)
@@ -28,7 +28,7 @@ static func enter(s: Sim, a: SimAction, seat: int) -> Array:
 		return _wc_in(s, f, a)
 	if f.def_id == "wc" and id in ["pulisci_sanitario", "stura"]:
 		return _wc_lid(s, f, a, true)
-	if f.def_id == "lavandino" and id == "lava":
+	if f.kind() == "lavandino" and id == "lava":
 		return _sink(s, f, true)
 	if f.def_id == "vasca" and id == "bagno":
 		return _tub_in(s, f, a)
@@ -42,7 +42,7 @@ static func enter(s: Sim, a: SimAction, seat: int) -> Array:
 		return _pc_in(s, f, a)
 	if _seat_kind(f) != "" and a.adef.get("use", "") == "on" and a.pose != "lie":
 		return _seat_in(s, f, a, seat)
-	if f.def_id == "divano" and a.pose == "lie":
+	if f.kind() == "divano" and a.pose == "lie":
 		return _nap_in(s, f, a)
 	return _misc_in(s, f, a, seat)
 
@@ -65,7 +65,7 @@ static func exit(s: Sim, a: SimAction) -> Array:
 		return _fridge_out(s, f)
 	if id == "tv_seduto" and is_instance_valid(a.extra):
 		return _tv_seated_out(s, a)
-	if f.def_id == "tv" and id in ["guarda", "canale_notturno"]:
+	if f.kind() == "tv" and id in ["guarda", "canale_notturno"]:
 		return _tv_button(s, f, false)
 	if f.def_id.begins_with("letto") and a.pose == "lie" and a.has_meta("bed"):
 		return _bed_out(s, f, a)
@@ -73,7 +73,7 @@ static func exit(s: Sim, a: SimAction) -> Array:
 		return _wc_out(s, f, a)
 	if f.def_id == "wc" and id in ["pulisci_sanitario", "stura"] and a.has_meta("wc_lid"):
 		return _wc_lid(s, f, a, false)
-	if f.def_id == "lavandino" and id == "lava":
+	if f.kind() == "lavandino" and id == "lava":
 		return _sink(s, f, false)
 	if f.def_id == "vasca" and id == "bagno" and a.has_meta("tub"):
 		return _tub_out(s, f, a)
@@ -84,7 +84,7 @@ static func exit(s: Sim, a: SimAction) -> Array:
 		if not s.queue.is_empty() and (s.queue[0] as SimAction).furniture == f and (s.queue[0] as SimAction).adef.get("use", "") == "on":
 			return []
 		return _seat_out(s, f, a)
-	if f.def_id == "divano" and a.pose == "lie" and a.has_meta("nap"):
+	if f.kind() == "divano" and a.pose == "lie" and a.has_meta("nap"):
 		return _nap_out(s, f, a)
 	return _misc_out(s, f, a)
 
@@ -193,8 +193,20 @@ static func _tv_seated_in(s: Sim, a: SimAction, seat: int) -> Array:
 	var pos := placement(f, a, seat)
 	var yaw := _yaw_of(f, float(a.adef.get("use_yaw", 0.0)))
 	var sh := float(a.adef.get("seat", 0.47))
-	var aim := func(): return _tv_point(tv)
 	var st: Array = _seat_in(s, f, a, seat) if _seat_kind(f) != "" else [{"pose": "sit", "seat": sh, "pos": pos, "yaw": yaw, "dur": 0.9, "blend": 0.9}]
+	# se la sedia guarda da un'altra parte, il Sim si gira sulla seduta verso la TV:
+	# sulla sedia anche di traverso (le gambe escono di lato, mai nello schienale),
+	# su divano e poltrona solo un poco
+	var want := atan2(_tv_point(tv).x - pos.x, _tv_point(tv).z - pos.z)
+	var delta := angle_difference(yaw, want)
+	var limit := deg_to_rad(80.0) if _seat_kind(f) == "chair" else deg_to_rad(30.0)
+	var turn := clampf(delta, -limit, limit)
+	if absf(turn) > deg_to_rad(12.0):
+		yaw += turn
+		a.set_meta("tv_yaw", yaw)
+		st.append({"pose": "sit", "seat": sh, "pos": pos, "yaw": yaw, "dur": 0.6, "blend": 0.5})
+	var aim := func(): return _aim_within(s, _tv_point(tv))
+	st.append({"dur": 0.01, "call": func(): s.body.look_point = _tv_point(tv)})
 	return st + [
 		{"pose": "remote", "seat": sh, "reach": {"at": aim}, "prop": "telecomando", "dur": 0.8, "blend": 0.45},
 		{"dur": 0.45, "call": func(): tv.set_active(true)},
@@ -202,10 +214,24 @@ static func _tv_seated_in(s: Sim, a: SimAction, seat: int) -> Array:
 	]
 
 
+## Il punto verso cui allungare il braccio, ma mai dietro le spalle: se la TV è
+## troppo di lato, il telecomando punta più avanti possibile da quella parte.
+static func _aim_within(s: Sim, target: Vector3) -> Vector3:
+	var from := s.global_position + Vector3(0, 1.1, 0)
+	var d := target - from
+	var face := s.rotation.y
+	var ang := atan2(d.x, d.z)
+	var lim := deg_to_rad(60.0)
+	var da := clampf(angle_difference(face, ang), -lim, lim)
+	var a2 := face + da
+	var flat := Vector2(d.x, d.z).length()
+	return from + Vector3(sin(a2) * flat, d.y, cos(a2) * flat).normalized() * 0.9
+
+
 static func _tv_seated_out(s: Sim, a: SimAction) -> Array:
 	var tv: Furniture = a.extra
 	var sh := float(a.adef.get("seat", 0.47))
-	var aim := func(): return _tv_point(tv)
+	var aim := func(): return _aim_within(s, _tv_point(tv))
 	var off := func():
 		var others := Game.sims.filter(func(o): return o != s and o.current and o.current.extra == tv)
 		if others.is_empty() and tv.user == null:
@@ -213,7 +239,7 @@ static func _tv_seated_out(s: Sim, a: SimAction) -> Array:
 	var st: Array = [
 		{"pose": "remote", "seat": sh, "reach": {"at": aim}, "prop": "telecomando", "dur": 0.8, "blend": 0.45},
 		{"dur": 0.45, "call": off},
-		{"pose": "sit", "seat": sh, "dur": 0.45, "blend": 0.4, "prop_end": ""},
+		{"pose": "sit", "seat": sh, "dur": 0.45, "blend": 0.4, "prop_end": "", "call": func(): s.body.look_point = null},
 	]
 	var f: Furniture = a.furniture
 	if a.has_meta("seat_geo") and not (not s.queue.is_empty() and (s.queue[0] as SimAction).furniture == f):
@@ -323,7 +349,7 @@ static func _make_bed(s: Sim, f: Furniture, a: SimAction, seat: int) -> Array:
 static func _seat_kind(f: Furniture) -> String:
 	if f.has_part("sedia"):
 		return "chair"
-	if f.def_id in ["divano", "poltrona"]:
+	if f.kind() in ["divano", "poltrona"]:
 		return "sofa"
 	if f.def_id == "pianoforte":
 		return "bench"
@@ -495,9 +521,20 @@ static func _wc_lid(s: Sim, f: Furniture, a: SimAction, open: bool) -> Array:
 
 
 ## Lavandino: apre il rubinetto, si lava, lo chiude e si scrolla le mani.
+## Quanto il Sim sta davanti al centro del lavandino: attaccato al bordo del catino.
+const SINK_D := 0.4
+
+static func walk_step(from: Vector3, to: Vector3, yaw: float) -> Dictionary:
+	return _walk(from, to, yaw)
+
+
+static func yaw_of(f: Furniture, extra: float = 0.0) -> float:
+	return _yaw_of(f, extra)
+
+
 static func _sink(s: Sim, f: Furniture, on: bool) -> Array:
-	var spot := f.world_point(Vector3(0.0, 0.0, 0.6))
-	var knob := func(): return f.global_transform * Vector3(0.1, 0.99, -0.3)
+	var spot := f.world_point(Vector3(0.0, 0.0, SINK_D))
+	var knob := func(): return f.global_transform * Vector3(0.13, 1.0, -0.33)
 	var st: Array = []
 	if on:
 		st.append(_walk(s.position, spot, _yaw_of(f, PI)))

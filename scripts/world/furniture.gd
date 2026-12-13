@@ -104,6 +104,12 @@ func world_point(local: Vector3) -> Vector3:
 
 # --- occupazione ---------------------------------------------------------------
 
+## Che oggetto è "di fatto": le varianti (divano in pelle, lavello...) si comportano
+## come l'oggetto di base da cui derivano.
+func kind() -> String:
+	return str(def.get("like", def_id))
+
+
 func seat_count() -> int:
 	return def.get("seats", []).size()
 
@@ -322,6 +328,40 @@ func refresh_meta_parts() -> void:
 	for e in _meta_parts:
 		if is_instance_valid(e[0]):
 			(e[0] as Node3D).visible = has_meta(e[1])
+
+
+## Durante la partita, a turno, un pezzo si alza, si sposta di qualche casella e si
+## riappoggia (con un piccolo arco), come lo muoverebbe una mano.
+func _chess_tick(dt: float) -> void:
+	if not _chess_move.is_empty():
+		var mv := _chess_move
+		mv.t = minf(1.0, float(mv.t) + dt / 0.6)
+		var m: MeshInstance3D = mv.m
+		var k: float = mv.t
+		m.position = (mv.from as Vector3).lerp(mv.to, k) + Vector3(0, sin(k * PI) * 0.07, 0)
+		if k >= 1.0:
+			_chess_move = {}
+		return
+	_chess_t += dt
+	if _chess_t < 2.6:
+		return
+	_chess_t = 0.0
+	var mine := _chess.filter(func(m): return is_instance_valid(m) and float(m.get_meta("side", 0)) == float(_chess_turn))
+	if mine.is_empty():
+		return
+	var m: MeshInstance3D = mine.pick_random()
+	var sq := 0.0625
+	var target := Vector3.ZERO
+	for tries in 12:
+		var dx := randi_range(-2, 2) * sq
+		var dz := -float(_chess_turn) * randi_range(1, 2) * sq
+		target = m.position + Vector3(dx, 0, dz)
+		if absf(target.x) <= 0.22 and absf(target.z) <= 0.22 and not _chess.any(func(o): return o != m and (o.position - target).length() < 0.02):
+			break
+		target = m.position
+	_chess_move = {"m": m, "from": m.position, "to": target, "t": 0.0}
+	_chess_turn = -_chess_turn
+	Audio.sfx_at(self, global_position + Vector3(0, 0.8, 0), "ui_click", -16.0)
 
 
 func set_active(on: bool) -> void:
@@ -680,6 +720,11 @@ func set_stink(on: bool) -> void:
 
 
 var _breath_t := 0.0
+var _swing_t := 0.0
+var _chess: Array = []          # i pezzi degli scacchi
+var _chess_t := 0.0
+var _chess_move: Dictionary = {}   # mossa in corso: {"m", "from", "to", "t"}
+var _chess_turn := 1
 
 
 func has_stink() -> bool:
@@ -706,8 +751,13 @@ func _process(delta: float) -> void:
 			w.position.x = float(w.get_meta("x")) + sin(t * 2.0 + ph) * 0.06
 			w.rotation.z = sin(t * 3.0 + ph) * 0.45
 			w.scale = Vector3.ONE * maxf(0.05, 1.0 - absf(k - 0.5) * 1.8)
+	if not _chess.is_empty() and _active and Game.speed > 0:
+		_chess_tick(delta * minf(float(Game.speed), 3.0))
 	if not _swing.is_empty():
-		var a := sin(Time.get_ticks_msec() / 1000.0 * PI * (0.5 if Game.speed == 0 else 1.0)) * 0.22
+		# il pendolo va col tempo del gioco: in pausa si ferma dov'è
+		if Game.speed > 0:
+			_swing_t += delta
+		var a := sin(_swing_t * PI) * 0.22
 		for pv in _swing:
 			pv.rotation.z = a
 	if not _active or _screen_mat == null:
@@ -803,6 +853,9 @@ func _build() -> void:
 			_idle_parts.append(mi)
 		if p.get("fish", false) and not ghost:
 			_fish_parts.append([mi, mi.transform, p.color])
+		if p.has("chess") and not ghost:
+			mi.set_meta("side", float(p.chess))
+			_chess.append(mi)
 		if p.get("active_only", false) and not ghost:
 			mi.visible = false
 			_active_parts.append(mi)

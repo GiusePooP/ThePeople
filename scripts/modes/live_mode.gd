@@ -208,7 +208,7 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 	var labels: Array = acts.map(func(a): return Cucina.shop_label() if a.get("expand", "") == "shop" else (Game.director.action_label(f, a) if Game.director else a.label))
 	var makers: Array = acts.map(func(ad): return func(): return SimAction.use(f, ad))
 	# la TV si può guardare anche seduti, se nella stessa stanza c'è un divano o una sedia
-	if f.has_screen() and f.def_id == "tv" and sim and over.is_empty():
+	if f.has_screen() and f.kind() == "tv" and sim and over.is_empty():
 		var seated := Interazioni.tv_seat_action(lot, f, sim)
 		if seated:
 			labels.append(seated.label)

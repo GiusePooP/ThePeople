@@ -33,13 +33,13 @@ static func find_seat(lot: Lot, sim: Sim, room_cell: Vector2i = Vector2i(-1, -1)
 	var bd := INF
 	var room := lot.room_of(room_cell) if room_cell.x >= 0 else -999
 	for f in lot.furniture:
-		if not prefer.has(f.def_id) or not f.is_free_for(sim):
+		if not prefer.has(f.kind()) or not f.is_free_for(sim):
 			continue
 		if room != -999 and lot.room_of(f.anchor) != room:
 			continue
 		if lot.access_cells_for(f).is_empty():
 			continue
-		var d := Vector2(sim.cell).distance_to(f.center()) - prefer.find(f.def_id) * 0.01
+		var d := Vector2(sim.cell).distance_to(f.center()) - prefer.find(f.kind()) * 0.01
 		if d < bd:
 			bd = d
 			best = f
@@ -66,7 +66,7 @@ static func dining_seat(lot: Lot, sim: Sim) -> Dictionary:
 		var tier := -1
 		var ad := {}
 		var plate := Vector3.INF
-		if f.def_id in ["sedia", "sedia_ufficio"]:
+		if f.kind() in ["sedia", "sedia_ufficio"]:
 			var t := facing(lot, f)
 			var sa := seat_adef(f)
 			ad = {"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO)}
@@ -74,9 +74,9 @@ static func dining_seat(lot: Lot, sim: Sim) -> Dictionary:
 			var busy: bool = t != null and lot.top_at(Vector2i(floori(front.x), floori(front.y))) != null
 			if t and busy:
 				tier = 2     # lì davanti c'è il computer o una lampada: niente piatto sul tavolo
-			elif t and t.def_id == "tavolo":
+			elif t and t.kind() == "tavolo":
 				tier = 0
-			elif t and DESKS.has(t.def_id):
+			elif t and DESKS.has(t.kind()):
 				tier = 1
 			else:
 				tier = 2
@@ -84,7 +84,7 @@ static func dining_seat(lot: Lot, sim: Sim) -> Dictionary:
 				# il piatto vicino al bordo, davanti alla sedia, appoggiato sul piano
 				var fw := f.center() + f.rotate_local(Vector2(0, 1)) * 0.64
 				plate = Vector3(fw.x, float(t.def.surface) + 0.013, fw.y)
-		elif SEATS.has(f.def_id) or f.def_id == "poltrona":
+		elif SEATS.has(f.kind()):
 			var sa := seat_adef(f)
 			ad = {"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO)}
 			tier = 2

@@ -257,7 +257,7 @@ static func cam(h, parent: Control, spots: Dictionary, sz: int, normal: StyleBox
 	for k in spots:
 		var p: Vector2 = spots[k]
 		if k == "luce":
-			var lb := icon_btn(h, "modo_vivi", "In Compra e Costruisci: vedi la casa come a mezzogiorno anche di notte", func():
+			var lb := icon_btn(h, "casa", "In Compra e Costruisci: vedi la casa come a mezzogiorno anche di notte", func():
 				Game.day_light = not Game.day_light
 				h._light_btn.set_pressed_no_signal(Game.day_light), sz, normal, on)
 			lb.icon = null

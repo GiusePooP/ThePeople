@@ -17,7 +17,7 @@ void fragment() {
 	vec3 img = texture(tex, UV).rgb;
 	float n = noise(UV * vec2(6.0, 4.5)) * 0.55 + noise(UV * vec2(19.0, 14.0)) * 0.3 + noise(UV * vec2(53.0, 41.0)) * 0.15;
 	float k = clamp(progress * 1.25 - 0.1, 0.0, 1.0);
-	float reveal = smoothstep(k - 0.04, k + 0.04, 1.0 - n);
+	float reveal = 1.0 - smoothstep(k - 0.04, k + 0.04, 1.0 - n);
 	if (progress >= 0.999) { reveal = 1.0; }
 	if (progress <= 0.0) { reveal = 0.0; }
 	// bozza a matita sotto il colore, appena si inizia
