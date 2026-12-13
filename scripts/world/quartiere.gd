@@ -29,6 +29,7 @@ var _next_convoy := 40.0
 func setup(l: Lot, d) -> void:
 	lot = l
 	director = d
+	Visite.q = self
 
 
 func reset() -> void:
@@ -64,9 +65,17 @@ func on_hour(day: int, hour: int) -> void:
 	if hour >= 10 and hour <= 17 and _visit_day != day and randf() < 0.1 * Game.society():
 		_visit_day = day
 		_neighbor()
+	if hour == 7:
+		Visite.morning_news()
+
+
+## Le visite che non aspettano gli eventi (il ladro, la pizza, le pulizie, i passanti).
+func on_hour_visits(day: int, hour: int) -> void:
+	Visite.on_hour(day, hour)
 
 
 func tick(dm: float) -> void:
+	Visite.tick()
 	for w in _walkers.duplicate():
 		var s: Sim = w.sim
 		if not is_instance_valid(s) or s.dead:
@@ -75,6 +84,8 @@ func tick(dm: float) -> void:
 		s.tick(dm)
 		if w.role == "vicino":
 			_friendship(w, dm)
+		elif w.role == "passante":
+			Visite.wave(w)
 		# niente vicini "incastrati": se la visita sfora, se ne vanno comunque
 		if w.role == "vicino" and w.stage == "visit" and Game.minutes >= w.until + 20.0:
 			s.speak("neighbor_bye", 4.0)
@@ -93,6 +104,8 @@ func tick(dm: float) -> void:
 func _step(w: Dictionary) -> void:
 	var s: Sim = w.sim
 	if s.current != null or not s.queue.is_empty():
+		return
+	if Visite.step(w):
 		return
 	match w.role:
 		"traslocatore":
@@ -122,6 +135,7 @@ func _step(w: Dictionary) -> void:
 					c = door[0]
 				var p := Lot.cell_center(c) + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
 				lot.add_paper(p)
+				Consigli.show("giornale")
 				while lot.papers.size() > 4:
 					lot.remove_paper(lot.papers[0])
 				_send_away(w)

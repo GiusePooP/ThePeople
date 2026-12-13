@@ -201,7 +201,9 @@ static func _mess(lot: Lot) -> float:
 ## (che nessun altro stia già facendo).
 static func _chore(sim: Sim) -> SimAction:
 	var lot: Lot = sim.lot
-	if _mess(lot) < 2.5:
+	# chi è ordinato mette a posto prima, chi è disordinato lascia correre di più
+	var tidy := 1.0 if sim.npc else 1.6 - 0.12 * SimLook.pers(sim.look, "ordinato")
+	if _mess(lot) < 2.5 * tidy:
 		return null
 	var taken := func(n) -> bool:
 		return Game.sims.any(func(o): return o != sim and is_instance_valid(o) and (o.current and o.current.plate == n or o.queue.any(func(q): return q.plate == n)))

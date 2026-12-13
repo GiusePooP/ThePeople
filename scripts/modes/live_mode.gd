@@ -301,7 +301,7 @@ func _phone_menu(f: Furniture, sim: Sim, pos: Vector2, top_l: Array, top_m: Arra
 		return null)
 	labels.append("Chiama servizio…")
 	makers.append(func():
-		_phone_sub(f, sim, pos, "Servizi", ["idraulico", "elettricista", "informatico", "disinfestazione", "ordina"], by_id, reopen)
+		_phone_sub(f, sim, pos, "Servizi", ["idraulico", "elettricista", "informatico", "disinfestazione", "domestica", "ordina", "pizza"], by_id, reopen)
 		return null)
 	if sim and not sim.job.is_empty():
 		labels.append("Chiama il lavoro…")

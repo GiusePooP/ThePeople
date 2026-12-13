@@ -1156,6 +1156,7 @@ func _run() -> void:
 	_test_animations()
 	_test_transitions()
 	_test_services()
+	await _test_visits()
 
 	print("== Simulazione lunga (3 giorni, libero arbitrio)")
 	Game.free_will = true
@@ -1173,6 +1174,108 @@ func _run() -> void:
 ## Animazioni: nessuno scatto dentro le pose e nei passaggi tra tutte le coppie,
 ## piedi che non scivolano camminando, corpo che non si teletrasporta quando il
 ## Sim viene spostato per sedersi.
+func _visit_minutes(total: float) -> void:
+	var left := total
+	while left > 0.0:
+		var step := minf(left, 0.5)
+		Game.advance(step)
+		main.quartiere.tick(step)
+		for s in Game.sims:
+			s.tick(step)
+		left -= step
+		if int(left) % 30 == 0:
+			await get_tree().process_frame
+
+
+func _test_visits() -> void:
+	print("== Visite: pizza, pulizie, ladro, polizia, passanti, lettere, offerte di lavoro")
+	var q: Quartiere = main.quartiere
+	Game.money = 5000
+	for s in Game.sims:
+		s.interrupt()
+	# pizza
+	var before_plates: int = main.lot.full_plates().size()
+	while Game.hour_f() < 11.0 or Game.hour_f() > 21.0:
+		await _visit_minutes(30.0)
+	Visite.order_pizza(Game.sims[0])
+	check(Servizi.state().has("pizza_at"), "la pizza si ordina a mezzogiorno")
+	await _visit_minutes(Visite.PIZZA_WAIT + 1.0)
+	check(q._walkers.any(func(w): return w.role == "pizza"), "arriva il fattorino della pizza")
+	var m := Game.money
+	await _visit_minutes(90.0)
+	check(main.lot.full_plates().size() > before_plates and Game.money == m - Visite.PIZZA_PRICE, "pagata la pizza, le fette sono sul tavolo")
+	# pulizie
+	var door: Array = main.lot.front_door()
+	var spot := Vector2i(-1, -1)
+	for c in main.lot.floors:
+		if main.lot.is_walkable(c) and not main.lot.puddles.has(c):
+			spot = c
+			break
+	main.lot.add_puddle(spot)
+	for s in Game.sims:
+		s.visible = false     # nessuno in casa: lavora solo lei
+	Servizi.state().maid = true
+	m = Game.money
+	Visite.maid()
+	await _visit_minutes(150.0)
+	check(not main.lot.puddles.has(spot), "la donna delle pulizie asciuga la pozzanghera")
+	await _visit_minutes(Visite.MAID_SHIFT)
+	check(Game.money <= m - Visite.MAID_PRICE, "e si fa pagare")
+	Servizi.state().maid = false
+	# ladro senza antifurto: ruba la cosa che vale di più
+	var tv: Furniture = null
+	for f in main.lot.furniture:
+		if f.def_id in Visite.THIEF_STEAL and main.lot.is_indoor(f.anchor):
+			tv = f
+	check(tv != null, "in casa c'è qualcosa da rubare")
+	Visite.thief()
+	await _visit_minutes(120.0)
+	check(not is_instance_valid(tv) or not main.lot.furniture.has(tv), "il ladro ruba di notte se nessuno lo vede")
+	# con l'antifurto arriva la polizia e lo arresta
+	var al: Furniture = null
+	for c in main.lot.floors:
+		if main.lot.placement_error("allarme", c, 0) == "":
+			al = main.lot.place_furniture("allarme", c, 0)
+			break
+	check(al != null, "l'antifurto si può montare")
+	for c in main.lot.floors:
+		if main.lot.is_indoor(c) and main.lot.placement_error("stereo", c, 0) == "":
+			main.lot.place_furniture("stereo", c, 0)
+			break
+	var left_tv: Array = main.lot.furniture.filter(func(f): return f.def_id in Visite.THIEF_STEAL and main.lot.is_indoor(f.anchor))
+	var arrests := int(Servizi.state().get("arrests", 0))
+	Visite.thief()
+	await _visit_minutes(150.0)
+	check(int(Servizi.state().get("arrests", 0)) == arrests + 1, "con l'antifurto la polizia arresta il ladro")
+	check(main.lot.furniture.filter(func(f): return f.def_id in Visite.THIEF_STEAL and main.lot.is_indoor(f.anchor)).size() == left_tv.size(), "e non manca niente")
+	for s in Game.sims:
+		s.visible = true
+	# passanti
+	Visite.passerby()
+	check(q._walkers.any(func(w): return w.role == "passante"), "passa qualcuno sul marciapiede")
+	await _visit_minutes(60.0)
+	check(not q._walkers.any(func(w): return w.role == "passante" and w.stage == "go" and is_instance_valid(w.sim) and w.sim.current == null and w.sim.queue.is_empty()), "e se ne va da solo")
+	# lettere
+	m = Game.money
+	Servizi.letter("Prova", "Una lettera di prova.", 77)
+	Interazioni.check_mail(Game.sims[0])
+	check(Game.money == m + 77, "le lettere col premio si leggono dalla cassetta")
+	# offerta di lavoro (senza finestre: si accetta)
+	Game.sims[0].job = {}
+	Game.sims[0].offer_job()
+	check(not Game.sims[0].job.is_empty(), "l'offerta di lavoro del giornale si può accettare")
+	Game.sims[0].job = {}
+	# personalità
+	var sp: Sim = Game.sims[0]
+	sp.look.pers = {"ordinato": 0, "socievole": 10, "attivo": 5, "giocherellone": 5, "gentile": 5}
+	check(sp._pers_decay("sociale") > 1.3 and sp._pers_decay("igiene") > 1.1, "la personalità cambia quanto calano i bisogni")
+	sp.look.pers = SimLook.random_pers()
+	var tot := 0
+	for k in sp.look.pers:
+		tot += int(sp.look.pers[k])
+	check(tot == SimLook.PERS_POINTS, "la personalità a caso usa 25 punti")
+
+
 func _test_services() -> void:
 	print("== Telefonate di lavoro, malattia, informatico, amicizia negativa")
 	var s: Sim = Game.sims[0]

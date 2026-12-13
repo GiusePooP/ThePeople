@@ -732,6 +732,12 @@ func _build_build() -> Control:
 		var b := _icon_button(t[2], t[1], func(): _choose_tool(t[0]))
 		b.toggle_mode = true
 		b.button_group = group
+		b.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.double_click and ev.button_index == MOUSE_BUTTON_LEFT:
+				show_tool_info(t[0], t[2]))
+		if Descrizioni.TOOLS.has(t[0]) and Descrizioni.TOOLS[t[0]].size() > 3:
+			b.mouse_entered.connect(func(): _price_at(b, str(Descrizioni.TOOLS[t[0]][3])))
+			b.mouse_exited.connect(func(): if _price_tip: _price_tip.visible = false)
 		tools.add_child(b)
 		_tool_btns[t[0]] = b
 	var tip := Label.new()
@@ -893,10 +899,27 @@ func show_pie(pos: Vector2, title: String, labels: Array, cb: Callable) -> void:
 		btns.append(b)
 	var t := PanelContainer.new()
 	t.add_theme_stylebox_override("panel", UiTheme.box(Color.WHITE, UiTheme.EDGE, 16, 2, 5))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 2)
+	t.add_child(tv)
+	# come nel primo The Sims: al centro del menù la testa del Sim che farà l'azione
+	var who: Sim = Game.selected_sim
+	if who and is_instance_valid(who) and not who.dead:
+		var head := TextureRect.new()
+		head.custom_minimum_size = Vector2(56, 56)
+		head.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		head.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		head.material = HudArt.portrait_material(1.0)
+		(head.material as ShaderMaterial).set_shader_parameter("round", true)
+		head.texture = _portraits.portrait(who.look)
+		head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(head)
 	var tl := Label.new()
 	tl.text = Lang.t(title)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tl.add_theme_color_override("font_color", UiTheme.PANEL)
-	t.add_child(tl)
+	tv.add_child(tl)
 	_pie.add_child(t)
 	t.reset_size()
 	var maxw := 0.0
@@ -1303,11 +1326,24 @@ func _set_bar(b: Control, v: float, recolor: bool = true) -> void:
 var _light_btn: Button
 
 
+var _mode_now := "live"
+
 func _on_mode(m: String) -> void:
+	var was := _mode_now
+	_mode_now = m
 	if _light_btn:
 		_light_btn.visible = m in ["buy", "build"]
 	_live_box.visible = m == "live"
 	_buy_box.visible = m == "buy"
+	if m == "buy":
+		Consigli.show("compra")
+	elif m == "build":
+		Consigli.show("costruisci")
+	if m != was:
+		if _info:
+			_info.visible = false
+		if _price_tip:
+			_price_tip.visible = false
 	_build_box.visible = m == "build"
 	HudSkins.on_mode(self, _skin, m)
 	_apply_ui_scale()
@@ -1324,25 +1360,202 @@ func _show_category(c: String) -> void:
 	_item_btns.clear()
 	for id in Catalog.defs_in_category(c):
 		var d: Dictionary = Catalog.DEFS[id]
-		var label := "%s\n%s" % [d.name, Game.format_money(d.price)]
-		var b := _button(label, func(): buy_chosen.emit(id))
+		# come nel primo The Sims: solo l'icona. Il prezzo compare passandoci sopra,
+		# un clic prende l'oggetto, il doppio clic apre la sua scheda
+		var b := _button("", func(): buy_chosen.emit(id))
 		# già nello stato giusto: niente lampo di oggetti "comprabili" al cambio categoria
 		b.disabled = d.get("unbuyable", false) or Game.money < int(d.price)
 		b.toggle_mode = true
-		# due file intere nel pannello: icona e scritte un po' più compatte
-		var rows_h := clampf((_content_size.y - 8.0) * 0.5, 62.0, 80.0)
-		b.custom_minimum_size = Vector2(96, rows_h)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # i nomi lunghi vanno a capo, la griglia non si allarga
-		b.clip_text = true
+		var side := clampf((_content_size.y - 8.0) * 0.5, 58.0, 76.0)
+		b.custom_minimum_size = Vector2(side, side)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		b.expand_icon = true
-		b.add_theme_font_size_override("font_size", 12 if rows_h < 74.0 else 13)
-		b.add_theme_constant_override("icon_max_width", int(rows_h - 30.0))
+		b.add_theme_constant_override("icon_max_width", int(side - 10.0))
 		if _icons.has(id):
 			b.icon = _icons[id]
+		b.mouse_entered.connect(func(): _show_price(b, id))
+		b.mouse_exited.connect(func(): _price_tip.visible = false if _price_tip else false)
+		b.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.double_click and ev.button_index == MOUSE_BUTTON_LEFT:
+				show_item_info(id))
 		_items.add_child(b)
 		_item_btns[id] = b
+
+
+## L'etichetta bianca col prezzo sopra l'icona (come nel primo The Sims).
+var _price_tip: PanelContainer
+var _price_lbl: Label
+
+func _show_price(b: Control, id: String) -> void:
+	var d: Dictionary = Catalog.DEFS[id]
+	_price_at(b, Game.format_money(int(d.price)) if not d.get("unbuyable", false) else "—", Game.money >= int(d.price))
+
+
+func _price_at(b: Control, text: String, ok: bool = true) -> void:
+	if _price_tip == null:
+		_price_tip = PanelContainer.new()
+		_price_tip.add_theme_stylebox_override("panel", UiTheme.box(Color("#fbfaf2"), Color("#2a2a2a"), 2, 1, 3))
+		_price_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_price_tip.z_index = 50
+		_price_lbl = Label.new()
+		_price_lbl.add_theme_font_size_override("font_size", 13)
+		_price_tip.add_child(_price_lbl)
+		_root.add_child(_price_tip)
+	_price_lbl.text = text
+	_price_lbl.add_theme_color_override("font_color", Color("#1a1a1a") if ok else Color("#c0281e"))
+	_price_tip.reset_size()
+	_price_tip.visible = true
+	var r := b.get_global_rect()
+	_price_tip.global_position = Vector2(r.position.x + r.size.x * 0.5 - _price_tip.size.x * 0.5, r.position.y - _price_tip.size.y - 3.0)
+
+
+## La scheda dell'oggetto (doppio clic nel catalogo): in basso a destra, appoggiata
+## sopra la barra, immagine grande a sinistra; nome e prezzo, la descrizione del
+## venditore e in verde i voti (Comfort: 2, Energia: 7...) come nel primo The Sims.
+var _info: PanelContainer
+var _info_title: Label
+var _info_price: Label
+var _info_use: Label
+var _info_desc: Label
+var _info_pic: TextureRect
+
+func show_item_info(id: String) -> void:
+	var d: Dictionary = Catalog.DEFS[id]
+	var t := Descrizioni.of(id)
+	_open_info(t[0], Game.format_money(int(d.price)) if not d.get("unbuyable", false) else "Non in vendita", t[1], _icons.get(id, null), _item_uses(d))
+
+
+## Scheda di uno strumento di Costruisci (muri, porte, pavimenti...).
+func show_tool_info(tool_id: String, icon_name: String) -> void:
+	var t: Array = Descrizioni.TOOLS.get(tool_id, [tool_id, "", ""])
+	var txt := str(t[1])
+	if str(t[2]) != "":
+		txt += "\n\nConsigli: " + str(t[2])
+	_open_info(str(t[0]), str(t[3]) if t.size() > 3 else "", txt, load("res://assets/icone/%s.png" % icon_name), "")
+
+
+func _open_info(title: String, price: String, desc: String, pic: Texture2D, uses: String) -> void:
+	if _info == null:
+		_info = PanelContainer.new()
+		_info.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.06, 0.38, 0.97), Color("#9ab4ff"), 6, 2, 14))
+		_info.custom_minimum_size = Vector2(560, 0)
+		_info.z_index = 40
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 16)
+		_info.add_child(top)
+		_info_pic = TextureRect.new()
+		_info_pic.custom_minimum_size = Vector2(120, 120)
+		_info_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_info_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_info_pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(_info_pic)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 4)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(v)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 24)
+		v.add_child(head)
+		_info_title = Label.new()
+		_info_title.add_theme_font_size_override("font_size", 18)
+		_info_title.add_theme_color_override("font_color", Color.WHITE)
+		head.add_child(_info_title)
+		_info_price = Label.new()
+		_info_price.add_theme_font_size_override("font_size", 18)
+		_info_price.add_theme_color_override("font_color", Color.WHITE)
+		head.add_child(_info_price)
+		var sp := Control.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(sp)
+		var x := _button("✕", func(): _info.visible = false)
+		x.custom_minimum_size = Vector2(26, 26)
+		head.add_child(x)
+		_info_desc = Label.new()
+		_info_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_info_desc.custom_minimum_size.x = 400
+		_info_desc.add_theme_font_size_override("font_size", 14)
+		_info_desc.add_theme_color_override("font_color", Color("#eef0ff"))
+		v.add_child(_info_desc)
+		_info_use = Label.new()
+		_info_use.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_info_use.custom_minimum_size.x = 400
+		_info_use.add_theme_font_size_override("font_size", 14)
+		_info_use.add_theme_color_override("font_color", Color("#3ee05a"))
+		v.add_child(_info_use)
+		_root.add_child(_info)
+	_info_title.text = title
+	_info_price.text = price
+	_info_price.visible = price != ""
+	_info_desc.text = desc
+	_info_pic.texture = pic
+	_info_use.text = uses
+	_info_use.visible = uses != ""
+	_info.visible = true
+	_place_info()
+	_place_info.call_deferred()      # le scritte a capo si misurano solo al fotogramma dopo
+
+
+func _place_info() -> void:
+	if _info == null or not _info.visible:
+		return
+	_info.size = Vector2(_info.custom_minimum_size.x, 0.0)
+	_info.reset_size()
+	# in basso a destra, appoggiata sopra il pannello di Compra/Costruisci
+	var vp := get_viewport().get_visible_rect().size
+	var top := vp.y - (_content_size.y + 60.0)
+	var right := vp.x - 8.0
+	var area: Control = _items if _mode_now == "buy" else (_swatches.get_parent() as Control if _swatches else null)
+	if area and area.is_inside_tree() and area.is_visible_in_tree():
+		var r := area.get_global_rect()
+		top = r.position.y - 10.0
+		right = minf(vp.x - 8.0, r.end.x + 160.0)
+	_info.global_position = Vector2(clampf(right - _info.size.x, 8.0, vp.x - _info.size.x - 8.0), maxf(8.0, top - _info.size.y))
+
+
+## I voti dell'oggetto come nel primo The Sims: per ogni bisogno un numero da 1 a 10,
+## rispetto all'oggetto migliore del catalogo per quel bisogno; poi le abilità.
+static var _best: Dictionary = {}
+
+func _item_uses(d: Dictionary) -> String:
+	var needs := {"fame": "Fame", "comfort": "Comfort", "igiene": "Igiene", "vescica": "Vescica", "energia": "Energia", "divertimento": "Divertimento", "sociale": "Sociale", "ambiente": "Ambiente"}
+	if _best.is_empty():
+		for id in Catalog.DEFS:
+			var v := _need_values(Catalog.DEFS[id])
+			for k in v:
+				_best[k] = maxf(float(_best.get(k, 0.0)), float(v[k]))
+	var mine := _need_values(d)
+	var parts: Array = []
+	for k in needs:
+		if mine.has(k) and float(_best.get(k, 0.0)) > 0.0:
+			parts.append("%s: %d" % [needs[k], clampi(ceili(10.0 * float(mine[k]) / float(_best[k])), 1, 10)])
+	var skills: Array = []
+	for a in d.get("actions", []):
+		var sk := str(a.get("skill", ""))
+		if sk != "" and not SimLife.skill_label(sk) in skills:
+			skills.append(SimLife.skill_label(sk))
+	if not skills.is_empty():
+		parts.append("Abilità: " + ", ".join(skills))
+	return "   ".join(parts)
+
+
+## Quanto rende un oggetto per bisogno: il ritmo migliore fra le sue azioni.
+static func _need_values(d: Dictionary) -> Dictionary:
+	var out := {}
+	for a in d.get("actions", []):
+		var fx: Dictionary = a.get("fx", {})
+		var dur := maxf(1.0, float(a.get("dur", 10.0)))
+		for k in fx:
+			var v := float(fx[k])
+			if v <= 0.0:
+				continue
+			# i valori sotto 1 sono ritmi al minuto, quelli grandi sono totali per l'azione
+			var rate := v if v < 1.0 else v / dur
+			out[k] = maxf(float(out.get(k, 0.0)), rate)
+	var amb := float(d.get("decor", 0.0)) + (0.6 if d.get("light", false) else 0.0)
+	if amb > 0.0:
+		out["ambiente"] = maxf(float(out.get("ambiente", 0.0)), amb)
+	return out
 
 
 func _choose_tool(t: String) -> void:

@@ -29,6 +29,32 @@ static func state() -> Dictionary:
 	return Game.services
 
 
+## Una lettera nella cassetta della posta (premi, complimenti): si legge con "Controlla la posta".
+static func letter(title: String, text: String, money: int = 0) -> void:
+	var st := state()
+	var l: Array = st.get("letters", [])
+	l.append({"title": title, "text": text, "money": money})
+	st.letters = l
+	Game.mail_waiting = true
+	Game.notify("È arrivata una lettera: è nella cassetta della posta.")
+
+
+## Legge le lettere arrivate (dalla cassetta). Restituisce true se ce n'erano.
+static func read_letters(sim: Sim) -> bool:
+	var st := state()
+	var l: Array = st.get("letters", [])
+	if l.is_empty():
+		return false
+	st.letters = []
+	for e in l:
+		var m := int(e.get("money", 0))
+		if m > 0:
+			Game.earn(m)
+		Game.notify("%s: %s%s" % [e.title, e.text, ("  (+%s)" % Game.format_money(m)) if m > 0 else ""])
+	sim.needs.divertimento = minf(100.0, sim.needs.divertimento + 8.0)
+	return true
+
+
 static func week() -> int:
 	@warning_ignore("integer_division")
 	return Game.day() / 7
@@ -76,10 +102,16 @@ static func handle(sim: Sim, special: String) -> bool:
 			_call_sick(sim)
 		"quit_job":
 			_quit(sim)
+		"order_pizza":
+			Visite.order_pizza(sim)
+		"maid":
+			Visite.toggle_maid(sim)
 		"police":
 			var d = Game.director
 			if d and d.hacker and d.hacker.traced and d.mal.phase("hacker") >= 1:
 				return false     # è il caso dell'hacker: ci pensa lui
+			if Visite.police_for_thief(sim):
+				return true
 			Game.notify("Arriva una pattuglia. Due agenti fanno il giro della casa con la torcia, guardano %s da capo a piedi e se ne vanno. «Tutto tranquillo.»" % sim.sim_name)
 		_:
 			return false

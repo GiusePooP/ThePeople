@@ -268,6 +268,9 @@ static func _bed_in(s: Sim, f: Furniture, a: SimAction, seat: int) -> Array:
 	var corner := func(): return f.blanket_point(Vector3(float(g.side) * 0.3, 0.06, -0.6))
 	var fold := func(): return f.blanket_point(Vector3(0.0, 0.08, -0.7))
 	var st: Array = [_walk(s.position, g.stand, g.y_in)]
+	if a.adef.has("undress"):
+		st += change_clothes(s, str(a.adef.undress))     # prima di coricarsi si mette il pigiama
+		st.append({"pose": "stand", "yaw": g.y_in, "dur": 0.3})
 	if cover:
 		st.append({"pose": "reach", "reach": {"side": 1, "at": corner}, "blanket": [f, f.blanket_fold(), 1.0], "dur": 1.1, "blend": 0.35})
 	st.append({"pose": "stand", "yaw": g.y_out, "dur": 0.55})
@@ -296,6 +299,8 @@ static func _bed_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 	st.append({"pose": "sit", "seat": g.seat, "pos": g.edge, "yaw": g.y_out, "dur": 0.85, "blend": 0.85})
 	st.append({"pose": "stand", "pos": g.stand, "dur": 0.7, "blend": 0.7})
 	st.append({"pose": "stretch", "dur": 1.0, "blend": 0.35})
+	if s.outfit != s.base_outfit:
+		st += change_clothes(s, s.base_outfit)          # si toglie il pigiama e si riveste
 	st.append(_walk(g.stand, back, _yaw_to(g.stand, back) if g.stand.distance_to(back) > 0.05 else g.y_out))
 	return st
 
@@ -736,10 +741,12 @@ static func _bench_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 	var lie_h := float(a.adef.get("lie_h", 0.49))
 	var bar := func(): return f.global_transform * Vector3(0.0, 1.0, -0.5)
 	a.set_meta("bench", {"stand": stand, "sit": sit_pos, "yaw": yaw, "lie_h": lie_h, "side": side})
+	# si mette di spalle al bilanciere, scavalca la panca e si siede a cavalcioni,
+	# poi si sdraia con la testa sotto il bilanciere e lo prende in mano
 	return [
 		_walk(s.position, stand, atan2(-outv.x, -outv.y)),
-		{"pose": "stand", "yaw": yaw + PI, "dur": 0.45},
-		{"pose": "sit", "seat": lie_h, "pos": sit_pos, "yaw": yaw + PI, "dur": 0.8, "blend": 0.8},
+		{"pose": "stand", "yaw": yaw, "dur": 0.45},
+		{"pose": "bench_sit", "lie": lie_h, "pos": sit_pos, "yaw": yaw, "dur": 0.9, "blend": 0.9},
 		{"pose": "bench", "lie": lie_h, "pos": placement(f, a, -1), "yaw": _yaw_of(f, float(a.adef.get("use_yaw", 0.0))), "dur": 1.2, "blend": 1.2},
 		{"pose": "bench", "dur": 0.4, "call": func(): f.set_active(true), "prop": "bilanciere"},
 	]
@@ -753,7 +760,7 @@ static func _bench_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 		{"pose": "bench", "dur": 0.4, "call": func():
 			s.body.set_prop("")
 			f.set_active(false)},
-		{"pose": "sit", "seat": g.lie_h, "pos": g.sit, "yaw": g.yaw + PI, "dur": 1.2, "blend": 1.2},
+		{"pose": "bench_sit", "lie": g.lie_h, "pos": g.sit, "yaw": g.yaw, "dur": 1.2, "blend": 1.2},
 		{"pose": "stand", "pos": g.stand, "dur": 0.85, "blend": 0.85},
 		_walk(g.stand, cell, _yaw_to(g.stand, cell) if g.stand.distance_to(cell) > 0.05 else g.yaw),
 	]

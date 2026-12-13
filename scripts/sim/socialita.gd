@@ -150,6 +150,8 @@ static func resolve(from: Sim, to: Sim, ad: Dictionary, ok: bool) -> void:
 	var e := _entry(from, to)
 	var before := float(e.get("friend", 0.0))
 	var d := float(ad.get("delta", 2.0))
+	if d > 0.0 and not from.npc:
+		d *= 0.7 + 0.06 * SimLook.pers(from.look, "gentile")    # i gentili fanno amicizia prima
 	if not ok:
 		d = -3.0
 	elif ad.has("topic"):

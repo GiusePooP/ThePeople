@@ -16,6 +16,18 @@ const TRAIT_HINT := {
 	"fifone": "Salta per ogni ombra. Può morire di paura più facilmente.",
 }
 
+## La personalità del primo The Sims: cinque tratti da 0 a 10, 25 punti in tutto.
+const PERSONALITY := {"ordinato": "Ordinato", "socievole": "Socievole", "attivo": "Attivo", "giocherellone": "Giocherellone", "gentile": "Gentile"}
+const PERS_LOW := {"ordinato": "Disordinato", "socievole": "Timido", "attivo": "Pigro", "giocherellone": "Serio", "gentile": "Scontroso"}
+const PERS_EFFECT := {
+	"ordinato": "si lava e mette in ordine da solo; l'Igiene cala più piano",
+	"socievole": "ha bisogno di compagnia più spesso",
+	"attivo": "ha più Energia",
+	"giocherellone": "si annoia più in fretta",
+	"gentile": "le amicizie crescono più in fretta",
+}
+const PERS_POINTS := 25
+
 const SKINS := ["#f3d2b8", "#e8b993", "#d29a6c", "#a86f45", "#7a4a2c", "#4e2f1d"]
 const HAIRS := ["#1d1714", "#3b2417", "#6b4426", "#a8743c", "#d9b46a", "#9a3a1c", "#8a8a8a", "#e8e4dc", "#2c3e8a", "#a12a5a"]
 const EYES := ["#3b2a1d", "#5a7a3a", "#3c6ea8", "#7a8a96", "#1a1a1a"]
@@ -35,6 +47,7 @@ static func default_look(sex: String = "uomo") -> Dictionary:
 		"top": "maglietta", "top_color": Color(CLOTHES[3] if f else CLOTHES[8]),
 		"bottom": "gonna" if f else "pantaloni", "bottom_color": Color(CLOTHES[1] if f else CLOTHES[9]),
 		"shoes": Color(SHOES[0]), "trait": "normale",
+		"pers": {"ordinato": 5, "socievole": 5, "attivo": 5, "giocherellone": 5, "gentile": 5},
 	}
 
 
@@ -56,7 +69,28 @@ static func random(sex: String = "") -> Dictionary:
 		"bottom_color": Color(CLOTHES.pick_random()),
 		"shoes": Color(SHOES.pick_random()),
 		"trait": ["coraggioso", "normale", "normale", "fifone"].pick_random(),
+		"pers": random_pers(),
 	}
+
+
+## 25 punti sparsi a caso sui cinque tratti (ognuno da 0 a 10).
+static func random_pers() -> Dictionary:
+	var p := {}
+	for k in PERSONALITY:
+		p[k] = 0
+	var left := PERS_POINTS
+	while left > 0:
+		var k: String = PERSONALITY.keys().pick_random()
+		if int(p[k]) < 10:
+			p[k] = int(p[k]) + 1
+			left -= 1
+	return p
+
+
+## Un tratto della personalità (5 se manca, per i vecchi salvataggi).
+static func pers(look: Dictionary, k: String) -> float:
+	var p = look.get("pers", {})
+	return float(p.get(k, 5)) if p is Dictionary else 5.0
 
 
 static func random_name(sex: String) -> String:

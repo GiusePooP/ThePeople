@@ -357,9 +357,11 @@ func animate(dt: float) -> void:
 	if _from != null and _blend < _blend_dur:
 		_blend = minf(_blend + dt, _blend_dur)
 		var u := smoothstep(0.0, 1.0, _blend / _blend_dur)
-		if (_from_pose in SimPoses.LYING) != (pose in SimPoses.LYING) and not "bed_sit" in [_from_pose, pose]:
-			# a letto ci si siede prima a gambe distese, poi ci si corica (e al contrario)
-			var mid := SimPoses.bed_sit(self, _t)
+		if (_from_pose in SimPoses.LYING) != (pose in SimPoses.LYING) and not "bed_sit" in [_from_pose, pose] and not "bench_sit" in [_from_pose, pose]:
+			# a letto ci si siede prima a gambe distese, poi ci si corica (e al contrario);
+			# sulla panca pesi invece si sta a cavalcioni, le gambe ai lati
+			var bench := "bench" in [_from_pose, pose]
+			var mid := SimPoses.bench_sit(self, _t) if bench else SimPoses.bed_sit(self, _t)
 			var k := _blend / _blend_dur
 			if k < 0.5:
 				out = _locked_mix(_from, mid, smoothstep(0.0, 1.0, k * 2.0), _qt)
@@ -383,7 +385,10 @@ func _place_bar() -> void:
 	var hand: Node3D = _prop.get_parent()
 	if hand == null:
 		return
-	var mid := (a + c) * 0.5 + Vector3(0, -0.04, 0)
+	# il bilanciere sta nei palmi, non ai polsi: il centro della mano è poco oltre il polso
+	a = _hands[0].global_transform * Vector3(0, -0.055, 0)
+	c = _hands[1].global_transform * Vector3(0, -0.055, 0)
+	var mid := (a + c) * 0.5
 	var x := (c - a)
 	if x.length() < 0.05:
 		return

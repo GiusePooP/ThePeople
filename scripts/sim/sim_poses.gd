@@ -24,7 +24,7 @@ const GAITS := {
 	"sleep": {"step": 0.4, "duty": 0.55, "low": 0.0, "lift": 0.035, "bob": 0.015, "drop": 0.01, "arm": 0.0, "elbow": -0.04, "lean": -0.05, "head": 0.12, "yaw": 0.02, "sway": 0.02, "width": 0.1},
 }
 
-const SEATED := ["sit", "doze", "sit_eat", "sit_type", "sit_game", "sit_tv", "sit_piano", "sit_read", "bed_sit", "remote"]
+const SEATED := ["bench_sit", "sit", "doze", "sit_eat", "sit_type", "sit_game", "sit_tv", "sit_piano", "sit_read", "bed_sit", "remote"]
 const LYING := ["lie", "bench"]
 
 
@@ -123,6 +123,8 @@ static func eval(b: SimBody, name: String, t: float) -> BodyPose:
 			_stairs(b, p, t)
 		"bench":
 			_bench(b, p, t)
+		"bench_sit":
+			_assign(p, bench_sit(b, t))
 		"undress", "undress2":
 			_undress(b, p, t, name == "undress2")
 		"pants":
@@ -1016,6 +1018,23 @@ static func bed_sit(b: SimBody, t: float) -> BodyPose:
 	for s in 2:
 		var sg := -1.0 if s == 0 else 1.0
 		arm_ik_rig(b, p, s, pelvis_point(p, Vector3(sg * 0.27, -0.04, 0.08)) + Vector3(0, 0, 0), Vector3(sg, -0.2, -1.0))
+	return p
+
+
+## A cavalcioni della panca pesi, schiena dritta: una gamba per lato, piedi a
+## terra, mani sulle cosce. È il passaggio tra stare seduti e sdraiarsi sulla panca.
+static func bench_sit(b: SimBody, t: float) -> BodyPose:
+	var p := BodyPose.new()
+	var hs := b.height_scale()
+	var seat := (b.lie_h + 0.06) / hs
+	p.pelvis = Vector3(0.0, seat - HIP_Y, 0.0)
+	p.pelvis_rot.x = -0.04
+	p.spine.x = 0.05 + 0.01 * sin(t * 1.8)
+	for s in 2:
+		var sg := -1.0 if s == 0 else 1.0
+		leg_ik(b, p, s, Vector3(sg * 0.32, SOLE, 0.36), Vector3(sg * 1.0, 0.4, 1.0))
+		_flat_ankle(p, s, 0.0)
+		arm_ik_rig(b, p, s, Vector3(sg * 0.24, seat + 0.1, 0.26), Vector3(sg * 0.6, -0.4, -1.0))
 	return p
 
 

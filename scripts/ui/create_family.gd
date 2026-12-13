@@ -332,11 +332,57 @@ func _build_options() -> void:
 	_choice("SOTTO", "bottom", SimLook.BOTTOMS)
 	_swatches("", "bottom_color", SimLook.CLOTHES)
 	_swatches("SCARPE", "shoes", SimLook.SHOES)
+	_personality()
 	_choice("CARATTERE", "trait", SimLook.TRAITS)
 	var th := _label(SimLook.TRAIT_HINT.get(lk.trait, ""), 22, DIM)
 	th.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_opts.add_child(th)
 	_caption.text = members[current].name
+
+
+## Personalità come nel primo The Sims: cinque tratti, 25 punti da distribuire.
+func _personality() -> void:
+	var lk := _look()
+	if not lk.get("pers") is Dictionary:
+		lk.pers = SimLook.random_pers()
+	var p: Dictionary = lk.pers
+	var used := 0
+	for k in SimLook.PERSONALITY:
+		used += int(p.get(k, 5))
+	var left := SimLook.PERS_POINTS - used
+	_section("PERSONALITÀ  ·  punti da dare: %d" % left)
+	for k in SimLook.PERSONALITY:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		var v := int(p.get(k, 5))
+		var name_l := _label(SimLook.PERSONALITY[k] if v >= 5 else SimLook.PERS_LOW[k], 20, INK)
+		name_l.custom_minimum_size.x = 150
+		name_l.tooltip_text = "Più alto: %s." % SimLook.PERS_EFFECT[k]
+		name_l.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_child(name_l)
+		for i in 10:
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(22, 22)
+			b.focus_mode = Control.FOCUS_NONE
+			var on := i < v
+			b.add_theme_stylebox_override("normal", _box(RED if on else Color("#3a3630"), INK, 1))
+			b.add_theme_stylebox_override("hover", _box(RED.lightened(0.2) if on else Color("#5a544a"), INK, 1))
+			b.add_theme_stylebox_override("pressed", _box(RED, INK, 1))
+			var want := i + 1 if not (on and i == v - 1) else i     # clic sull'ultimo pallino pieno: lo toglie
+			b.pressed.connect(func():
+				var cur := int(p.get(k, 5))
+				var room := cur + (SimLook.PERS_POINTS - _pers_used(p))
+				p[k] = clampi(want, 0, mini(10, room))
+				_build_options())
+			row.add_child(b)
+		_opts.add_child(row)
+
+
+func _pers_used(p: Dictionary) -> int:
+	var used := 0
+	for k in SimLook.PERSONALITY:
+		used += int(p.get(k, 5))
+	return used
 
 
 func _refresh_list_names() -> void:

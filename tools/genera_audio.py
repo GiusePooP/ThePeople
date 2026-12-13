@@ -1192,6 +1192,34 @@ def ambient_sfx():
     print("ambiente: 15")
 
 
+def visite_sfx():
+    """Suoni delle visite: antifurto di casa, sirena della volante vicina, campanello."""
+    d = os.path.join(OUT, "sfx")
+    sr = SSR
+    # antifurto: due toni alternati, forte e vicino
+    t = t_axis(4.0)
+    tone = np.where((t * 2.0) % 1.0 < 0.5, 1300.0, 950.0)
+    al = np.sign(np.sin(2 * np.pi * np.cumsum(tone) / sr)) * 0.35
+    al = lowpass(al, 5000, sr)
+    al *= np.minimum(1, t / 0.05) * np.minimum(1, (4.0 - t) / 0.3)
+    write_wav(os.path.join(d, "allarme.wav"), al, sr)
+    # sirena della polizia che arriva: due toni all'italiana, volume che cresce
+    t = t_axis(5.0)
+    f = np.where((t / 0.7) % 2.0 < 1.0, 660.0, 880.0)
+    sir = np.sin(2 * np.pi * np.cumsum(f) / sr) + 0.35 * np.sin(4 * np.pi * np.cumsum(f) / sr)
+    sir *= 0.3 + 0.7 * np.minimum(1, t / 3.0)
+    sir *= np.minimum(1, (5.0 - t) / 0.6)
+    write_wav(os.path.join(d, "sirena.wav"), reverb(sir * 0.5, sr, 0.2, 0.6), sr)
+    # campanello: din-don
+    din = bell(988.0, 1.6, sr, decay=1.6)
+    don = bell(784.0, 2.0, sr, decay=1.4)
+    out = np.zeros(int(sr * 2.6))
+    out[:len(din)] += din[:len(out)]
+    k = int(sr * 0.55)
+    out[k:k + len(don)] += don[:len(out) - k]
+    write_wav(os.path.join(d, "campanello.wav"), out / (np.max(np.abs(out)) + 1e-6) * 0.6, sr)
+
+
 if __name__ == "__main__":
     build_voice()
     sfx()
@@ -1203,3 +1231,4 @@ if __name__ == "__main__":
     creepy_sfx()
     piano_sfx()
     ambient_sfx()
+    visite_sfx()

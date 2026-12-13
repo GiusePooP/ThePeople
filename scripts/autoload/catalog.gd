@@ -302,7 +302,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0, 0.58, -0.74), "#ffffff"),
 		_p("box", Vector3(0.96, 0.08, 1.48), Vector3(0, 0.56, 0.22), "#3d6fd6", {"blanket": true}),
 	], [
-		_a("dormi", "Dormi", 600, {"energia": 0.263, "comfort": 0.1}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.53, "stop_when": "energia", "continuous": true}),
+		_a("dormi", "Dormi", 600, {"energia": 0.263, "comfort": 0.1}, {"use": "on", "pose": "lie", "undress": "pigiama", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.53, "stop_when": "energia", "continuous": true}),
 		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
 	], [Vector2(1, 0.5), Vector2(-1, 0.5), Vector2(1, -0.5), Vector2(-1, -0.5)])
 
@@ -314,7 +314,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.6, 0.1, 0.3), Vector3(0.45, 0.6, -0.74), "#ffffff"),
 		_p("box", Vector3(1.96, 0.08, 1.48), Vector3(0, 0.58, 0.22), "#7a3fa0", {"blanket": true}),
 	], [
-		_a("dormi", "Dormi", 600, {"energia": 0.293, "comfort": 0.15}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.56, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
+		_a("dormi", "Dormi", 600, {"energia": 0.293, "comfort": 0.15}, {"use": "on", "pose": "lie", "undress": "pigiama", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.56, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
 		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
 	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)])
 
@@ -333,7 +333,7 @@ func _build_defs() -> void:
 		_p("box", Vector3(0.04, 1.2, 2.0), Vector3(-0.98, 1.6, 0), "#7a1c2a"),
 		_p("box", Vector3(0.04, 1.2, 2.0), Vector3(0.98, 1.6, 0), "#7a1c2a"),
 	], [
-		_a("dormi", "Dormi", 600, {"energia": 0.333, "comfort": 0.25}, {"use": "on", "pose": "lie", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.62, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
+		_a("dormi", "Dormi", 600, {"energia": 0.333, "comfort": 0.25}, {"use": "on", "pose": "lie", "undress": "pigiama", "score_fx": {"energia": 2.0, "comfort": 0.1}, "lie_h": 0.62, "use_pos": Vector3(-0.45, 0, 0), "stop_when": "energia", "continuous": true}),
 		_a("rifai", "Rifai il letto", 3, {}, {"special": "make_bed", "skill": "manualita", "skill_rate": 0.002, "score_fx": {"ambiente": 0.5}}),
 	], [Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(1.5, -0.5), Vector2(-1.5, -0.5)], {"decor": 3.0})
 
@@ -547,6 +547,8 @@ func _build_defs() -> void:
 	], [
 		_a("chiama", "Chiama un amico", 30, {"sociale": 1.8, "divertimento": 0.2}, {"voice": "phone", "special": "call_friend", "pose": "phone", "prop": "cornetta"}),
 		_a("ordina", "Ordina la spesa (§120)", 5, {}, {"voice": "phone", "special": "order_food", "pose": "phone", "prop": "cornetta"}),
+		_a("pizza", "Ordina una pizza (§40)", 5, {}, {"voice": "phone", "special": "order_pizza", "pose": "phone", "prop": "cornetta"}),
+		_a("domestica", "Donna delle pulizie", 5, {}, {"voice": "phone", "special": "maid", "pose": "phone", "prop": "cornetta"}),
 		_a("scherzo", "Chiama per scherzo", 10, {"divertimento": 0.6}, {"voice": "phone_unknown", "special": "prank_call", "pose": "phone", "prop": "cornetta"}),
 		_a("polizia", "Chiama la polizia", 10, {}, {"voice": "phone", "special": "police", "pose": "phone", "prop": "cornetta"}),
 		_a("pompieri", "Chiama i pompieri", 6, {}, {"voice": "phone", "special": "firefighters", "pose": "phone", "prop": "cornetta"}),
@@ -998,6 +1000,14 @@ func _build_defs() -> void:
 		_p("sph", Vector3(0.05, 0.06, 0.05), Vector3(0, 1.68, -0.3), "#fff1c4", {"bulb": true}),
 		_p("cyl", Vector3(0.2, 0.16, 0.2), Vector3(0, 1.72, -0.3), "#f6e6c0", {"top": 1.5, "lampshade": true}),
 	], [], [Vector2(0, 0)], {"decor": 0.8, "wall": true, "light": true, "light_pos": Vector3(0, 1.66, -0.12), "light_energy": 0.55, "light_range": 4.0, "light_shadow": false})
+
+	# antifurto: quando entra un ladro suona e chiama da solo la polizia
+	_def("allarme", "Allarme antifurto", 250, "Elettronica", Vector2i(1, 1), [
+		_p("box", Vector3(0.2, 0.26, 0.04), Vector3(0, 1.5, -0.42), "#e8e6e0"),
+		_p("box", Vector3(0.12, 0.08, 0.02), Vector3(0, 1.46, -0.395), "#22262e"),
+		_p("sph", Vector3(0.035, 0.035, 0.03), Vector3(0.06, 1.59, -0.395), "#e0302a"),
+		_p("box", Vector3(0.03, 0.03, 0.01), Vector3(-0.05, 1.59, -0.395), "#4fd05a"),
+	], [], [Vector2(0, 0)], {"wall": true})
 
 	_def("neon", "Tubo al neon", 110, "Illuminazione", Vector2i(1, 1), [
 		_p("box", Vector3(0.9, 0.06, 0.07), Vector3(0, 1.8, -0.4), "#d8dce0"),

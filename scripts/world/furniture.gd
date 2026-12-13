@@ -679,6 +679,9 @@ func set_stink(on: bool) -> void:
 		_stink.add_child(m)
 
 
+var _breath_t := 0.0
+
+
 func has_stink() -> bool:
 	return _stink != null
 
@@ -686,7 +689,10 @@ func has_stink() -> bool:
 func _process(delta: float) -> void:
 	if _blanket:
 		# respiro lento sotto la coperta
-		_blanket.scale.y = 1.0 + sin(Time.get_ticks_msec() / 1000.0 * 1.6) * 0.08 if not _sleepers.is_empty() else 1.0
+		# il tempo del respiro scorre solo col gioco in movimento: in pausa la coperta si ferma
+		if Game.speed > 0 and not _sleepers.is_empty():
+			_breath_t += delta * minf(float(Game.speed), 2.0)
+		_blanket.scale.y = 1.0 + sin(_breath_t * 1.6) * 0.08 if not _sleepers.is_empty() else 1.0
 	if _stink:
 		var t := Time.get_ticks_msec() / 1000.0
 		for w in _stink.get_children():

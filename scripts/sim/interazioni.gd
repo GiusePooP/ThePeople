@@ -145,6 +145,8 @@ static func check_mail(sim: Sim) -> void:
 		Game.notify("La cassetta è vuota. Il postino passa il lunedì mattina.")
 		return
 	Game.mail_waiting = false
+	if Servizi.read_letters(sim) and Game.bills.is_empty():
+		return      # solo lettere: le bollette e il resto arrivano col postino
 	Game.mail_day = Game.day()
 	if not Game.bills.is_empty():
 		var tot := 0

@@ -71,6 +71,8 @@ static func train(sim, id: String, amount: float) -> bool:
 		Game.notify("%s ha raggiunto il livello %d di %s." % [sim.sim_name, lvl, skill_label(id)])
 		remember(sim, "Livello %d di %s." % [lvl, skill_label(id)], true)
 		deed(sim, "skill", id)
+		if lvl == 5 or lvl == 10:
+			Servizi.letter("Lettera dal Comune", "«Il Comune si congratula con %s per i traguardi raggiunti in %s. Ecco un riconoscimento per il suo impegno.»" % [sim.sim_name, skill_label(id)], 100 if lvl == 5 else 300)
 		return true
 	return false
 

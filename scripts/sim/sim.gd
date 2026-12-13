@@ -345,9 +345,26 @@ func _decay(dm: float) -> void:
 				r *= 0.4
 			if id == "comfort" and seated:
 				r = 0.0
+		r *= _pers_decay(id)
 		needs[id] = clampf(needs[id] - r * dm, 0.0, 100.0)
 	if not at_work:
 		needs.ambiente = move_toward(needs.ambiente, lot.ambience_score(), 0.4 * dm)
+
+
+## Quanto la personalità accelera o rallenta un bisogno (tratto a 5 = come tutti).
+func _pers_decay(id: String) -> float:
+	if npc:
+		return 1.0
+	match id:
+		"sociale":
+			return 0.6 + 0.08 * SimLook.pers(look, "socievole")
+		"divertimento":
+			return 0.6 + 0.08 * SimLook.pers(look, "giocherellone")
+		"igiene":
+			return 1.2 - 0.04 * SimLook.pers(look, "ordinato")
+		"energia":
+			return 1.1 - 0.02 * SimLook.pers(look, "attivo")
+	return 1.0
 
 
 ## Sanità mentale, umore temporaneo, desideri: aggiornati col passare del tempo.
@@ -1349,7 +1366,7 @@ func _finish() -> void:
 		Socialita.resolve(self, a.target_sim, a.adef, a.extra_cell.x == 1)
 	var special: String = a.adef.get("special", "")
 	if special == "job":
-		find_job()
+		offer_job()
 	elif special == "meal":
 		if is_instance_valid(a.furniture):
 			if a.furniture.def_id == "fornello" or a.furniture.def_id == "barbecue":
@@ -1641,12 +1658,29 @@ func _check_critical() -> void:
 
 # --- lavoro ------------------------------------------------------------------
 
-func find_job() -> void:
+## Come sul giornale del primo The Sims: un annuncio alla volta, da accettare o no.
+func offer_job() -> void:
 	var c := randi() % Catalog.JOBS.size()
+	if not job.is_empty() and Catalog.JOBS.size() > 1:
+		while c == int(job.career):
+			c = randi() % Catalog.JOBS.size()
+	var jd: Dictionary = Catalog.JOBS[c]
+	var txt := "Cercasi %s (%s). Paga: %s al giorno, dal lunedì al venerdì, dalle 9 alle 17. Si fa carriera con l'abilità %s." % [str(jd.levels[0]).to_lower(), jd.career, Game.format_money(int(jd.pay[0])), SimLife.skill_label(str(jd.skill))]
+	if not job.is_empty():
+		txt += "\n\nAccettando, %s lascia il lavoro di %s." % [sim_name, job_title()]
+	ChoiceUi.ask("Offerte di lavoro", txt, [
+		{"label": "Accetta", "fn": func(): find_job(c)},
+		{"label": "Rifiuta", "fn": func(): Game.notify("%s mette via l'annuncio. Domani ce ne sarà un altro." % sim_name)}], 0)
+
+
+func find_job(career: int = -1) -> void:
+	var c := career if career >= 0 else randi() % Catalog.JOBS.size()
 	job = {"career": c, "level": 0, "good": 0, "bad": 0}
 	Game.notify("%s è stato assunto come %s: %s al giorno. Il pulmino passa alle 8:00, dal lunedì al venerdì." % [sim_name, job_title(), Game.format_money(job_pay())])
 	SimLife.remember(self, "Assunto come %s." % job_title(), true)
 	SimLife.deed(self, "job")
+	if not npc:
+		Consigli.show("lavoro")
 
 
 func go_to_work() -> void:
@@ -1783,6 +1817,7 @@ func come_home(car: CarPool = null, idx: int = 0) -> void:
 				job.good = 0
 				Game.notify("Promozione! %s ora è %s (%s al giorno)." % [sim_name, job_title(), Game.format_money(job_pay())])
 				SimLife.remember(self, "Promosso a %s." % job_title(), true)
+				Servizi.letter("Lettera dalla direzione", "«Caro %s, la sua promozione a %s è meritatissima. In allegato un piccolo premio.»" % [sim_name, job_title()], job_pay())
 				SimLife.deed(self, "promotion")
 	else:
 		@warning_ignore("integer_division")
@@ -2136,6 +2171,16 @@ func set_outfit(mode: String) -> void:
 			lk.bottom = "pantaloni"
 			lk.bottom_color = skin
 			lk.no_belt = true
+		"pigiama":
+			# pigiama a maniche lunghe, sempre dello stesso colore per lo stesso Sim
+			var pal := [Color("#9cc3e6"), Color("#e6a9b8"), Color("#b5d6a7"), Color("#d9c99a"), Color("#b9a7d9"), Color("#e8e4da")]
+			var pc: Color = pal[absi(hash(sim_name)) % pal.size()]
+			lk.top = "camicia"
+			lk.top_color = pc
+			lk.bottom = "pantaloni"
+			lk.bottom_color = pc.darkened(0.12)
+			lk.no_belt = true
+			lk.barefoot = true
 		"mutande":
 			lk.top = "canottiera"
 			lk.top_color = skin

@@ -139,7 +139,9 @@ func _ready() -> void:
 	Game.mode_changed.connect(_on_mode_changed)
 	Game.hour_passed.connect(_on_hour)
 	Game.hour_passed.connect(func(d, h): director.on_hour(d, h))
-	Game.hour_passed.connect(func(d, h): quartiere.on_hour(d, h))
+	Game.hour_passed.connect(func(d, h):
+		quartiere.on_hour(d, h)
+		quartiere.on_hour_visits(d, h))
 	Game.hour_passed.connect(func(d, h): inquietudini.on_hour(d, h))
 	newspaper = NewspaperUi.new()
 	add_child(newspaper)
@@ -308,6 +310,7 @@ func new_game(family: Array = []) -> void:
 		Game.notify("Lotto vuoto: costruisci la casa in modalità Costruisci e arredala in Compra (il tempo è fermo mentre costruisci).")
 	else:
 		Game.notify("Benvenuto! Clicca sugli oggetti per dare ordini ai tuoi Sim.")
+	get_tree().create_timer(1.5).timeout.connect(func(): Consigli.show("inizio"))
 
 
 func save_game(slot: int = -1) -> void:
@@ -655,6 +658,13 @@ func _on_view_changed(v: int) -> void:
 func _on_hour(day: int, hour: int) -> void:
 	var weekday := day % 7 < 5
 	Servizi.on_hour(lot, day, hour)
+	if hour == 22:
+		Consigli.show("notte")
+	if Game.money < 200 and not Game.sims.is_empty():
+		Consigli.show("soldi")
+	var sel: Sim = Game.selected_sim
+	if sel and is_instance_valid(sel) and not sel.dead and sel.needs.values().any(func(v): return float(v) < 20.0):
+		Consigli.show("bisogno")
 	if hour == 8 and weekday:
 		car.morning()
 	if hour == 17:
