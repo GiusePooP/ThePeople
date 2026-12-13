@@ -21,6 +21,8 @@ const GAITS := {
 	"walk": {"step": 0.68, "duty": 0.5, "low": 0.0, "lift": 0.085, "bob": 0.045, "drop": 0.008, "arm": 0.32, "elbow": -0.22, "lean": 0.05, "head": 0.0, "yaw": 0.07, "sway": 0.016, "width": 0.1},
 	"run": {"step": 0.98, "duty": 0.38, "low": 0.19, "lift": 0.16, "bob": 0.06, "drop": 0.02, "arm": 0.5, "elbow": -1.35, "lean": 0.2, "head": -0.1, "yaw": 0.1, "sway": 0.012, "width": 0.11},
 	"slow": {"step": 0.46, "duty": 0.55, "low": 0.0, "lift": 0.045, "bob": 0.02, "drop": 0.035, "arm": 0.1, "elbow": -0.1, "lean": 0.24, "head": 0.32, "yaw": 0.03, "sway": 0.024, "width": 0.11},
+	# il ladro: accucciato, passi corti in punta di piedi, braccia su davanti al petto
+	"sneak": {"step": 0.34, "duty": 0.62, "low": 0.0, "lift": 0.07, "bob": 0.012, "drop": 0.17, "arm": 0.05, "elbow": -1.5, "lean": 0.42, "head": -0.28, "yaw": 0.12, "sway": 0.03, "width": 0.14},
 	"sleep": {"step": 0.4, "duty": 0.55, "low": 0.0, "lift": 0.035, "bob": 0.015, "drop": 0.01, "arm": 0.0, "elbow": -0.04, "lean": -0.05, "head": 0.12, "yaw": 0.02, "sway": 0.02, "width": 0.1},
 }
 
@@ -1075,12 +1077,21 @@ static func _walk(b: SimBody, p: BodyPose) -> void:
 			z = -contact * 0.5 + contact * smoothstep(0.0, 1.0, v)
 			y += g.lift * sin(PI * v) + 0.05 * (1.0 - v) * (1.0 - v) + 0.02 * smoothstep(0.7, 1.0, v)
 			extra = 0.45 * (1.0 - smoothstep(0.0, 0.35, v)) - 0.25 * smoothstep(0.6, 1.0, v)
+		if b.gait == "sneak":
+			y += 0.035          # in punta di piedi: il tallone non tocca mai terra
+			extra += 0.55
 		leg_ik(b, p, s, Vector3(sg * g.width, y, z), Vector3(sg * 0.08, 0.0, 1.0))
 		_flat_ankle(p, s, extra)
 		# braccio opposto alla gamba
 		var fwd := cos(phi + float(s) * PI)
 		p.set_arm(s, Vector3(g.arm * fwd, 0.0, sg * 0.085))
 		p.set_elbow(s, g.elbow - 0.22 * maxf(0.0, -fwd) * (1.0 if g.arm > 0.2 else 0.3))
+	if b.gait == "sneak":
+		# le mani alzate davanti, a dita aperte, come nei cartoni
+		for s in 2:
+			var sg := -1.0 if s == 0 else 1.0
+			p.set_arm(s, Vector3(-0.75 + 0.08 * cos(phi + float(s) * PI), 0.0, sg * 0.3))
+			p.set_elbow(s, -1.55)
 	if b.gait == "sleep":
 		for s in 2:
 			var sg := -1.0 if s == 0 else 1.0

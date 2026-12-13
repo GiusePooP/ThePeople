@@ -9,10 +9,10 @@ extends RefCounted
 ## - I piatti sporchi dopo un giorno marciscono; i giornali per terra anche.
 
 const BOARD_ROT := 240.0        # minuti fuori dal frigo prima che il tagliere vada a male
-const PAN_ROT := 360.0          # la padella spenta col cibo dentro
+const PAN_ROT := 720.0          # la padella spenta col cibo dentro (12 ore)
 const PAN_FIRE_AFTER := 15.0    # minuti di fornello acceso senza nessuno prima del rischio
 const PAN_FIRE_P := 0.006       # probabilità al minuto, dopo
-const PLATE_FULL_ROT := 360.0
+const PLATE_FULL_ROT := 720.0     # 12 ore: un piatto cucinato fuori dal frigo
 const PLATE_DIRTY_ROT := 1440.0
 const PAPER_ROT := 1440.0
 const TINKER_FIRE := 0.08       # smanettare col fornello
@@ -136,6 +136,7 @@ static func leave_half(lot: Lot, n: Node3D, meal: float, left: float) -> void:
 	n.set_meta("meal", meal)
 	n.set_meta("t", Game.minutes)
 	lot.set_plate_food(n, true)
+	lot.set_plate_amount(n, left)
 
 
 static func is_half(n: Node3D) -> bool:

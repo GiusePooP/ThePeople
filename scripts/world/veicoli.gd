@@ -202,13 +202,7 @@ static func military_truck(color: Color, night: bool) -> Node3D:
 	_box(v, Vector3(4.2, 1.5, 2.38), Vector3(-1.0, fy + 1.4, 0), canvas)
 	for k in 5:
 		_box(v, Vector3(0.06, 1.55, 2.42), Vector3(-2.9 + k * 0.95, fy + 1.42, 0), canvas.darkened(0.2))
-	var top := MeshInstance3D.new()
-	top.mesh = HorrorEntity.cyl(1.2, 1.2, 4.2, 10)
-	top.material_override = Ps1.mat(canvas)
-	top.position = Vector3(-1.0, fy + 2.1, 0)
-	top.rotation.z = PI * 0.5
-	top.scale = Vector3(1, 1, 0.45)
-	v.add_child(top)
+	_box(v, Vector3(4.24, 0.06, 2.44), Vector3(-1.0, fy + 2.18, 0), canvas.darkened(0.08))   # telo piatto teso sopra
 	_box(v, Vector3(0.05, 1.3, 2.2), Vector3(-3.12, fy + 1.35, 0), canvas.darkened(0.1))    # telo chiuso dietro
 	for side in [-1.0, 1.0]:
 		_box(v, Vector3(0.6, 0.4, 0.012), Vector3(-1.0, fy + 1.5, side * 1.2), Color("#e8e4dc"))   # stella/numero

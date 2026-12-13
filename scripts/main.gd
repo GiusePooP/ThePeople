@@ -778,10 +778,6 @@ func _on_hour(day: int, hour: int) -> void:
 		car.morning()
 	if hour == 17:
 		car.evening()
-	if hour == 10 and day % 3 == 2:
-		var amount := 50 + int(lot.furniture_value() * 0.015) + lot.walls.size()
-		Game.charge(amount)
-		Game.notify("Sono arrivate le bollette: %s addebitati." % Game.format_money(amount))
 
 
 # --- ambiente e luce del giorno ----------------------------------------------

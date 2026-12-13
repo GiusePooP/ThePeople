@@ -116,6 +116,8 @@ static func handle(sim: Sim, special: String) -> bool:
 			Visite.order_pizza(sim)
 		"maid":
 			Visite.toggle_maid(sim)
+		"paper_toggle":
+			Visite.toggle_paper(sim)
 		"police":
 			var d = Game.director
 			if d and d.hacker and d.hacker.traced and d.mal.phase("hacker") >= 1:
@@ -151,12 +153,21 @@ static func _electrician(sim: Sim) -> void:
 	if broken.is_empty():
 		Game.notify("L'elettricista controlla il quadro, prova le prese e se ne va. «Era tutto a posto, ma la chiamata si paga.»")
 		return
-	for f in broken:
-		if f.def_id == "computer" and Game.director and Game.director.hacker and Game.director.hacker.pc_blocked:
-			continue     # quello è un lavoro da informatico
-		f.remove_meta("guasto")
-	Game.notify("L'elettricista ripara %s. «Le saldature, signora mia, le saldature.»" % ", ".join(broken.map(func(f): return str(f.def.name).to_lower())))
+	var hack: bool = Game.director != null and Game.director.hacker != null and Game.director.hacker.pc_blocked
+	broken = broken.filter(func(f): return not (f.def_id == "computer" and hack))    # quello è un lavoro da informatico
+	if broken.is_empty():
+		Game.notify("L'elettricista guarda il computer e alza le mani: «Questo è un lavoro da informatico.»")
+		return
+	var names: String = ", ".join(broken.map(func(f): return str(f.def.name).to_lower()))
+	Game.notify("L'elettricista sta arrivando: deve riparare %s." % names)
 	SimLife.remember(sim, "Ha chiamato l'elettricista.", true)
+	var fix := func(f: Furniture): f.remove_meta("guasto")
+	if Visite.q == null:
+		for f in broken:
+			fix.call(f)
+		return
+	Visite.technician("elettricista", broken, fix, func():
+		Game.notify("L'elettricista ha riparato tutto: %s. «Le saldature, signora mia, le saldature.»" % names))
 
 
 static func _it_guy(sim: Sim) -> void:

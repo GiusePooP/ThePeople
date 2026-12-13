@@ -42,6 +42,10 @@ func start(resume_until: float = -1.0) -> void:
 		Giardino.wither(lot, 0.5)
 	var clocks: Array = (Game.piani.all_furniture() if Game.piani else lot.furniture).filter(func(f): return f.def_id == "pendolo")
 	clock = clocks[0] if not clocks.is_empty() else null
+	if clock == null:
+		# senza orologio in casa non c'è nessun Signor Mezzanotte (né il suo ticchettio)
+		over = true
+		return
 	who = HorrorFactory.mezzanotte(lot)
 	add_child(who)
 	if clock:
@@ -61,6 +65,9 @@ func start(resume_until: float = -1.0) -> void:
 
 
 func tick(dm: float) -> void:
+	if who == null:
+		over = true
+		return
 	if Game.minutes >= ends_at and not _leaving:
 		_go_home("Il Signor Mezzanotte guarda il suo quadrante, fa un inchino e rientra nell'orologio. Il pendolo riparte.")
 	if _leaving:

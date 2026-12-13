@@ -97,14 +97,31 @@ func on_special(sim: Sim, special: String) -> bool:
 			if not Game.spend(PLUMBER_PRICE):
 				Game.notify("L'idraulico costa %s. Non ci sono abbastanza soldi." % Game.format_money(PLUMBER_PRICE))
 				return true
-			for x in _fixtures():
+			SimLife.remember(sim, "Ha chiamato l'idraulico.", true)
+			# va a ogni sanitario intasato, rotto o sporco e lo sistema (sempre)
+			var jobs: Array = _fixtures().filter(func(x): return bool(x.get_meta("intasato", false)) or x.has_meta("guasto") or dirt(x) > 30.0)
+			var fix := func(x: Furniture):
 				x.set_meta("intasato", false)
 				x.set_meta("sporco", 0.0)
-			SimLife.remember(sim, "Ha chiamato l'idraulico.", true)
-			if ph() >= 1:
-				director.resolve(curse, "Arriva l'idraulico. Smonta i tubi, tira fuori metri di qualcosa che non nomina, rimonta tutto. «Ora l'acqua scende.» Il pavimento, però, va pulito.")
-			else:
-				Game.notify("L'idraulico controlla tutto, sistema e se ne va. Era tutto a posto.")
+				x.remove_meta("guasto")
+			var cursed := ph() >= 1
+			var finish := func():
+				for x in _fixtures():
+					fix.call(x)
+				if cursed and director.mal.phase(curse) >= 1:
+					director.resolve(curse, "L'idraulico ha smontato i tubi, tirato fuori metri di qualcosa che non nomina e rimontato tutto. «Ora l'acqua scende.» Il pavimento, però, va pulito.")
+				else:
+					Game.notify("L'idraulico ha finito: tutti gli scarichi funzionano.")
+			if jobs.is_empty() and not cursed:
+				Game.notify("L'idraulico controlla tutto per telefono: è tutto a posto. La chiamata si paga lo stesso.")
+				return true
+			if jobs.is_empty():
+				jobs = _fixtures().slice(0, 1)
+			Game.notify("L'idraulico sta arrivando.")
+			if Visite.q == null:
+				finish.call()
+				return true
+			Visite.technician("idraulico", jobs, fix, finish)
 		_:
 			return false
 	return true

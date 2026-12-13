@@ -572,7 +572,15 @@ func _run() -> void:
 	fo = d.module("fogna")
 	Game.money = 2000
 	fo.on_special(Game.sims[0], "plumber")
-	check(d.mal.phase("fogna") == 0 and not Fogna.clogged(wc), "l'idraulico risolve tutto (il pavimento resta da pulire)")
+	# l'idraulico arriva a piedi, entra e ripara: gli si dà il tempo di fare il giro
+	for k in 800:
+		if d.mal.phase("fogna") == 0 and not Fogna.clogged(wc):
+			break
+		Game.advance(0.5)
+		main.quartiere.tick(0.5)
+		for s in Game.sims.duplicate():
+			s.tick(0.5)
+	check(d.mal.phase("fogna") == 0 and not Fogna.clogged(wc), "l'idraulico arriva, ripara e risolve tutto (il pavimento resta da pulire)")
 
 	print("== Acquario")
 	await fresh()

@@ -40,6 +40,9 @@ static func on_hour(day: int, hour: int) -> void:
 static func tick() -> void:
 	if q == null:
 		return
+	for w in q._walkers.duplicate():
+		if w.role == "ladro":
+			thief_tick(w)
 	var st := state()
 	if st.has("pizza_at") and Game.minutes >= float(st.pizza_at):
 		st.erase("pizza_at")
@@ -66,6 +69,26 @@ static func order_pizza(sim: Sim) -> void:
 		return
 	st.pizza_at = Game.minutes + PIZZA_WAIT
 	Game.notify("%s ordina una pizza famiglia alla pizzeria «Da Gennaro»: arriva tra circa un'ora (%s alla consegna)." % [sim.sim_name, Game.format_money(PIZZA_PRICE)])
+
+
+static func paper_off() -> bool:
+	return q != null and bool(state().get("no_paper", false))
+
+
+static func toggle_paper(sim: Sim) -> void:
+	var st := state()
+	if bool(st.get("no_paper", false)):
+		ChoiceUi.ask("Giornale", "La consegna del giornale è sospesa. Vuoi riattivarla? Il ragazzo dei giornali passa nei giorni feriali alle 7.", [
+			{"label": "Sì, riattiva", "fn": func():
+				st.no_paper = false
+				Game.notify("%s riattiva l'abbonamento: da domani il giornale arriva di nuovo davanti alla porta." % sim.sim_name)},
+			{"label": "No", "fn": func(): pass}], 0)
+	else:
+		ChoiceUi.ask("Giornale", "Il ragazzo dei giornali passa nei giorni feriali alle 7. Vuoi annullare la consegna?", [
+			{"label": "Sì, annulla", "fn": func():
+				st.no_paper = true
+				Game.notify("%s disdice il giornale. Niente più rotoli sul vialetto." % sim.sim_name)},
+			{"label": "No", "fn": func(): pass}], 1)
 
 
 static func toggle_maid(sim: Sim) -> void:
@@ -186,6 +209,69 @@ static func _serve_pizza() -> void:
 	Game.notify("La pizza è sul tavolo: %d fette ancora calde. Cliccate un piatto per mangiare." % n)
 
 
+# --- idraulico ed elettricista ---------------------------------------------------
+
+## Un tecnico vero (idraulico o elettricista): arriva a piedi, entra, va a ogni oggetto
+## da riparare, lo ripara (sempre: è il suo mestiere) e se ne va. fix: Callable(f) che
+## sistema l'oggetto; done: Callable() alla fine del giro.
+static func technician(kind: String, jobs: Array, fix: Callable, done: Callable) -> void:
+	var look := SimLook.random("uomo")
+	look.top = "maglietta"
+	look.top_color = Color("#2f5d8a") if kind == "idraulico" else Color("#d9a33a")
+	look.bottom = "pantaloni"
+	look.bottom_color = Color("#2b3a52") if kind == "idraulico" else Color("#3a3a40")
+	var w := q._spawn("tecnico", "Idraulico" if kind == "idraulico" else "Elettricista", look, randf() < 0.5)
+	w.sim.invited = true
+	w.kind = kind
+	w.jobs = jobs.duplicate()
+	w.fix = fix
+	w.done_cb = done
+	w.doing = null
+	w.until = Game.minutes + 300.0
+	w.sim.enqueue(SimAction.goto(q.lot.front_door()[0]))
+
+
+static func _step_tech(w: Dictionary) -> void:
+	var s: Sim = w.sim
+	match w.stage:
+		"go":
+			w.stage = "work"
+			s.speak("neighbor", 3.0)
+			_step_tech(w)
+		"work":
+			# l'oggetto appena lavorato: riparato, senza tiri di dado
+			if w.doing != null and is_instance_valid(w.doing):
+				(w.fix as Callable).call(w.doing)
+			w.doing = null
+			while not w.jobs.is_empty() and Game.minutes < float(w.until):
+				var f = w.jobs.pop_front()
+				if not (f is Furniture) or not is_instance_valid(f):
+					continue
+				if Piani.lot_of(f) != q.lot or Piani.access(f).is_empty():
+					(w.fix as Callable).call(f)     # a un altro piano: lo sistema lo stesso
+					continue
+				var ad: Dictionary = {"id": "ripara", "label": "Ripara %s" % f.def.name.to_lower(), "dur": 25.0, "fx": {}, "use": "near",
+					"pose": "use", "prop": "martello"}
+				for x in f.def.get("actions", []):
+					if w.kind == "idraulico" and x.get("special", "") == "unclog":
+						ad = x.duplicate(true)
+						ad.label = "Stura %s" % f.def.name.to_lower()
+						ad.erase("skill")
+						ad.erase("special")
+				w.doing = f
+				s.enqueue(SimAction.use(f, ad, true))
+				return
+			for f in w.jobs:
+				if f is Furniture and is_instance_valid(f):
+					(w.fix as Callable).call(f)
+			w.jobs.clear()
+			(w.done_cb as Callable).call()
+			s.invited = false
+			q._send_away(w)
+		"leave", "done":
+			q._remove(w)
+
+
 # --- donna delle pulizie --------------------------------------------------------
 
 static func maid() -> void:
@@ -245,7 +331,9 @@ static func thief() -> void:
 	look.hair = Color("#141414")
 	var w := q._spawn("ladro", "Ladro", look, randf() < 0.5)
 	w.sim.invited = true
+	w.sim.set_meta("sneak", true)       # accucciato, in punta di piedi, piano piano
 	w.target = target
+	w.seen = []
 	var goals: Array = []
 	for c in target.cells():
 		goals += lot.free_neighbors(c).filter(func(x): return lot.is_indoor(x))
@@ -253,6 +341,10 @@ static func thief() -> void:
 	# l'antifurto scatta appena entra
 	if lot.furniture.any(func(f): return f.def_id == "allarme"):
 		w.alarm = true
+
+
+## Quanto ci mette a staccare e portarsi via la refurtiva (minuti di gioco).
+const THIEF_WORK := 40.0
 
 
 static func _step_thief(w: Dictionary) -> void:
@@ -267,27 +359,102 @@ static func _step_thief(w: Dictionary) -> void:
 				_wake_all()
 				police()
 				return
-			# qualcuno sveglio lo vede: urla e il ladro scappa a mani vuote
-			for o in Game.sims:
-				if not o.dead and not o.npc and o.visible and not o.is_sleeping() and o.global_position.distance_to(s.global_position) < 6.0:
-					o.scare(s.global_position, 0.6, "scream")
-					Game.notify("%s sorprende un ladro in casa e urla con tutto il fiato che ha! Il ladro scappa a mani vuote." % o.sim_name)
-					s.invited = false
-					q._send_away(w)
-					return
 			var t: Furniture = w.target
-			if is_instance_valid(t):
-				var val := t.price()
-				var nm: String = t.def.name
-				q.lot.remove_furniture(t)
-				state()["stolen"] = {"name": nm, "value": val}
-				Game.notify("Mentre tutti dormono, qualcuno esce di casa in punta di piedi con %s sotto il braccio…" % nm.to_lower())
-			s.invited = false
-			q._send_away(w)
+			if not is_instance_valid(t):
+				_thief_leave(w)
+				return
+			# si mette al lavoro: stacca i cavi, smonta, impacchetta. Ci vuole il suo tempo
+			w.stage = "steal"
+			w.until = Game.minutes + THIEF_WORK
+			s._face(Vector3(t.center().x, 0, t.center().y))
+			s.body.set_pose("use")
 		"caught_wait":
 			pass      # resta lì, paralizzato dall'allarme, finché non arriva la polizia
 		"leave":
 			q._remove(w)
+
+
+## Ogni passo del quartiere: il furto va avanti, e chi è sveglio può accorgersene.
+static func thief_tick(w: Dictionary) -> void:
+	var s: Sim = w.sim
+	if not is_instance_valid(s) or w.stage in ["caught_wait"]:
+		return
+	if w.stage == "steal" and Game.minutes >= float(w.until):
+		var t: Furniture = w.target
+		if is_instance_valid(t):
+			var val := t.price()
+			var nm: String = t.def.name
+			w.loot = {"id": t.def_id, "anchor": t.anchor, "rot": t.rot, "name": nm, "value": val}
+			q.lot.remove_furniture(t)
+			state()["stolen"] = {"name": nm, "value": val}
+			s.body.set_prop("sacco")
+			Game.notify("Qualcuno esce di casa in punta di piedi con %s sotto il braccio…" % nm.to_lower())
+		_thief_leave(w)
+		return
+	if not q.lot.is_indoor(s.cell) and w.stage != "steal":
+		return
+	# chi lo vede la prima volta si spaventa e scappa; poi si può affrontarlo
+	for o in Game.sims:
+		if o.dead or o.npc or not o.visible or o.is_sleeping() or o.lot != s.lot or w.seen.has(o.sim_name):
+			continue
+		if o.global_position.distance_to(s.global_position) < 6.0:
+			w.seen.append(o.sim_name)
+			o.scare(s.global_position, 0.7, "scream")
+			Game.notify("%s si trova davanti un ladro in casa e scappa terrorizzato! (Cliccate sul ladro per affrontarlo: conta l'abilità Fisico.)" % o.sim_name)
+
+
+static func _thief_leave(w: Dictionary) -> void:
+	w.sim.invited = false
+	q._send_away(w)
+
+
+## Il Sim affronta il ladro. Vince più spesso chi è allenato (Fisico).
+static func fight_thief(sim: Sim, thief_sim: Sim) -> void:
+	var w := {}
+	for x in q._walkers:
+		if x.sim == thief_sim and x.role == "ladro":
+			w = x
+	if w.is_empty() or not is_instance_valid(thief_sim):
+		Game.notify("Il ladro se n'è già andato.")
+		return
+	var fis := float(sim.skills.get("fisico", 0.0))
+	var chance := clampf(0.2 + fis * 0.07, 0.2, 0.92)
+	sim._face(thief_sim.position)
+	thief_sim._face(sim.position)
+	if randf() < chance:
+		thief_sim.remove_meta("sneak")
+		var back := ""
+		if w.has("loot"):
+			var l: Dictionary = w.loot
+			var f: Furniture = q.lot.place_furniture(str(l.id), l.anchor, int(l.rot))
+			if f == null:
+				Game.earn(int(l.value))      # il posto è occupato: si rivende e si incassa
+				back = " Il ladro lascia cadere %s (il posto è occupato: rivenduto per %s)." % [str(l.name).to_lower(), Game.format_money(int(l.value))]
+			else:
+				back = " %s torna al suo posto." % str(l.name)
+			w.erase("loot")
+			state().erase("stolen")
+			thief_sim.body.set_prop("")
+		Game.notify("%s si lancia sul ladro e ha la meglio! Il ladro scappa a gambe levate.%s" % [sim.sim_name, back])
+		SimLife.remember(sim, "Ha messo in fuga un ladro a mani nude.", true)
+		SimLife.train(sim, "fisico", 0.3)
+		sim.speak("scream", 3.0)
+		w.stage = "leave"
+		w.left_at = Game.minutes
+		thief_sim.interrupt()
+		thief_sim.queue.clear()
+		var run := SimAction.new()
+		run.kind = "flee"
+		run.label = "Scappa!"
+		run.target_cell = Vector2i(Lot.SIZE.x - 1 if w.left else 0, Lot.STOP_CELL.y)
+		thief_sim.queue.append(run)
+		thief_sim.invited = false
+	else:
+		Game.notify("%s prova ad affrontare il ladro, ma ha la peggio: uno spintone e finisce a terra. (Più Fisico, più possibilità.)" % sim.sim_name)
+		sim.needs.comfort = maxf(0.0, float(sim.needs.comfort) - 25.0)
+		sim.needs.energia = maxf(0.0, float(sim.needs.energia) - 15.0)
+		SimLife.remember(sim, "Ha affrontato un ladro e ha perso.", true)
+		sim.speak("scream", 3.0)
 
 
 static func _wake_all() -> void:
@@ -356,6 +523,8 @@ static func step(w: Dictionary) -> bool:
 			_step_pizza(w)
 		"domestica":
 			_step_maid(w)
+		"tecnico":
+			_step_tech(w)
 		"ladro":
 			_step_thief(w)
 		"polizia":

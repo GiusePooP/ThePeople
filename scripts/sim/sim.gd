@@ -151,9 +151,11 @@ func job_pay() -> int:
 func enqueue(a: SimAction) -> bool:
 	if not a.autonomous and not at_work and Game.director and Game.director.refuses(self, a):
 		return false
-	if at_work:
-		Game.notify("%s è al lavoro fino alle 17:00." % sim_name)
+	if at_work and a.autonomous:
 		return false
+	if at_work and queue.is_empty():
+		# fuori casa: l'ordine resta in coda e lo farà appena torna
+		Game.notify("%s è fuori casa: lo farà appena torna." % sim_name)
 	if a.kind == "use" and a.adef.has("stairs") and is_instance_valid(a.furniture):
 		a = SimAction.stairs(a.furniture, int(a.adef.stairs), a.autonomous)
 	if a.kind == "use" and a.adef.has("expand"):
@@ -215,8 +217,9 @@ func _drop_chain(a: SimAction) -> void:
 ## Sim per conto suo vengono annullate (anche quella in corso).
 func _drop_autonomous() -> void:
 	var before := queue.size()
-	queue.assign(queue.filter(func(q): return not q.autonomous))
-	if current and current.autonomous and not current.kind in ["collapse", "stunned", "flee", "work", "talk"]:
+	# il pasto già nel piatto non si butta: si finisce, poi si fa il resto
+	queue.assign(queue.filter(func(q): return not q.autonomous or q.adef.get("keep", false)))
+	if current and current.autonomous and not current.adef.get("keep", false) and not current.kind in ["collapse", "stunned", "flee", "work", "talk"]:
 		_end()
 	elif before != queue.size():
 		queue_changed.emit()
@@ -506,7 +509,7 @@ func _begin(a: SimAction) -> void:
 			if not a.furniture.is_free_for(self, a.adef.get("whole", false)):
 				_fail("%s è già occupato." % a.furniture.def.name, a)
 				return
-			goals = lot.access_cells_for(a.furniture)
+			goals = _use_goals(a)
 			if a.furniture.def.get("needs_chair", false):
 				# al computer ci si siede: si va alla sedia che ha davanti
 				var ch: Furniture = lot.pc_chair(a.furniture)
@@ -529,6 +532,15 @@ func _begin(a: SimAction) -> void:
 			if a.plate == null or not is_instance_valid(a.plate) or not (lot.plates.has(a.plate) or a.plate.has_meta("left")):
 				_end()
 				return
+			if a.adef.get("resume_eat", false) and not bool(a.plate.get_meta("rot", false)):
+				# il piatto a metà sul tavolo: ci si siede davanti e lo si finisce lì
+				var r := Interazioni.resume_at_table(lot, self, a.plate)
+				if r:
+					r.autonomous = a.autonomous
+					_end()
+					queue.push_front(r)
+					queue_changed.emit()
+					return
 			goals = lot.plate_goals(a.plate)
 		"paper":
 			if a.plate == null or not is_instance_valid(a.plate) or not lot.papers.has(a.plate):
@@ -553,7 +565,7 @@ func _begin(a: SimAction) -> void:
 			goals = [Lot.STOP_CELL]
 		"flee":
 			goals = [a.target_cell]
-		"rescue", "banish", "let_in", "kill":
+		"rescue", "banish", "let_in", "kill", "fight_thief":
 			var t: Sim = a.target_sim
 			if not is_instance_valid(t) or t.dead:
 				_end()
@@ -621,19 +633,37 @@ func _plan(goals: Array) -> bool:
 	return true
 
 
+## Dove mettersi per usare un oggetto. La TV in piedi si guarda da davanti, a un paio
+## di passi, nella stessa stanza: così lo schermo si vede davvero.
+func _use_goals(a: SimAction) -> Array:
+	var f := a.furniture
+	if a.adef.get("tv_front", false):
+		var out: Array = []
+		var room := lot.room_of(f.anchor)
+		for dist in [2, 3, 1]:
+			for side in [0, -1, 1]:
+				var w := f.center() + f.rotate_local(Vector2(side, dist))
+				var c := Vector2i(floori(w.x), floori(w.y))
+				if Lot.in_bounds(c) and lot.is_walkable(c) and lot.room_of(c) == room and not out.has(c):
+					out.append(c)
+		if not out.is_empty():
+			return out
+	return lot.access_cells_for(f)
+
+
 func _walk(dm: float) -> void:
 	if lot.version != _path_version:
 		# il lotto è cambiato: ricalcola, aggiornando anche gli obiettivi
 		if current.kind == "use" and is_instance_valid(current.furniture):
-			_goals = lot.access_cells_for(current.furniture)
+			_goals = _use_goals(current)
 		if current.kind == "social" and is_instance_valid(current.target_sim):
 			_goals = lot.free_neighbors(current.target_sim.cell)
 		if _goals.is_empty() or not _plan(_goals):
 			_fail("%s non riesce più ad arrivarci." % sim_name, current)
 			return
-	body.gait = "run" if current.kind == "flee" else ("sleep" if current.sleepwalk else ("slow" if sick or body.prop_name == "sacco" else "walk"))
+	body.gait = "run" if current.kind == "flee" else ("sleep" if current.sleepwalk else ("sneak" if has_meta("sneak") else ("slow" if sick or body.prop_name == "sacco" else "walk")))
 	var heavy := body.prop_name == "sacco"
-	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else (0.55 if current.sleepwalk else 1.0)) * (0.6 if sick else 1.0) * (0.7 if heavy else 1.0)
+	var dist := WALK_SPEED * dm * (1.9 if current.kind == "flee" else (0.55 if current.sleepwalk else (0.4 if has_meta("sneak") else 1.0))) * (0.6 if sick else 1.0) * (0.7 if heavy else 1.0)
 	while dist > 0.0 and not _path.is_empty():
 		var tgt: Vector3 = _path[0]
 		var to := tgt - position
@@ -690,9 +720,13 @@ func _arrive() -> void:
 	match a.kind:
 		"goto", "flee":
 			_end()
-		"rescue", "banish", "let_in", "kill":
+		"rescue", "banish", "let_in", "kill", "fight_thief":
 			var target: Sim = a.target_sim
 			_end()
+			if a.kind == "fight_thief":
+				if is_instance_valid(target):
+					Visite.fight_thief(self, target)
+				return
 			if is_instance_valid(target) and Game.director:
 				if a.kind == "rescue":
 					Game.director.on_rescue(self, target)
@@ -994,7 +1028,18 @@ func _enter_do(a: SimAction) -> void:
 		_piano.position = Vector3(0, 0.9, 0)
 		_piano.setup(self, str(a.adef.get("genre", "classica")))
 	if a.adef.has("table_plate"):
-		a.plate = lot.add_plate(a.adef.table_plate, true)
+		var reuse = a.get_meta("reuse_plate") if a.has_meta("reuse_plate") else null
+		if reuse is Node3D and is_instance_valid(reuse):
+			# il piatto lasciato a metà resta dov'è: torna "in uso"
+			a.plate = reuse
+			reuse.remove_meta("left")
+			reuse.set_meta("eating", true)
+			for c in reuse.get_children():
+				if c is StaticBody3D:
+					c.collision_layer = 0
+		else:
+			a.plate = lot.add_plate(a.adef.table_plate, true, str(a.adef.get("style", "piatto")))
+		lot.set_plate_amount(a.plate, float(a.adef.get("amount", 1.0)))
 	if a.adef.get("radio", false) and is_instance_valid(a.furniture):
 		Audio.sfx_at(a.furniture, a.furniture.global_position + Vector3(0, 0.6, 0), "radio_fruscio", -6.0)
 	if a.furniture and is_instance_valid(a.furniture):
@@ -1039,7 +1084,7 @@ func _target_lot(a: SimAction) -> Lot:
 			return Piani.lot_of(a.furniture) if is_instance_valid(a.furniture) else null
 		"wash", "paper", "book":
 			return Piani.lot_of(a.plate) if a.plate != null and is_instance_valid(a.plate) else null
-		"social", "rescue", "banish", "let_in", "kill":
+		"social", "rescue", "banish", "let_in", "kill", "fight_thief":
 			return a.target_sim.lot if is_instance_valid(a.target_sim) else null
 		"goto", "stare":
 			if a.dest_lot == null and Game.piani and lot.level != 0 and not lot.is_walkable(a.target_cell):
@@ -1155,23 +1200,29 @@ func _wash_step(a: SimAction) -> void:
 	if a.stage == 0 and not a.has_meta("picked") and is_instance_valid(a.plate):
 		# prima lo raggiunge davvero (anche di sbieco o scostando la sedia)
 		a.set_meta("picked", true)
-		_pickup_then(a, a.plate, "piatto" if a.adef.get("resume_eat", false) else "piatto_sporco", func(): _wash_step(a))
+		var carry := int(a.get_meta("carry", 0))
+		var prop := "piatto" if a.adef.get("resume_eat", false) else "piatto_sporco"
+		if carry > 0:
+			body.plate_count = carry + maxi(1, lot.plate_stack(a.plate).size())
+			body.prop_name = ""
+			prop = "pila_piatti"
+		_pickup_then(a, a.plate, prop, func(): _wash_step(a))
 		return
 	if a.stage == 0 and a.adef.get("resume_eat", false):
 		# il piatto lasciato a metà: lo si finisce (seduti, se c'è posto)
 		var left := 0.5
 		var rate := 1.5
+		var style := "piatto"
 		if is_instance_valid(a.plate):
 			left = float(a.plate.get_meta("left", 0.5))
 			rate = float(a.plate.get_meta("meal", 1.5))
+			style = str(a.plate.get_meta("style", "piatto"))
 			if bool(a.plate.get_meta("rot", false)) and randf() < 0.65:
 				Servizi.make_ill(self, "un'intossicazione da cibo andato a male")
 			a.plate.remove_meta("left")
 			lot.remove_plate(a.plate)
 		_end()
-		var e := Interazioni.eat_action(lot, self, rate)
-		e.dur = maxf(4.0, e.dur * left)
-		e.adef = e.adef.merged({"dur": e.dur}, true)
+		var e := Interazioni.eat_action(lot, self, rate, style, left)
 		e.label = "Finisce di mangiare"
 		queue.push_front(e)
 		queue_changed.emit()
@@ -1187,8 +1238,38 @@ func _wash_step(a: SimAction) -> void:
 			if lot.plates.has(a.plate):
 				lot.remove_plate(a.plate)
 		a.plate = null
+		count += int(a.get_meta("carry", 0))
+		a.set_meta("carry", count)
+		# già che ci siamo: raccoglie anche gli altri piatti sporchi in giro per casa
+		var next: Node3D = null
+		var nd := INF
+		if count < 12:
+			for p in lot.plates:
+				if not is_instance_valid(p):
+					continue
+				var goals_p := lot.plate_goals(p)
+				if goals_p.is_empty():
+					continue
+				var d := position.distance_to(p.position)
+				if d < nd:
+					nd = d
+					next = p
+		if next:
+			a.plate = next
+			a.remove_meta("picked")
+			body.plate_count = count
+			body.prop_name = ""
+			body.set_prop("pila_piatti")
+			if not _plan(lot.plate_goals(next)):
+				a.plate = null
+			else:
+				a.state = "walk"
+				body.set_pose("walk")
+				return
 		a.extra_cell = Vector2i(count, 0)
-		body.set_prop("piatto_sporco")
+		body.plate_count = count
+		body.prop_name = ""
+		body.set_prop("pila_piatti" if count > 1 else "piatto_sporco")
 		var sinks := lot.furniture.filter(func(f): return f.kind() == "lavandino" and f.is_free_for(self))
 		var goals: Array = []
 		var sink: Furniture = null
@@ -1277,6 +1358,8 @@ func _do(dm: float) -> void:
 	if a.adef.get("hook", false) and Game.director:
 		Game.director.on_action_tick(self, a, dm)
 	a.elapsed += dm
+	if a.adef.has("table_plate") and is_instance_valid(a.plate) and a.adef.get("id", "") == "mangia":
+		lot.set_plate_amount(a.plate, float(a.adef.get("amount", 1.0)) * (1.0 - a.elapsed / maxf(1.0, a.dur)))
 	for k in a.fx:
 		needs[k] = clampf(needs[k] + float(a.fx[k]) * dm * (pcf.y if k == "divertimento" else 1.0), 0.0, 100.0)
 	if a.adef.get("paint", false) and is_instance_valid(a.furniture):
@@ -1393,6 +1476,13 @@ func _finish() -> void:
 			a.set_meta("book_return", shelf)
 	if a.kind == "social" and is_instance_valid(a.target_sim) and a.adef.has("cat"):
 		Socialita.resolve(self, a.target_sim, a.adef, a.extra_cell.x == 1)
+	if a.adef.has("trash_after") and not dead:
+		# il sacchetto vuoto dello spuntino: si butta nel cestino (o nel cassonetto)
+		var tr := Cucina.paper_trash_action(self, "Butta il sacchetto vuoto", str(a.adef.trash_after))
+		if tr:
+			tr.autonomous = a.autonomous
+			queue.push_front(tr)
+			queue_changed.emit()
 	var special: String = a.adef.get("special", "")
 	if special == "job":
 		offer_job()
@@ -1407,6 +1497,12 @@ func _finish() -> void:
 		Cucina.bin_add(lot, self, 1)
 		_end()
 		queue.push_front(Interazioni.eat_action(lot, self, float(a.adef.get("meal", 1.5))))
+		queue_changed.emit()
+		return
+	elif special == "breakfast":
+		# una ciotola di cereali col latte, presa dal frigo e mangiata a tavola
+		_end()
+		queue.push_front(Interazioni.eat_action(lot, self, 1.3, "ciotola"))
 		queue_changed.emit()
 		return
 	elif special == "mail":
@@ -1593,17 +1689,19 @@ func _end_now() -> void:
 				_push_book_return(shelf, a.autonomous)
 	var half: bool = a.adef.get("leave_plate", false) and a.state in ["do", "exit"] and a.elapsed > 2.0 \
 		and a.elapsed < a.dur * 0.8 and float(needs.get("fame", 100.0)) < 90.0 and not dead
-	var meal_left := 1.0 - a.elapsed / maxf(1.0, a.dur)
-	var meal_rate := float(a.fx.get("fame", 1.5)) / (1.0 + float(skills.get("cucina", 0.0)) * 0.08)
+	var meal_left := float(a.adef.get("amount", 1.0)) * (1.0 - a.elapsed / maxf(1.0, a.dur))
+	var meal_rate := float(a.fx.get("fame", 1.5)) * Interazioni.EAT_TIME / 30.0 / (1.0 + float(skills.get("cucina", 0.0)) * 0.08)
 	if a.adef.has("table_plate") and is_instance_valid(a.plate):
 		if half:
 			CucinaStato.leave_half(lot, a.plate, meal_rate, meal_left)   # piatto a metà: si potrà finire
 		elif a.elapsed > 2.0:
 			lot.set_plate_food(a.plate, false)   # resta il piatto sporco sul tavolo
+		elif a.has_meta("reuse_plate"):
+			CucinaStato.leave_half(lot, a.plate, meal_rate, float(a.adef.get("amount", 0.5)))
 		else:
 			lot.remove_plate(a.plate)
 	elif a.adef.get("leave_plate", false) and a.state in ["do", "exit"] and a.elapsed > 2.0:
-		var pn := lot.add_plate(lot.plate_spot(global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.5), half)
+		var pn := lot.add_plate(lot.plate_spot(global_position + Vector3(sin(rotation.y), 0, cos(rotation.y)) * 0.5), half, str(a.adef.get("style", "piatto")))
 		if half:
 			CucinaStato.leave_half(lot, pn, meal_rate, meal_left)
 	_kitchen_end(a)

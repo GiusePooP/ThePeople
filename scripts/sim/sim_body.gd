@@ -517,6 +517,9 @@ static func _radius_at(prof: Array, y: float) -> float:
 	return 0.1
 
 
+var plate_count := 1     # quanti piatti sporchi ci sono nella pila in mano ("pila_piatti")
+
+
 ## Oggetto in mano: "mestolo" (destra), "piatto", "piatto_sporco", "patatine" (sinistra), "" per nessuno.
 func set_prop(name: String) -> void:
 	if name == prop_name:
@@ -546,6 +549,22 @@ func set_prop(name: String) -> void:
 			for i in (3 if name == "piatto" else 2):
 				var f := _part(_prop, HorrorEntity.sphere(0.035 if name == "piatto" else 0.02), Vector3(-0.04 + i * 0.04, -0.03, 0.08), Ps1.mat(food.lightened(i * 0.15)))
 				f.scale = Vector3(1, 1, 0.6)
+		"pila_piatti":
+			# la pila dei piatti sporchi raccolti in giro per casa, uno sopra l'altro
+			for k in clampi(plate_count, 1, 12):
+				var pl := _part(_prop, HorrorEntity.cyl(0.13, 0.11, 0.025, 12), Vector3(0, -0.02, 0.06 + k * 0.028), Ps1.mat(Color("#f2efe8").darkened(0.04 * (k % 2))))
+				pl.rotation.x = PI * 0.5
+				var cr := _part(_prop, HorrorEntity.sphere(0.02), Vector3(-0.03 + (k % 3) * 0.03, -0.03, 0.073 + k * 0.028), Ps1.mat(Color("#6b5a3a")))
+				cr.scale = Vector3(1, 1, 0.5)
+		"ciotola", "ciotola_sporca":
+			var bowl := _part(_prop, HorrorEntity.cyl(0.085, 0.05, 0.06, 12), Vector3(0, -0.02, 0.07), Ps1.mat(Color("#e9eef2")))
+			bowl.rotation.x = PI * 0.5
+			if name == "ciotola":
+				var milk := _part(_prop, HorrorEntity.cyl(0.078, 0.078, 0.008, 12), Vector3(0, -0.02, 0.098), Ps1.mat(Color("#fbfaf4")))
+				milk.rotation.x = PI * 0.5
+				for i in 5:
+					var c := _part(_prop, MeshUtil.box(Vector3(0.022, 0.022, 0.01)), Vector3(cos(i * 1.3) * 0.045, -0.02 + sin(i * 1.3) * 0.045, 0.104), Ps1.mat(Color("#d9a23f").darkened(0.08 * (i % 2))))
+					c.rotation.z = i * 0.7
 		"cornetta":
 			_part(_prop, MeshUtil.box(Vector3(0.05, 0.24, 0.04)), Vector3(0.0, -0.06, 0.05), Ps1.mat(Color("#c93a34")))
 			_part(_prop, MeshUtil.box(Vector3(0.07, 0.05, 0.06)), Vector3(0.0, 0.06, 0.07), Ps1.mat(Color("#b8302c")))

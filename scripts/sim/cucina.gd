@@ -332,7 +332,7 @@ static func trash_chain(sim: Sim, fridge: Furniture) -> Array:
 
 ## Svuota il cestino di casa nel cassonetto.
 ## Il giornale da buttare: nel cestino di casa più vicino, o nel cassonetto in strada.
-static func paper_trash_action(sim: Sim) -> SimAction:
+static func paper_trash_action(sim: Sim, label: String = "Butta il giornale", prop: String = "giornale_rotolo") -> SimAction:
 	var best: Furniture = null
 	var bd := INF
 	for f in (Game.piani.all_furniture() if Game.piani else sim.lot.furniture):
@@ -345,8 +345,8 @@ static func paper_trash_action(sim: Sim) -> SimAction:
 				best = f
 	if best == null:
 		return null
-	var ad := {"id": "butta_giornale", "label": "Butta il giornale", "dur": 2.0, "fx": {}, "use": "near", "pose": "use",
-		"prop": "giornale_rotolo", "carry": "giornale_rotolo", "special": "drop_trash"}
+	var ad := {"id": "butta_giornale", "label": label, "dur": 2.0, "fx": {}, "use": "near", "pose": "use",
+		"prop": prop, "carry": prop, "special": "drop_trash", "keep": true}
 	return SimAction.use(best, ad, true)
 
 

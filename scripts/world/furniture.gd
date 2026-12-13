@@ -189,6 +189,8 @@ func state_data() -> Dictionary:
 		d.plant = plant.duplicate()
 	if potted:
 		d.pot = true
+	if not painting.is_empty():
+		d.painting = painting.duplicate()     # il quadro sul cavalletto si sposta con lui
 	for k in SAVED_META:
 		if has_meta(k):
 			d[k] = get_meta(k)
@@ -208,6 +210,8 @@ func apply_state(d: Dictionary) -> void:
 	if d.has("plant"):
 		plant = d.plant.duplicate()
 	potted = bool(d.get("pot", false))
+	if d.has("painting"):
+		set_painting(d.painting)
 	for k in SAVED_META:
 		if d.has(k):
 			set_meta(k, d[k])
@@ -383,9 +387,10 @@ func set_part(name: String, amount: float) -> void:
 	if not _hinges.has(name):
 		return
 	var h: Dictionary = _hinges[name]
-	h.open = clampf(amount, 0.0, 1.0)
+	# le parti scorrevoli possono anche andare un po' "in dentro" (la sedia accostata alla scrivania)
+	h.open = clampf(amount, -1.0 if h.slide else 0.0, 1.0)
 	var n: Node3D = h.node
-	var e := smoothstep(0.0, 1.0, h.open)
+	var e := smoothstep(0.0, 1.0, absf(h.open)) * signf(h.open) if h.open < 0.0 else smoothstep(0.0, 1.0, h.open)
 	if h.slide:
 		n.position = (h.base as Vector3) + (h.move as Vector3) * e
 	else:
@@ -996,6 +1001,8 @@ static func _mesh_for(p: Dictionary) -> Mesh:
 			c.height = s.y
 			c.radial_segments = 20
 			m = c
+		"tub":
+			m = _tub_mesh(s, float(p.get("top", 1.0)), float(p.get("inner", 0.06)))
 		"ring":
 			var tr := TorusMesh.new()
 			tr.outer_radius = s.x * 0.5
@@ -1016,6 +1023,40 @@ static func _mesh_for(p: Dictionary) -> Mesh:
 			m = b
 	_mesh_cache[key] = m
 	return m
+
+
+## Un recipiente cavo aperto in alto (vasca, lavabo, lavello): parete esterna, bordo,
+## parete interna e fondo, con lo spazio vuoto dentro. s.x diametro, s.y altezza,
+## top: allargamento in alto, wall: spessore della parete (metri).
+static func _tub_mesh(s: Vector3, top: float, wall: float) -> ArrayMesh:
+	var h := s.y * 0.5
+	var rb := s.x * 0.5
+	var rt := rb * top
+	var w := clampf(wall, 0.01, rb * 0.45)
+	var floor_y := -h + maxf(0.03, w * 0.8)
+	# profilo da girare: (raggio, altezza), dal centro del fondo fuori fino al centro del fondo dentro
+	var prof: Array[Vector2] = [Vector2(0.0, -h), Vector2(rb, -h), Vector2(rt, h), Vector2(rt - w, h),
+		Vector2(rb * 0.9 + (rt - rb) * 0.35 - w, floor_y + (h - floor_y) * 0.25), Vector2((rb - w) * 0.82, floor_y), Vector2(0.0, floor_y)]
+	var seg := 28
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in prof.size() - 1:
+		var a := prof[i]
+		var b := prof[i + 1]
+		var d := (b - a).normalized()
+		var n2 := Vector2(d.y, -d.x)     # verso l'esterno del guscio (o verso la conca, dentro)
+		for k in seg:
+			var t0 := TAU * k / seg
+			var t1 := TAU * (k + 1) / seg
+			var c0 := Vector2(cos(t0), sin(t0))
+			var c1 := Vector2(cos(t1), sin(t1))
+			var q := [[Vector3(c0.x * a.x, a.y, c0.y * a.x), c0], [Vector3(c0.x * b.x, b.y, c0.y * b.x), c0], [Vector3(c1.x * b.x, b.y, c1.y * b.x), c1],
+				[Vector3(c0.x * a.x, a.y, c0.y * a.x), c0], [Vector3(c1.x * b.x, b.y, c1.y * b.x), c1], [Vector3(c1.x * a.x, a.y, c1.y * a.x), c1]]
+			for v in q:
+				var cc: Vector2 = v[1]
+				st.set_normal(Vector3(cc.x * n2.x, n2.y, cc.y * n2.x).normalized())
+				st.add_vertex(v[0])
+	return st.commit()
 
 
 static func _mat_for(p: Dictionary) -> Material:

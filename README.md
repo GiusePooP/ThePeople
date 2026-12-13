@@ -21,6 +21,49 @@ La partita si salva da sola quando chiudi la finestra. Si salva anche con il pul
 
 Le versioni usano tre numeri (es. 0.8.1): l'ultimo cresce a ogni aggiornamento, il secondo per i passi più grandi. La 1.0.0 sarà il gioco completo.
 
+## Novità della versione 0.10.9: si mangia con calma, il ladro, i tecnici a domicilio
+
+**Cibo e piatti**
+- **Mangiare:**
+  - dura di più, e nel piatto (o nella ciotola) il cibo cala man mano che si mangia;
+  - non si interrompe più quando mettete in coda altre azioni: il Sim finisce, poi fa il resto.
+- **Colazione:** dal frigo, una ciotola di cereali col latte da mangiare a tavola. Di sua iniziativa il Sim la fa solo la mattina.
+- **Piatto lasciato a metà:** il Sim si siede davanti al piatto e lo finisce lì, senza prenderlo e riposarlo.
+- **Piatti sporchi:**
+  - nessuno si siede più davanti ai piatti sporchi;
+  - quando un Sim lava i piatti, raccoglie anche gli altri sparsi per casa e li porta al lavandino in una pila;
+  - niente più piatti presi o posati attraverso i muri.
+- **Spuntino:** finite le patatine, il sacchetto vuoto va buttato nel cestino.
+- **Piatti cucinati:** fuori dal frigo restano buoni 12 ore.
+
+**Ladro**
+- Ci mette di più a rubare e cammina accucciato, piano, in punta di piedi.
+- Chi lo vede in casa la prima volta si spaventa e scappa.
+- Cliccando sul ladro lo si può affrontare: le possibilità di vincere dipendono dal Fisico. Se si vince il ladro scappa, e quello che aveva rubato torna al suo posto.
+
+**Servizi**
+- **Idraulico ed elettricista:** arrivano davvero, entrano e riparano tutto quello che c'è da riparare, sempre.
+- **Giornale:** si può annullare e riattivare da "Chiama servizio". Il ragazzo dei giornali lo lascia fuori, davanti alla porta, mai dentro casa.
+- **Bollette:** niente più addebito automatico ogni tre giorni; arrivano solo nella cassetta della posta.
+
+**Oggetti**
+- **Vasca e lavandini:** la vasca da bagno, il lavandino, il lavello e il lavabo col mobile sono cavi, con la conca vera. La vasca ha zampe di leone nuove e non c'è più il pezzo staccato vicino al rubinetto.
+- **Frigorifero:** dentro è modellato, con ripiani, cassetto della frutta, la spesa e i balconcini con le bottiglie. Gli adesivi seguono lo sportello.
+- **Cavalletto:** spostandolo, il quadro in corso o finito non si cancella più.
+- **Libreria:** il Sim prende i libri stando davanti agli scaffali.
+- **Pendolo:** il ticchettio e il Signor Mezzanotte solo se in casa c'è un orologio a pendolo.
+
+**Vita del Sim**
+- **TV:** "Guarda la TV" fa sedere il Sim su un posto libero da cui si vede lo schermo. Se non ce n'è, la guarda in piedi, davanti.
+- **Lavoro:** mentre il Sim è fuori casa si possono mettere azioni in coda; le fa appena torna.
+- **Computer:** la sedia scorre fin sotto il Sim.
+
+**Mondo e interfaccia**
+- Le macchine vanno veloci quando accelerate il tempo.
+- I camion militari hanno il cassone piatto.
+- Interfaccia 1: il clic funziona anche appena sopra la parte blu.
+- Il tasto "Sfratta" del quartiere apre di nuovo la domanda.
+
 ## Novità della versione 0.10.8: 38 oggetti nuovi, modelli rifatti e scacchi animati
 
 **Più di 10 oggetti per categoria: 38 oggetti nuovi**

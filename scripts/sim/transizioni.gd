@@ -165,8 +165,8 @@ static func _fridge_in(s: Sim, f: Furniture, id: String) -> Array:
 		_walk(s.position, spot, y_in),
 		{"pose": "reach", "reach": {"side": 1, "at": handle}, "part": [f, "sportello", 0.0, 1.0], "dur": 0.9, "blend": 0.3},
 	]
-	if id == "spuntino":
-		st.append({"pose": "reach", "reach": {"side": 0, "at": inside}, "dur": 0.9, "blend": 0.3, "prop_end": "patatine"})
+	if id == "spuntino" or id == "colazione":
+		st.append({"pose": "reach", "reach": {"side": 0, "at": inside}, "dur": 0.9, "blend": 0.3, "prop_end": "patatine" if id == "spuntino" else "ciotola"})
 		st.append({"pose": "reach", "reach": {"side": 1, "at": handle}, "part": [f, "sportello", 1.0, 0.0], "dur": 0.85, "blend": 0.3})
 	else:
 		st.append({"pose": "reach", "reach": {"side": 2, "at": inside}, "dur": 0.7, "blend": 0.3})
@@ -414,7 +414,7 @@ static func _seat_out(s: Sim, f: Furniture, a: SimAction) -> Array:
 	if g.kind == "chair":
 		var back := func(): return f.part_point("sedia", g.back_local)
 		return [
-			{"pose": "sit", "seat": g.seat, "pos": g.pulled, "part": [f, "sedia", 0.0, 1.0], "dur": 0.6},
+			{"pose": "sit", "seat": g.seat, "pos": g.pulled, "part": [f, "sedia", float(g.get("slide_t", 0.0)), 1.0], "dur": 0.6},
 			{"pose": "stand", "pos": g.pulled + g.fw * 0.14, "dur": 0.8, "blend": 0.8},
 			_walk(g.pulled + g.fw * 0.14, g.spot, _yaw_to(g.spot, g.pulled)).merged({"dur": 0.7}, true),
 			{"pose": "reach", "reach": {"side": 1, "at": back}, "part": [f, "sedia", 1.0, 0.0], "dur": 0.8, "blend": 0.3},
@@ -436,6 +436,9 @@ static func _pc_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 	var kb := f.world_point(Vector3(0.0, 0.0, 0.3))
 	var sit: Vector3 = kb - g.fw * 0.44
 	sit.y = g.pos.y
+	# la sedia scorre fin sotto il Sim (accostata alla scrivania), non resta indietro
+	var slide: Vector3 = g.pulled - g.pos
+	g.slide_t = clampf((sit - g.pos).dot(slide) / maxf(slide.length_squared(), 0.0001), -1.0, 1.0)
 	g.pos = sit
 	a.set_meta("seat_geo", g)
 	# il posto finale (in coordinate del computer) per quando l'azione parte
@@ -450,7 +453,7 @@ static func _pc_in(s: Sim, f: Furniture, a: SimAction) -> Array:
 		{"pose": "reach", "reach": {"side": 1, "at": back}, "part": [ch, "sedia", 0.0, 1.0], "dur": 0.8, "blend": 0.3},
 		_walk(g.spot, g.pulled + g.fw * 0.14, g.yaw).merged({"dur": 0.7}, true),
 		{"pose": "sit", "seat": g.seat, "pos": g.pulled, "dur": 0.8, "blend": 0.8},
-		{"pose": "sit", "seat": g.seat, "pos": sit, "part": [ch, "sedia", 1.0, 0.0], "dur": 0.6},
+		{"pose": "sit", "seat": g.seat, "pos": sit, "part": [ch, "sedia", 1.0, float(g.slide_t)], "dur": 0.6},
 	] + _pc_power(s, f, true)
 
 
@@ -625,7 +628,10 @@ static func _shelf(s: Sim, f: Furniture, prop: String, take: bool) -> Array:
 	var spot := func(): return f.global_transform * Vector3(-0.15, h, -0.2)
 	var st: Dictionary = {"pose": "reach", "reach": {"side": 0, "at": spot}, "dur": 0.9, "blend": 0.3}
 	st["prop_end"] = prop if take else ""
-	return [st, {"pose": "stand", "dur": 0.3, "blend": 0.3}]
+	# prima si mette davanti agli scaffali, guardando la libreria, poi allunga la mano
+	var front := f.world_point(Vector3(-0.1, 0.0, 0.68))
+	front.y = s.position.y
+	return [_walk(s.position, front, _yaw_of(f, PI)), st, {"pose": "stand", "dur": 0.3, "blend": 0.3}]
 
 
 

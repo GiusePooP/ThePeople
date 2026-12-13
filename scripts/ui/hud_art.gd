@@ -81,7 +81,17 @@ class Deck extends Control:
 		width = w
 		custom_minimum_size.x = w
 		size.x = w
+		_hit = PackedVector2Array()
 		queue_redraw()
+
+	var _hit := PackedVector2Array()
+
+	## Si "tocca" solo la parte blu disegnata (e il medaglione), non il rettangolo
+	## intero: sopra la curva i clic vanno al mondo.
+	func _has_point(p: Vector2) -> bool:
+		if _hit.is_empty():
+			_hit = _outline()
+		return Geometry2D.is_point_in_polygon(p, _hit) or p.distance_to(CENTER) <= 100.0
 
 	func _outline() -> PackedVector2Array:
 		var W := width
@@ -272,6 +282,12 @@ class Meter extends Control:
 	var a0 := 125.0
 	var a1 := 235.0
 	var thick := 9.0
+
+	## L'arco si tocca solo vicino al ritratto (per il suggerimento), non in tutto il riquadro.
+	func _has_point(p: Vector2) -> bool:
+		if kind == "arc":
+			return p.distance_to(center) <= radius + thick + 12.0
+		return Rect2(Vector2.ZERO, size).has_point(p)
 	var _t := 0.0
 
 	func _init(k: String = "arc") -> void:

@@ -84,6 +84,9 @@ static func dining_seat(lot: Lot, sim: Sim) -> Dictionary:
 				# il piatto vicino al bordo, davanti alla sedia, appoggiato sul piano
 				var fw := f.center() + f.rotate_local(Vector2(0, 1)) * 0.64
 				plate = Vector3(fw.x, float(t.def.surface) + 0.013, fw.y)
+				# lì davanti ci sono i piatti sporchi (o un piatto lasciato a metà): non ci si siede
+				if _plate_near(lot, plate):
+					continue
 		elif SEATS.has(f.kind()):
 			var sa := seat_adef(f)
 			ad = {"seat": sa.get("seat", 0.47), "use_pos": sa.get("use_pos", Vector3.ZERO)}
@@ -97,35 +100,98 @@ static func dining_seat(lot: Lot, sim: Sim) -> Dictionary:
 	return best
 
 
+static func _plate_near(lot: Lot, p: Vector3) -> bool:
+	for n in lot.plates + lot.full_plates():
+		if is_instance_valid(n) and Vector2(n.position.x, n.position.z).distance_to(Vector2(p.x, p.z)) < 0.3 and absf(n.position.y - p.y) < 0.25:
+			return true
+	return false
+
+
+## Quanto dura un pasto intero (minuti di gioco): si mangia con calma.
+const EAT_TIME := 50.0
+
+
 ## Dopo aver cucinato: si mangia seduti se c'è un posto, altrimenti in piedi.
-static func eat_action(lot: Lot, sim: Sim, meal: float) -> SimAction:
+## style: "piatto" o "ciotola" (la colazione). amount: quanto ce n'è (piatto a metà).
+static func eat_action(lot: Lot, sim: Sim, meal: float, style: String = "piatto", amount: float = 1.0) -> SimAction:
 	meal *= 1.0 + float(sim.skills.get("cucina", 0.0)) * 0.08   # chi sa cucinare sfama di più
-	var fx := {"fame": meal, "comfort": 0.2}
+	# la stessa sazietà di prima, distribuita su un pasto più lungo
+	var fx := {"fame": meal * 30.0 / EAT_TIME, "comfort": 0.2}
+	var dur := maxf(4.0, EAT_TIME * amount)
+	var hand := "ciotola" if style == "ciotola" else "piatto"
 	var ds := dining_seat(lot, sim)
 	if not ds.is_empty():
 		var seat: Furniture = ds.seat
-		var ad := {"id": "mangia", "label": "Mangia", "dur": 30.0, "fx": fx, "use": "on", "pose": "sit_eat",
-			"prop": "piatto", "leave_plate": true, "stop_when": "fame"}
+		var ad := {"id": "mangia", "label": "Mangia", "dur": dur, "fx": fx, "use": "on", "pose": "sit_eat",
+			"prop": hand, "leave_plate": true, "stop_when": "fame", "keep": true, "style": style, "amount": amount}
 		ad.merge(ds.adef, true)
 		if ds.plate != Vector3.INF:
 			ad.table_plate = ds.plate
 			ad.prop = "forchetta"
 		var a := SimAction.use(seat, ad, true)
 		a.label = "Mangia a tavola" if ds.tier == 0 else ("Mangia alla scrivania" if ds.tier == 1 else "Mangia seduto")
+		if style == "ciotola":
+			a.label = "Fa colazione" + (" a tavola" if ds.tier == 0 else "")
 		return a
 	var b := SimAction.new()
 	b.kind = "eat_here"
-	b.label = "Mangia"
-	b.adef = {"id": "mangia", "label": "Mangia", "prop": "piatto", "leave_plate": true, "stop_when": "fame"}
+	b.label = "Fa colazione" if style == "ciotola" else "Mangia"
+	b.adef = {"id": "mangia", "label": "Mangia", "prop": hand, "leave_plate": true, "stop_when": "fame", "keep": true, "style": style, "amount": amount}
 	b.fx = fx
-	b.dur = 30.0
+	b.dur = dur
 	b.pose = "eat"
 	return b
 
 
+## Riprendere un piatto lasciato a metà sul tavolo: se davanti c'è una sedia libera
+## rivolta verso quel piatto, ci si siede e lo si finisce lì, senza spostarlo.
+static func resume_at_table(lot: Lot, sim: Sim, plate: Node3D) -> SimAction:
+	if not is_instance_valid(plate):
+		return null
+	for f in lot.furniture:
+		if not f.kind() in ["sedia", "sedia_ufficio"] or not f.is_free_for(sim) or lot.access_cells_for(f).is_empty():
+			continue
+		var t := facing(lot, f)
+		if t == null or not (t.kind() == "tavolo" or DESKS.has(t.kind())):
+			continue
+		var fw := f.center() + f.rotate_local(Vector2(0, 1)) * 0.64
+		if Vector2(fw.x, fw.y).distance_to(Vector2(plate.position.x, plate.position.z)) > 0.35:
+			continue
+		var left := float(plate.get_meta("left", 0.5))
+		var a := eat_action(lot, sim, float(plate.get_meta("meal", 1.5)), str(plate.get_meta("style", "piatto")), left)
+		var sa := seat_adef(f)
+		var ad: Dictionary = a.adef.duplicate() if a.kind == "use" else {}
+		if ad.is_empty():
+			return null
+		ad.seat = sa.get("seat", 0.47)
+		ad.use_pos = sa.get("use_pos", Vector3.ZERO)
+		ad.table_plate = plate.position
+		ad.prop = "forchetta"
+		var r := SimAction.use(f, ad, false)
+		r.label = "Finisce di mangiare"
+		r.set_meta("reuse_plate", plate)
+		return r
+	return null
+
+
 ## Guardare la TV da un posto a sedere nella stessa stanza.
 static func tv_seat_action(lot: Lot, tv: Furniture, sim: Sim, auto: bool = false) -> SimAction:
-	var seat := find_seat(lot, sim, tv.anchor, ["divano", "poltrona", "sedia"])
+	# solo i posti da cui lo schermo si vede: davanti alla TV, non dietro né di fianco
+	var seat: Furniture = null
+	var bd := INF
+	var room := lot.room_of(tv.anchor)
+	var fwd := tv.rotate_local(Vector2(0, 1))
+	var prefer := ["divano", "poltrona", "sedia"]
+	for f in lot.furniture:
+		if not prefer.has(f.kind()) or not f.is_free_for(sim) or lot.room_of(f.anchor) != room or lot.access_cells_for(f).is_empty():
+			continue
+		var to := f.center() - tv.center()
+		if to.length() < 0.9 or to.normalized().dot(fwd) < 0.35:
+			continue
+		var d := Vector2(sim.cell).distance_to(f.center()) + to.length() * 0.3 - prefer.find(f.kind()) * 0.01
+		if d < bd:
+			bd = d
+			seat = f
 	if seat == null:
 		return null
 	var sa := seat_adef(seat)

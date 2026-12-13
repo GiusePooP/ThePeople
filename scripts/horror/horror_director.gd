@@ -424,6 +424,8 @@ func _clues(hour: int) -> void:
 	for id in mal.awake():
 		if id == "hacker":
 			continue    # l'hacker lascia i suoi indizi da solo (addebiti, mail, modem)
+		if id == "mezzanotte" and not has_clock():
+			continue    # il ticchettio e i rintocchi solo se c'è davvero un pendolo in casa
 		var p := mal.phase(id)
 		var ch: float = CLUE_CHANCE[p] * (1.6 if night else 1.0) * (1.5 if Inquietudini.late_night() else 1.0)
 		if randf() < ch:
@@ -491,7 +493,13 @@ func _schedule(hour: int) -> void:
 			return
 
 
+func has_clock() -> bool:
+	return (Game.piani.all_furniture() if Game.piani else lot.furniture).any(func(f): return f.def_id == "pendolo")
+
+
 func episode_ready(id: String) -> bool:
+	if id == "mezzanotte" and not has_clock():
+		return false
 	var p := mal.phase(id)
 	return p >= int(EP_MIN_PHASE.get(id, 2)) and not mal.frozen(id) and Game.minutes >= float(next_ep.get(id, 0.0))
 

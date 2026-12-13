@@ -105,6 +105,13 @@ func _click_sim(other: Sim, pos: Vector2) -> void:
 	if not other.npc:
 		labels.append("Controlla %s" % other.sim_name)
 		cbs.append(func(): Game.select_sim(other))
+	if sim and other.npc and other.has_meta("sneak") and not sim.npc:
+		# il ladro: lo si può solo affrontare (vince chi ha più Fisico)
+		var fis := int(float(sim.skills.get("fisico", 0.0)))
+		labels.append("Affronta il ladro (Fisico %d)" % fis)
+		cbs.append(func(): sim.enqueue(_special_action("fight_thief", "Affronta il ladro", other)))
+		hud.show_pie(pos, "Ladro", labels, func(i): cbs[i].call())
+		return
 	var ev: String = Game.director.active_id() if Game.director else ""
 	if sim and other.is_fake and ev == "doppelganger" and Game.director.active.phase == "outside":
 		labels.append("Apri la porta")
@@ -207,12 +214,14 @@ func _click_furniture(f: Furniture, pos: Vector2) -> void:
 		acts = acts.map(func(a): return a.merged({"label": "Svuota il cestino (%d/%d)" % [fill, Cucina.BIN_SIZE]}, true))
 	var labels: Array = acts.map(func(a): return Cucina.shop_label() if a.get("expand", "") == "shop" else (Game.director.action_label(f, a) if Game.director else a.label))
 	var makers: Array = acts.map(func(ad): return func(): return SimAction.use(f, ad))
-	# la TV si può guardare anche seduti, se nella stessa stanza c'è un divano o una sedia
+	# la TV si guarda sempre seduti, se nella stanza c'è un posto libero; altrimenti in piedi, davanti
 	if f.has_screen() and f.kind() == "tv" and sim and over.is_empty():
-		var seated := Interazioni.tv_seat_action(lot, f, sim)
-		if seated:
-			labels.append(seated.label)
-			makers.append(func(): return Interazioni.tv_seat_action(lot, f, sim))
+		for i in acts.size():
+			if acts[i].get("id", "") == "guarda":
+				var ad: Dictionary = acts[i]
+				makers[i] = func():
+					var seated := Interazioni.tv_seat_action(lot, f, sim)
+					return seated if seated else SimAction.use(f, ad)
 	if f.def_id == "telefono" and Game.quartiere and Game.quartiere.debt_ringing:
 		labels.push_front("Rispondi al telefono")
 		var ansd := {"id": "rispondi", "label": "Rispondi al telefono", "dur": 4.0, "fx": {}, "use": "near", "pose": "phone", "prop": "cornetta", "special": "answer_debt"}
@@ -301,7 +310,7 @@ func _phone_menu(f: Furniture, sim: Sim, pos: Vector2, top_l: Array, top_m: Arra
 		return null)
 	labels.append("Chiama servizio…")
 	makers.append(func():
-		_phone_sub(f, sim, pos, "Servizi", ["idraulico", "elettricista", "informatico", "disinfestazione", "domestica", "ordina", "pizza"], by_id, reopen)
+		_phone_sub(f, sim, pos, "Servizi", ["idraulico", "elettricista", "informatico", "disinfestazione", "domestica", "giornale", "ordina", "pizza"], by_id, reopen)
 		return null)
 	if sim and not sim.job.is_empty():
 		labels.append("Chiama il lavoro…")
@@ -323,7 +332,10 @@ func _phone_sub(f: Furniture, sim: Sim, pos: Vector2, title: String, ids: Array,
 	for id in ids:
 		if by_id.has(id):
 			var ad: Dictionary = by_id[id][1]
-			labels.append(by_id[id][0])
+			if id == "giornale":
+				labels.append("Riattiva il giornale" if Visite.paper_off() else "Annulla il giornale")
+			else:
+				labels.append(by_id[id][0])
 			if id == "licenziati":
 				makers.append(func():
 					ChoiceUi.ask("Licenziarsi", "Vuoi davvero licenziarti? %s perderà il lavoro." % (sim.sim_name if sim else ""), [

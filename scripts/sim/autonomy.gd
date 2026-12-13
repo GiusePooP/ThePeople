@@ -39,6 +39,8 @@ static func choose(sim: Sim) -> void:
 				continue
 			if ad.has("food_cost") and Cucina.fresh_units() < int(ad.food_cost):
 				continue
+			if ad.has("hours") and (Game.hour_f() < float(ad.hours[0]) or Game.hour_f() >= float(ad.hours[1])):
+				continue    # la colazione si fa la mattina
 			if not LiveMode._skill_ok(sim, ad):
 				continue
 			if ad.get("special", "") == "make_bed" and (f.blanket_fold() < 0.3 or not f.occupants().is_empty() or randf() > 0.15):

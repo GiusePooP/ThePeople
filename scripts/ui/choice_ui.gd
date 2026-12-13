@@ -28,7 +28,7 @@ static func ask(title: String, text: String, opts: Array, default_idx: int = 0) 
 
 
 func _ready() -> void:
-	layer = 21
+	layer = 27   # sopra il quartiere, il titolo e la pausa: è una domanda e va vista
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_prev_speed = Game.speed if Game.speed > 0 else 1
 	Game.set_speed(0)

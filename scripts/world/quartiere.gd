@@ -57,7 +57,7 @@ func on_hour(day: int, hour: int) -> void:
 		return
 	if dow == 0 and hour == 10:
 		_postman()
-	if dow < 5 and hour == 7:
+	if dow < 5 and hour == 7 and not Visite.paper_off():
 		if Game.society() > 0.15:
 			_paper_boy()
 		elif Game.society() > 0.0 and randf() < 0.3:
@@ -130,8 +130,11 @@ func _step(w: Dictionary) -> void:
 				w.stage = "throw"
 				s.speak("paper_boy", 3.0)
 				var door: Array = lot.front_door()
-				var c: Vector2i = door[0] + Vector2i(randi_range(-1, 1), randi_range(-2, 0))
-				if not Lot.in_bounds(c):
+				# sempre fuori: davanti alla porta, verso il vialetto, mai oltre il muro
+				var outward: Vector2i = door[0] - door[1]
+				var side := Vector2i(outward.y, outward.x)
+				var c: Vector2i = door[0] + outward * randi_range(0, 1) + side * randi_range(-1, 1)
+				if not Lot.in_bounds(c) or lot.is_indoor(c):
 					c = door[0]
 				var p := Lot.cell_center(c) + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
 				lot.add_paper(p)
@@ -566,8 +569,11 @@ func _end_repo(_ok: bool) -> void:
 func _process(delta: float) -> void:
 	if Game.speed == 0 or Game.mode != "live" or Game.sims.is_empty():
 		return
-	_rt += delta
+	# anche la strada segue il tempo veloce (fino a 8 volte, oltre le macchine salterebbero)
+	var warp := clampf(Game.game_delta(1.0) / Game.SPEEDS[1], 1.0, 8.0)
 	_debt_ring_tick()
+	delta *= warp
+	_rt += delta
 	var soc := Game.society()
 	if _rt >= _next_car and not (director and director.forced_night):
 		_next_car = _rt + randf_range(9.0, 28.0) / maxf(0.15, soc)

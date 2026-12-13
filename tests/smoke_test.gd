@@ -68,7 +68,7 @@ func _run() -> void:
 	var wc: Furniture = lot.furniture.filter(func(f): return f.def_id == "wc")[0]
 	gino.needs.vescica = 10.0
 	gino.enqueue(SimAction.use(wc, wc.def.actions[0]))
-	sim_minutes(30.0)
+	sim_minutes(45.0)     # prima butta il sacchetto vuoto dello spuntino
 	check(gino.needs.vescica > 90.0, "Gino ha usato il bagno (vescica %.0f)" % gino.needs.vescica)
 	check(wc.user == null, "il water è di nuovo libero")
 
@@ -233,7 +233,7 @@ func _run() -> void:
 	var saw_ladle := false
 	var saw_plate := false
 	var saw_seated := false
-	for k in 160:
+	for k in 260:
 		sim_minutes(0.5)
 		if cook.current and cook.current.pose == "cook":
 			saw_pan = saw_pan or stove.has_meta("padella")

@@ -626,33 +626,67 @@ func room_of(c: Vector2i) -> int:
 
 # --- piatti sporchi ---------------------------------------------------------
 
-func add_plate(pos: Vector3, full: bool = false) -> Node3D:
+func add_plate(pos: Vector3, full: bool = false, style: String = "piatto") -> Node3D:
 	var n := Node3D.new()
 	n.position = pos
+	n.set_meta("style", style)
+	var bowl := style == "ciotola"
 	var plate := MeshInstance3D.new()
-	plate.mesh = HorrorEntity.cyl(0.13, 0.11, 0.025, 12)
-	plate.material_override = pulled_mat(Color("#e8e4dc"))
+	plate.mesh = HorrorEntity.cyl(0.085, 0.05, 0.065, 12) if bowl else HorrorEntity.cyl(0.13, 0.11, 0.025, 12)
+	plate.material_override = pulled_mat(Color("#e9eef2") if bowl else Color("#e8e4dc"))
+	if bowl:
+		plate.position.y = 0.02
 	n.add_child(plate)
+	if not bowl:
+		# il bordo rialzato del piatto
+		var rim := MeshInstance3D.new()
+		rim.mesh = HorrorEntity.cyl(0.135, 0.125, 0.008, 16)
+		rim.material_override = pulled_mat(Color("#d8d2c6"))
+		rim.position.y = 0.012
+		n.add_child(rim)
 	var crumbs := Node3D.new()
 	crumbs.name = "Briciole"
 	n.add_child(crumbs)
 	for i in 3:
 		var crumb := MeshInstance3D.new()
 		crumb.mesh = HorrorEntity.sphere(0.02)
-		crumb.material_override = pulled_mat(Color("#6b5a3a"))
-		crumb.position = Vector3(randf_range(-0.06, 0.06), 0.02, randf_range(-0.06, 0.06))
+		crumb.material_override = pulled_mat(Color("#e8dfc4") if bowl else Color("#6b5a3a"))
+		crumb.position = Vector3(randf_range(-0.04, 0.04), 0.045 if bowl else 0.02, randf_range(-0.04, 0.04)) if bowl else Vector3(randf_range(-0.06, 0.06), 0.02, randf_range(-0.06, 0.06))
 		crumb.scale = Vector3(1, 0.5, 1)
 		crumbs.add_child(crumb)
 	var food := Node3D.new()
 	food.name = "Cibo"
 	n.add_child(food)
-	for i in 4:
-		var bit := MeshInstance3D.new()
-		bit.mesh = HorrorEntity.sphere(0.045)
-		bit.material_override = pulled_mat([Color("#c9472d"), Color("#e8c84a"), Color("#5aa84a"), Color("#b07a45")][i])
-		bit.position = Vector3(randf_range(-0.05, 0.05), 0.03, randf_range(-0.05, 0.05))
-		bit.scale = Vector3(1, 0.55, 1)
-		food.add_child(bit)
+	if bowl:
+		# latte e cereali: il latte cala e i cereali spariscono man mano
+		var milk := MeshInstance3D.new()
+		milk.name = "Latte"
+		milk.mesh = HorrorEntity.cyl(0.078, 0.06, 0.03, 12)
+		milk.material_override = pulled_mat(Color("#fbfaf4"))
+		milk.position.y = 0.035
+		food.add_child(milk)
+		for i in 9:
+			var c := MeshInstance3D.new()
+			c.mesh = MeshUtil.box(Vector3(0.024, 0.01, 0.024))
+			c.material_override = pulled_mat([Color("#d9a23f"), Color("#c98a2c"), Color("#e6b85a")][i % 3])
+			var a := i * 2.4
+			var r := 0.015 + 0.05 * float(i % 3) / 2.0
+			c.position = Vector3(cos(a) * r, 0.052, sin(a) * r)
+			c.rotation.y = a
+			c.set_meta("k", i)
+			food.add_child(c)
+	else:
+		var cols := [Color("#c9472d"), Color("#e8c84a"), Color("#5aa84a"), Color("#b07a45"), Color("#d8b06a"), Color("#9c3a26"), Color("#e8c84a"), Color("#5aa84a")]
+		for i in 8:
+			var bit := MeshInstance3D.new()
+			bit.mesh = HorrorEntity.sphere(0.04 if i < 4 else 0.032)
+			bit.material_override = pulled_mat(cols[i])
+			var a := i * 0.785 + 0.3
+			var r := 0.03 if i < 4 else 0.075
+			bit.position = Vector3(cos(a) * r, 0.03 + (0.012 if i < 4 else 0.0), sin(a) * r)
+			bit.scale = Vector3(1, 0.55, 1)
+			bit.set_meta("k", 7 - i)    # si mangia dal bordo verso il centro
+			food.add_child(bit)
 	crumbs.visible = not full
 	food.visible = full
 	var body := StaticBody3D.new()
@@ -743,6 +777,27 @@ func set_plate_food(n: Node3D, full: bool) -> void:
 		n.set_meta("t", Game.minutes)
 		plates.append(n)
 		_mark_changed()
+
+
+## Quanto cibo resta nel piatto (1 pieno, 0 vuoto): spariscono i bocconi, il latte cala.
+func set_plate_amount(n: Node3D, frac: float) -> void:
+	if not is_instance_valid(n):
+		return
+	var food: Node3D = n.get_node_or_null("Cibo")
+	if food == null:
+		return
+	frac = clampf(frac, 0.0, 1.0)
+	var bits := food.get_children().filter(func(c): return c.has_meta("k"))
+	var keep := ceili(frac * bits.size())
+	for c in bits:
+		c.visible = int(c.get_meta("k")) < keep
+	var milk: Node3D = food.get_node_or_null("Latte")
+	if milk:
+		milk.scale = Vector3(1, maxf(0.15, frac), 1)
+		milk.position.y = 0.022 + 0.013 * frac
+		for c in bits:
+			c.position.y = 0.03 + 0.022 * frac
+	n.set_meta("amount", frac)
 
 
 ## Materiale PS1 "tirato" verso la telecamera: piatti e pozzanghere non
@@ -873,11 +928,14 @@ const STACK_MAX := 5
 func plate_spot(near: Vector3) -> Vector3:
 	var best := Vector3(near.x, 0.015, near.z)
 	var bd := 1.8
+	var here := room_of(cell_at(near))
 	for f in furniture:
 		if f.def.get("host", "") in ["table", "counter"]:
 			for c in f.cells():
 				if top_at(c) != null:
 					continue    # lì sopra c'è il computer o una lampada
+				if room_of(c) != here:
+					continue    # mai su un tavolo al di là del muro
 				var p := cell_center(c)
 				var d := Vector2(p.x, p.z).distance_to(Vector2(near.x, near.z))
 				if d < bd:
@@ -917,14 +975,18 @@ func plate_goals(n: Node3D) -> Array:
 	for cc in src:
 		for d in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
 			var x: Vector2i = cc + d
-			if not g.has(x) and not src.has(x) and is_walkable(x) and Vector2(x).distance_to(Vector2(n.position.x - 0.5, n.position.z - 0.5)) < 1.9:
+			# di sbieco solo se tra il mobile e quella cella non c'è un muro (per nessuna delle due strade)
+			var via_a := Vector2i(cc.x + d.x, cc.y)
+			var via_b := Vector2i(cc.x, cc.y + d.y)
+			var open := (not wall_blocks(cc, via_a) and not wall_blocks(via_a, x)) and (not wall_blocks(cc, via_b) and not wall_blocks(via_b, x))
+			if open and not g.has(x) and not src.has(x) and is_walkable(x) and Vector2(x).distance_to(Vector2(n.position.x - 0.5, n.position.z - 0.5)) < 1.9:
 				g.append(x)
 	# dietro una sedia accostata: si scosta la sedia e si allunga la mano
 	if f:
 		for cc in src:
 			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				var ch: Furniture = occupied.get(cc + d, null)
-				if ch and ch != f and ch.def_id == "sedia" and ch.occupants().is_empty():
+				if ch and ch != f and ch.def_id == "sedia" and ch.occupants().is_empty() and not wall_blocks(cc, cc + d):
 					for x in free_neighbors(cc + d):
 						if not g.has(x) and not src.has(x):
 							g.append(x)
@@ -1717,10 +1779,10 @@ func serialize() -> Dictionary:
 		pu.append([c.x, c.y, 1 if puddles[c].has_meta("dark") else 0])
 	var pl: Array = []
 	for n in plates:
-		pl.append([n.position.x, n.position.y, n.position.z, 1 if n.has_meta("no_count") else 0, float(n.get_meta("t", Game.minutes)), 1 if n.get_meta("rot", false) else 0])
+		pl.append([n.position.x, n.position.y, n.position.z, 1 if n.has_meta("no_count") else 0, float(n.get_meta("t", Game.minutes)), 1 if n.get_meta("rot", false) else 0, str(n.get_meta("style", "piatto"))])
 	var hp: Array = []
 	for n in full_plates():
-		hp.append([n.position.x, n.position.y, n.position.z, float(n.get_meta("left")), float(n.get_meta("meal", 1.5)), float(n.get_meta("t", Game.minutes))])
+		hp.append([n.position.x, n.position.y, n.position.z, float(n.get_meta("left")), float(n.get_meta("meal", 1.5)), float(n.get_meta("t", Game.minutes)), str(n.get_meta("style", "piatto"))])
 	var bk: Array = []
 	for n in books:
 		if is_instance_valid(n):
@@ -1781,7 +1843,7 @@ func deserialize(d: Dictionary) -> void:
 	for p in d.get("puddles", []):
 		add_puddle(Vector2i(int(p[0]), int(p[1])), p.size() > 2 and int(p[2]) == 1)
 	for p in d.get("plates", []):
-		var pn := add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])))
+		var pn := add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])), false, str(p[6]) if p.size() > 6 else "piatto")
 		if p.size() > 3 and int(p[3]) == 1 and pn:
 			pn.set_meta("no_count", true)
 		if p.size() > 5 and pn:
@@ -1789,9 +1851,10 @@ func deserialize(d: Dictionary) -> void:
 			if int(p[5]) == 1:
 				set_plate_rot(pn, true)
 	for p in d.get("half_plates", []):
-		var hn := add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])), true)
+		var hn := add_plate(Vector3(float(p[0]), float(p[1]), float(p[2])), true, str(p[6]) if p.size() > 6 else "piatto")
 		hn.remove_meta("eating")
 		hn.set_meta("left", float(p[3]))
+		set_plate_amount(hn, float(p[3]))
 		hn.set_meta("meal", float(p[4]))
 		hn.set_meta("t", float(p[5]))
 		for c in hn.get_children():
