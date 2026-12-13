@@ -1256,10 +1256,12 @@ func _test_visits() -> void:
 	await _visit_minutes(60.0)
 	check(not q._walkers.any(func(w): return w.role == "passante" and w.stage == "go" and is_instance_valid(w.sim) and w.sim.current == null and w.sim.queue.is_empty()), "e se ne va da solo")
 	# lettere
+	Game.bills.clear()
+	Game.mail_waiting = false
 	m = Game.money
 	Servizi.letter("Prova", "Una lettera di prova.", 77)
 	Interazioni.check_mail(Game.sims[0])
-	check(Game.money == m + 77, "le lettere col premio si leggono dalla cassetta")
+	check(Game.money == m + 77 and Servizi.state().get("letters", []).is_empty(), "le lettere col premio si leggono dalla cassetta")
 	# offerta di lavoro (senza finestre: si accetta)
 	Game.sims[0].job = {}
 	Game.sims[0].offer_job()
